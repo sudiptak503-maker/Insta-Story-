@@ -308,13 +308,6 @@ body{background:#fafafa;color:#1a1a2e;overflow-x:hidden;}
 /* Legal modal */
 .legal-modal-content{text-align:left;}
 </style>
-
-<style id="image-only-mode">
-/* Image-only mode: keep original app structure intact, but disable audio/video playback and UI. */
-video, audio, .audio-toggle-btn, .reel-sound-toggle, #reels-page, #reels-feed-container, #profile-reels, #tab-reels, .music-item, .music-modal-content, .selected-music-badge { display:none !important; }
-.nav-item[data-page="reels"] { display:none !important; }
-</style>
-
 </head>
 <body>
 
@@ -1250,7 +1243,7 @@ function loadAllData(){
     myActiveStories=[];
     snap.forEach(docData=>{
       const data={id:docData.id,...docData.data()};
-      if(data.expiresAt && data.expiresAt.toMillis()>now && isAllowedImageRecord(data)){
+      if(data.expiresAt && data.expiresAt.toMillis()>now){
         if(data.uid===currentUser.uid) myActiveStories.push(data);
         else{
           if(!groupedStories[data.uid]) groupedStories[data.uid]=[];
@@ -1374,22 +1367,11 @@ window.toggleHomeReelSound = (reelId,button) => {
   if(!video.muted) showToast('Reel sound on');
 };
 
-function isAllowedImageRecord(item){
-  if(!item || typeof item.mediaUrl !== 'string' || !item.mediaUrl.trim()) return false;
-  const url=item.mediaUrl.trim().toLowerCase().split(/[?#]/)[0];
-  const kind=String(item.mediaType||item.type||item.resourceType||'').toLowerCase();
-  if(kind.includes('video') || kind.includes('audio') || kind.includes('reel')) return false;
-  if(/\.(mp4|m4v|webm|mov|avi|mkv|m3u8|mp3|m4a|aac|wav|ogg|oga|opus|flac|wma)$/i.test(url)) return false;
-  if(url.includes('/video/upload/') || url.includes('resourcetype=video') || url.startsWith('blob:')) return false;
-  if(item.audioUrl || item.videoUrl) return false;
-  return true;
-}
-
 function renderHomeFeed(){
   const notice=document.getElementById("new-content-notice"); if(notice) notice.remove();
   const feed=document.getElementById("home-feed");
   feed.innerHTML='';
-  const mixedPosts=getMixedFeed().filter(post=>isAllowedImageRecord(post)&&!isUserBlockedLocally(post.uid)&&!((allUsers.find(x=>x.uid===post.uid)?.blockedUsers||[]).includes(currentUser.uid)));
+  const mixedPosts=getMixedFeed().filter(post=>!isUserBlockedLocally(post.uid)&&!((allUsers.find(x=>x.uid===post.uid)?.blockedUsers||[]).includes(currentUser.uid)));
   let adCounter=0;
   mixedPosts.forEach(post=>{
     const u=allUsers.find(usr=>usr.uid===post.uid)||{name:'User',avatar:'https://picsum.photos/100'};
@@ -1400,8 +1382,18 @@ function renderHomeFeed(){
 
     let avatarHtml=`<img src="${u.avatar}" style="width:34px;height:34px;border-radius:50%;object-fit:cover;">`;
     if(hasUnviewedStory) avatarHtml=`<div class="feed-story-ring has-story"><img src="${u.avatar}"></div>`;
-    const mediaHtml = `<img class="post-media" src="${post.mediaUrl}" alt="Post photo" loading="lazy">`;
-    const audioHtml = '';
+    let videoMuted = post.musicUrl?'muted':'';
+    let mediaHtml = post.mediaUrl.match(/\.(mp4|webm|mov)$/i)
+      ? `<video class="post-media" src="${post.mediaUrl}" controls loop ${videoMuted}></video>`
+      : `<img class="post-media" src="${post.mediaUrl}">`;
+    let audioHtml = post.musicUrl?`
+      <audio id="post-audio-${post.id}" src="${post.musicUrl}" loop preload="auto"></audio>
+      <div class="audio-toggle-btn" onclick="togglePostAudio('${post.id}')" id="audio-btn-${post.id}"><i class="fas fa-volume-mute"></i></div>
+      <div style="padding:6px 16px;font-size:12px;color:#1a1a2e;background:#f8fafc;border-bottom:1px solid #eef2f7;display:flex;align-items:center;">
+        <i class="fas fa-music" style="color:#667eea;margin-right:8px;animation:spin 3s linear infinite;"></i> 
+        <marquee scrollamount="4" style="width:100%;vertical-align:middle;font-weight:500;">${post.musicName} • Original Audio</marquee>
+      </div>
+    `:'';
     const div=document.createElement('div');
     div.className='post-card';
     div.setAttribute('data-post-id',post.id);
@@ -1441,7 +1433,30 @@ function renderHomeFeed(){
       feed.appendChild(ad);
     }
   });
-  // Video/reel cards are intentionally not included in the image-only feed.
+  // Show reel thumbnails in the home feed like Instagram; opening a reel card enters the Reels viewer.
+  sortFreshFeed((window.allReelsGlobal||[]).filter(reel=>!isUserBlockedLocally(reel.uid)),'reel').slice(0,6).forEach(reel=>{
+    const owner=allUsers.find(usr=>usr.uid===reel.uid)||{name:'User',avatar:'https://picsum.photos/100'};
+    const card=document.createElement('div');
+    card.className='post-card';
+    card.dataset.feedContentType='reel'; card.dataset.feedContentId=reel.id;
+    card.innerHTML=`
+      <div class="post-header">
+        <div class="post-user-info" onclick="handleFeedProfileClick('${reel.uid}')">
+          <img src="${owner.avatar||'https://picsum.photos/100'}" style="width:34px;height:34px;border-radius:50%;object-fit:cover;">
+          <span>${owner.name||'User'} <small style="color:#667eea;font-weight:500;">· Reel</small></span>
+        </div>
+        <i class="fa-solid fa-clapperboard" style="color:#667eea;font-size:18px;"></i>
+      </div>
+      <div class="post-media-wrapper home-reel-preview" style="position:relative;cursor:pointer;" onclick="navigateTo('reels', '${reel.id}')">
+        <video class="post-media home-reel-video" data-reel-preview="${reel.id}" src="${reel.mediaUrl||''}" muted playsinline loop preload="metadata" style="width:100%;max-height:420px;object-fit:contain;background:#080808;"></video>
+        <button type="button" aria-label="Reel sound" onclick="event.stopPropagation();window.toggleHomeReelSound('${reel.id}',this)" style="position:absolute;right:12px;top:12px;z-index:4;width:42px;height:42px;border-radius:50%;border:1px solid #ffffff88;background:#0009;color:#fff;font-size:17px;"><i class="fa-solid fa-volume-xmark"></i></button>
+        <div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#fff;font-size:44px;text-shadow:0 2px 8px #000;pointer-events:none;"><i class="fa-solid fa-circle-play"></i></div>
+        <span style="position:absolute;right:12px;top:12px;color:#fff;background:#1119;border-radius:8px;padding:4px 8px;font-size:11px;"><i class="fa-solid fa-film"></i> REEL</span>
+      </div>
+      ${reel.caption?`<div class="post-caption"><strong>${owner.name||'User'}</strong> ${reel.caption}</div>`:''}
+    `;
+    feed.appendChild(card);
+  });
   // Mix posts and Reels together instead of grouping by upload type/time.
   // Keep each item's random position stable for this user so realtime updates don't reshuffle the whole feed.
   const mixKey=`golpo_feed_mix_${currentUser?.uid||'guest'}`;
@@ -1726,7 +1741,7 @@ function renderStoryBar(){
 // ==========================================
 window.openPostViewer = (postId) => {
   const post=allPosts.find(p=>p.id===postId);
-  if(!post || !isAllowedImageRecord(post)) return showToast("এই পোস্টটি ছবি নয়, তাই দেখানো যাবে না।");
+  if(!post) return showToast("Post unavailable");
   const userObj=allUsers.find(u=>u.uid===post.uid)||{name:'User',avatar:'https://picsum.photos/100'};
   const isLiked=post.likes && post.likes.includes(currentUser.uid);
   const likeCount=post.likes?post.likes.length:0;
@@ -1735,8 +1750,34 @@ window.openPostViewer = (postId) => {
   document.getElementById('pv-user-info').innerHTML=`<img src="${userObj.avatar}" style="width:34px;height:34px;border-radius:50%;object-fit:cover;"><span>${userObj.name}</span>`;
 
   const mediaContainer=document.getElementById('pv-media');
-  const mediaHtml=`<img src="${post.mediaUrl}" alt="Post photo" style="max-width:100%;max-height:50vh;object-fit:contain;">`;
+  let videoMuted=post.musicUrl?'muted':'';
+  let mediaHtml=post.mediaUrl.match(/\.(mp4|webm|mov)$/i)
+    ? `<video src="${post.mediaUrl}" controls ${videoMuted} style="max-width:100%;max-height:50vh;"></video>`
+    : `<img src="${post.mediaUrl}" style="max-width:100%;max-height:50vh;object-fit:contain;">`;
+  if(post.musicUrl){
+    mediaHtml+=`
+      <audio id="pv-audio" src="${post.musicUrl}" loop></audio>
+      <div class="audio-toggle-btn playing" onclick="togglePvAudio()" id="pv-audio-btn" style="bottom:40px;"><i class="fas fa-volume-up"></i></div>
+      <div style="position:absolute;bottom:0;left:0;width:100%;padding:6px 16px;font-size:12px;color:#fff;background:rgba(0,0,0,.5);display:flex;align-items:center;">
+        <i class="fas fa-music" style="margin-right:8px;animation:spin 3s linear infinite;"></i> 
+        <marquee scrollamount="4" style="width:100%;vertical-align:middle;font-weight:500;">${post.musicName||'Original Audio'}</marquee>
+      </div>`;
+  }
   mediaContainer.innerHTML=mediaHtml;
+  if(post.musicUrl){
+    setTimeout(()=>{
+      const pvAudio=document.getElementById('pv-audio');
+      if(pvAudio){
+        let pp=pvAudio.play();
+        if(pp!==undefined){
+          pp.catch(()=>{
+            const btn=document.getElementById('pv-audio-btn');
+            if(btn){btn.innerHTML='<i class="fas fa-volume-mute"></i>';btn.classList.remove('playing');}
+          });
+        }
+      }
+    },100);
+  }
   document.getElementById('pv-actions').innerHTML=`<i id="pv-heart-icon" class="${isLiked?'fa-solid liked':'fa-regular'} fa-heart" style="${isLiked?'color:#ef4444;':''}cursor:pointer;" onclick="toggleModalLike('${post.id}','${post.uid}')"></i><i class="fa-regular fa-comment" style="cursor:pointer;margin-left:16px;" onclick="openComments('${post.id}','${post.uid}')"></i><i class="fa-regular fa-paper-plane" style="cursor:pointer;margin-left:16px;" onclick="openShareModal('${post.id}')"></i>`;
 
   // menu button
@@ -1840,7 +1881,7 @@ async function loadProfile(){
   getDocs(q).then((snap)=>{
     grid.innerHTML='';
     let userPosts=[];
-    snap.forEach(docSnap=>{ const item={id:docSnap.id,...docSnap.data()}; if(isAllowedImageRecord(item)) userPosts.push(item); });
+    snap.forEach(docSnap=>{ userPosts.push({id:docSnap.id,...docSnap.data()}); });
     userPosts.sort((a,b)=>{
       const timeA=a.timestamp?.toMillis?a.timestamp.toMillis():(a.timestamp||0);
       const timeB=b.timestamp?.toMillis?b.timestamp.toMillis():(b.timestamp||0);
@@ -1856,7 +1897,7 @@ async function loadProfile(){
       const div=document.createElement('div');
       div.className='grid-item';
       div.onclick=()=>openPostViewer(p.id);
-      div.innerHTML=`<img src="${p.mediaUrl}" alt="Post photo" loading="lazy">`;
+      div.innerHTML=p.mediaUrl.match(/\.(mp4|webm|mov)$/i)?`<video src="${p.mediaUrl}" muted></video>`:`<img src="${p.mediaUrl}">`;
       grid.appendChild(div);
     });
   }).catch(()=>{
@@ -2292,19 +2333,24 @@ window.triggerFileSelect = (t) => {
   const fileInput=document.getElementById('mediaFile');
   fileInput.value="";
   if(t==='post') fileInput.accept='image/*';
-  else fileInput.accept='image/*';
+  else fileInput.accept='image/*, video/*';
   setTimeout(()=>fileInput.click(),50);
 };
 
 window.triggerReelSelect = () => {
-  showToast('ভিডিও/রিল আপলোড বন্ধ করা হয়েছে।'); return;
+  window.upType='reel';
+  document.getElementById('upload-menu-modal').classList.add('hidden');
+  const fileInput=document.getElementById('mediaFile');
+  fileInput.value="";
+  fileInput.accept='video/*';
+  setTimeout(()=>fileInput.click(),50);
 };
 
 window.showPreviewModal = () => {
   selFile=document.getElementById("mediaFile").files[0];
   if(!selFile) return;
-  if(!selFile.type || !selFile.type.startsWith('image/')){
-    showToast("শুধুমাত্র ছবি আপলোড করা যাবে।");
+  if(window.upType==='post' && selFile.type.startsWith('video/')){
+    showToast("Post শুধুমাত্র ফটো সাপোর্ট করে।");
     document.getElementById("mediaFile").value="";
     selFile=null;
     return;
@@ -2312,7 +2358,9 @@ window.showPreviewModal = () => {
   const titleMap={'post':'New Post','story':'New Story','reel':'New Reel'};
   document.getElementById('preview-title').innerText=titleMap[window.upType]||'New Post';
   const u=URL.createObjectURL(selFile);
-  document.getElementById('preview-container').innerHTML=`<img src="${u}" alt="Photo preview">`;
+  document.getElementById('preview-container').innerHTML=selFile.type.startsWith('video/')
+    ? `<video src="${u}" controls></video>`
+    : `<img src="${u}">`;
   document.getElementById('upload-caption').style.display=(window.upType==='post'||window.upType==='reel')?'block':'none';
   document.getElementById('preview-modal').classList.remove('hidden');
 };
@@ -2470,8 +2518,8 @@ async function handlePostStoryPublish(file){
   stat.innerText="Compressing Media...";
   bar.style.width="0%";
   txt.innerText="0%";
-  let finalMusicUrl=null;
-  let finalMusicName='';
+  let finalMusicUrl=selMusicUrl;
+  let finalMusicName=selMusicName;
   try{
     const compFile=await compressImage(file);
     stat.innerText="Uploading Media...";
@@ -2496,6 +2544,7 @@ async function handlePostStoryPublish(file){
       caption:document.getElementById('upload-caption').value,
       timestamp:serverTimestamp(),
       views:0,
+      ...(finalMusicUrl && { musicUrl:finalMusicUrl, musicName:finalMusicName }),
       ...(window.upType==='story' && {
         expiresAt:new Date(Date.now()+24*60*60*1000),
         viewers:[],likes:[],comments:[]
@@ -2771,7 +2820,6 @@ window.startStoryViewer = (uid,isSelf) => {
 
 window.renderStoryMedia = () => {
   const s=actStArr[actStoryIdx];
-  if(!isAllowedImageRecord(s)){ window.nextStory(); return; }
   const u=allUsers.find(usr=>usr.uid===actStoryU)||{name:'User',avatar:''};
   document.getElementById('viewer-user-name').innerText=u.name;
   document.getElementById('viewer-user-avatar').src=u.avatar;
@@ -2780,8 +2828,11 @@ window.renderStoryMedia = () => {
     optimizedUrl=optimizedUrl.replace('/upload/','/upload/q_auto,f_auto/');
   }
   const mediaContainer=document.getElementById('story-media-container');
+  let videoMuted=s.musicUrl?'muted':'';
+  let storyAudioHtml=s.musicUrl?`<audio id="current-story-audio" src="${s.musicUrl}" autoplay></audio>`:'';
   mediaContainer.innerHTML=`
-    <img id="current-story-img" src="${optimizedUrl}" alt="Story photo" style="max-width:100%;max-height:100vh;object-fit:contain;animation:storyFadeIn .3s ease-in-out;">
+    ${storyAudioHtml}
+    ${s.mediaUrl.match(/\.(mp4|webm|mov)$/i)?`<video id="current-story-video" src="${optimizedUrl}" autoplay playsinline ${videoMuted} style="max-width:100%;max-height:100vh;object-fit:contain;animation:storyFadeIn .3s ease-in-out;"></video>`:`<img id="current-story-img" src="${optimizedUrl}" style="animation:storyFadeIn .3s ease-in-out;">`}
     <div class="tap-zone left"></div><div class="tap-zone right"></div>
   `;
   let lastTap=0;
@@ -3434,116 +3485,11 @@ window.addEventListener('load',function(){
   }
 });
 </script>
-<script id="image-only-safety">
-(function(){
-  function stopMedia(){
-    document.querySelectorAll('video,audio').forEach(function(m){
-      try { m.pause(); m.muted=true; m.removeAttribute('autoplay'); } catch(e) {}
-    });
-  }
-  document.addEventListener('DOMContentLoaded', function(){
-    stopMedia();
-    var input=document.getElementById('mediaFile');
-    if(input) input.setAttribute('accept','image/*');
-    document.querySelectorAll('[onclick]').forEach(function(el){
-      var action=el.getAttribute('onclick')||'';
-      var label=(el.textContent||'').toLowerCase();
-      if(action.includes("triggerFileSelect('story')") || action.includes('triggerReelSelect') || action.includes('openMusicModal') || label.includes('add music') || label.includes('upload reel') || label.includes('story (photo/video)')) el.style.display='none';
-    });
-  });
-  document.addEventListener('change', function(e){
-    var el=e.target;
-    if(!el || el.id!=='mediaFile' || !el.files || !el.files[0]) return;
-    if(!el.files[0].type || !el.files[0].type.startsWith('image/')){
-      el.value='';
-      if(typeof window.showToast==='function') window.showToast('শুধুমাত্র ছবি আপলোড করা যাবে।');
-      else alert('শুধুমাত্র ছবি আপলোড করা যাবে।');
-    }
-  });
-  document.addEventListener('play', function(e){
-    if(e.target && (e.target.tagName==='VIDEO' || e.target.tagName==='AUDIO')){
-      try { e.target.pause(); e.target.muted=true; } catch(err) {}
-    }
-  }, true);
-  document.addEventListener('visibilitychange', stopMedia);
-})();
-</script>
-
-
-<style id="strict-photo-only-cleanup">
-  video, audio, #reels-page, #reels-feed-container, #profile-reels, #tab-reels,
-  .audio-toggle-btn, .reel-sound-toggle, .music-item, .music-modal-content,
-  .selected-music-badge, #music-modal, #premium-earning-widget, #ultra-wallet-page,
-  #withdraw-kyc-modal, #withdraw-success-modal, #btn-wallet-injected,
-  #wallet-page, .wallet-button, [data-action="wallet"], [data-page="reels"] { display:none !important; visibility:hidden !important; }
-</style>
-<script id="strict-photo-only-cleanup-js">
-(function(){
-  const blocked=/\.(mp4|m4v|webm|mov|avi|mkv|m3u8|mp3|m4a|aac|wav|ogg|oga|opus|flac|wma)(?:[?#].*)?$/i;
-  function badUrl(url){
-    if(!url || typeof url!=='string') return true;
-    const u=url.trim().toLowerCase();
-    return blocked.test(u) || u.includes('/video/upload/') || u.startsWith('blob:');
-  }
-  function stopAndRemoveMedia(root=document){
-    root.querySelectorAll('video,audio').forEach(el=>{try{el.pause();el.removeAttribute('src');el.querySelectorAll('source').forEach(x=>x.remove());el.remove();}catch(e){el.remove();}});
-    root.querySelectorAll('.post-card,.grid-item,.chat-shared-post').forEach(card=>{
-      const img=card.querySelector('img');
-      const media=card.querySelector('[src]');
-      if(media && media.tagName!=='IMG' || (img && badUrl(img.getAttribute('src')))) card.remove();
-      card.querySelectorAll('.audio-toggle-btn,.reel-sound-toggle,[id^="post-audio-"],[id^="audio-btn-"]').forEach(el=>el.remove());
-      card.querySelectorAll('[class*="music"],marquee').forEach(el=>el.remove());
-    });
-    root.querySelectorAll('#premium-earning-widget,#btn-wallet-injected').forEach(el=>el.remove());
-  }
-  document.addEventListener('DOMContentLoaded',()=>{
-    stopAndRemoveMedia();
-    const input=document.getElementById('mediaFile'); if(input) input.setAttribute('accept','image/*');
-    document.querySelectorAll('[onclick]').forEach(el=>{
-      const a=(el.getAttribute('onclick')||'').toLowerCase(), t=(el.textContent||'').toLowerCase();
-      if(a.includes('openmusicmodal')||a.includes('triggerreelselect')||a.includes('openultrawallet')||t.includes('add music')||t.includes('upload reel')||t.includes('my wallet')||t.includes('golpo wallet')) el.remove();
-    });
-  });
-  const observer=new MutationObserver(()=>stopAndRemoveMedia());
-  observer.observe(document.documentElement,{childList:true,subtree:true});
-  document.addEventListener('play',e=>{if(e.target && /^(VIDEO|AUDIO)$/.test(e.target.tagName)){try{e.target.pause();}catch(_){} e.target.remove();}},true);
-  document.addEventListener('change',e=>{
-    if(e.target && e.target.id==='mediaFile' && e.target.files && e.target.files[0] && !e.target.files[0].type.startsWith('image/')){
-      e.target.value=''; if(window.showToast) window.showToast('শুধুমাত্র ছবি আপলোড করা যাবে।');
-    }
-  });
-  try{profileObserver.disconnect();}catch(e){}
-  window.openMusicModal=()=>{}; window.filterMusic=()=>{}; window.selectMusic=()=>{};
-  window.handleLocalAudioUpload=()=>{}; window.togglePostAudio=()=>{}; window.togglePvAudio=()=>{};
-  window.resumeAllAudio=()=>{}; window.toggleHomeReelSound=()=>{};
-  window.openUltraWallet=()=>{}; window.closeUltraWallet=()=>{};
-  window.addGolpoCoins=async()=>{};
-  window.triggerReelSelect=()=>{if(window.showToast)window.showToast('ভিডিও/রিল আপলোড বন্ধ করা হয়েছে।');};
-})();
-</script>
-
-
-<!-- FINAL FIX: remove the floating shiny coin/activity-collect button from the home screen -->
-<style id="remove-floating-coin-widget-final">
-  #premium-earning-widget, #premium-pot-ring, #premium-pot-timer, .widget-icon, .widget-pct {
-    display: none !important; visibility: hidden !important; opacity: 0 !important;
-    pointer-events: none !important; width: 0 !important; height: 0 !important;
-  }
-</style>
-<script>
-(function removeFloatingCoinCollectButton(){
-  function removeCoinWidget(){
-    document.querySelectorAll('#premium-earning-widget, [id="premium-earning-widget"], [onclick*="openUltraWallet"]')
-      .forEach(function(el){
-        if(el.id === 'premium-earning-widget' || (el.querySelector && el.querySelector('#premium-pot-timer'))) el.remove();
-      });
-  }
-  removeCoinWidget();
-  if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', removeCoinWidget);
-  var coinObserver = new MutationObserver(removeCoinWidget);
-  coinObserver.observe(document.documentElement, {childList:true, subtree:true});
-})();
-</script>
+  <!-- ==========================================
+     GOLPO ULTRA-PREMIUM NATIVE WALLET SYSTEM 
+     (100% FULL-SCREEN, 3D UI, SMOOTH ANIMATIONS)
+     Place this just ABOVE the </body> tag.
+=========================================== -->
 <style>
 /* 1. Global Toast Fix */
 #toast-container { z-index: 9999999999 !important; }
@@ -3997,8 +3943,23 @@ auth.onAuthStateChanged(async (user) => {
     }
 });
 
-// Profile wallet-button injection removed in photo-only build.
-
+// CHAIN CODE: Profile Button Injection
+const profileObserver = new MutationObserver(() => {
+    const actionContainer = document.getElementById('profile-action-container');
+    const editBtn = document.getElementById('edit-avatar-btn');
+    if (actionContainer && editBtn && editBtn.style.display !== 'none' && !document.getElementById('btn-wallet-injected')) {
+        const walletBtn = document.createElement('button');
+        walletBtn.id = 'btn-wallet-injected';
+        walletBtn.className = 'action-btn';
+        walletBtn.style.background = 'linear-gradient(135deg, #0f172a, #334155)';
+        walletBtn.style.color = '#fff';
+        walletBtn.style.border = 'none';
+        walletBtn.innerHTML = '<i class="fa-solid fa-wallet"></i> My Wallet';
+        walletBtn.onclick = window.openUltraWallet;
+        actionContainer.insertBefore(walletBtn, actionContainer.firstChild);
+    }
+});
+profileObserver.observe(document.body, { childList: true, subtree: true });
 
 // CHAIN CODE: Hook Publish for Story Rewards
 if (window.publishMedia) {
@@ -4124,27 +4085,11 @@ window.resolveWithdrawal = async (requestId, data, newStatus) => {
     }
 };
 </script>
-<!-- FINAL FIX: remove the floating shiny coin/activity-collect button from the home screen -->
-<style id="remove-floating-coin-widget-final">
-  #premium-earning-widget, #premium-pot-ring, #premium-pot-timer, .widget-icon, .widget-pct {
-    display: none !important; visibility: hidden !important; opacity: 0 !important;
-    pointer-events: none !important; width: 0 !important; height: 0 !important;
-  }
-</style>
-<script>
-(function removeFloatingCoinCollectButton(){
-  function removeCoinWidget(){
-    document.querySelectorAll('#premium-earning-widget, [id="premium-earning-widget"], [onclick*="openUltraWallet"]')
-      .forEach(function(el){
-        if(el.id === 'premium-earning-widget' || (el.querySelector && el.querySelector('#premium-pot-timer'))) el.remove();
-      });
-  }
-  removeCoinWidget();
-  if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', removeCoinWidget);
-  var coinObserver = new MutationObserver(removeCoinWidget);
-  coinObserver.observe(document.documentElement, {childList:true, subtree:true});
-})();
-</script>
+<!-- ==========================================
+     GOLPO ULTIMATE VERIFICATION SYSTEM 
+     (BOTTOM-SHEET, MENU BUTTON, ADMIN & REWARDS)
+     Place this just ABOVE the </body> tag.
+=========================================== -->
 <style>
 /* Badges */
 .ver-badge { display: inline-flex; justify-content: center; align-items: center; width: 14px; height: 14px; border-radius: 50%; font-size: 8px; margin-left: 5px; vertical-align: middle; box-shadow: 0 2px 4px rgba(0,0,0,0.15); }
@@ -4543,27 +4488,5 @@ if('serviceWorker' in navigator){
 }
 </script>
 
-
-<!-- FINAL FIX: remove the floating shiny coin/activity-collect button from the home screen -->
-<style id="remove-floating-coin-widget-final">
-  #premium-earning-widget, #premium-pot-ring, #premium-pot-timer, .widget-icon, .widget-pct {
-    display: none !important; visibility: hidden !important; opacity: 0 !important;
-    pointer-events: none !important; width: 0 !important; height: 0 !important;
-  }
-</style>
-<script>
-(function removeFloatingCoinCollectButton(){
-  function removeCoinWidget(){
-    document.querySelectorAll('#premium-earning-widget, [id="premium-earning-widget"], [onclick*="openUltraWallet"]')
-      .forEach(function(el){
-        if(el.id === 'premium-earning-widget' || (el.querySelector && el.querySelector('#premium-pot-timer'))) el.remove();
-      });
-  }
-  removeCoinWidget();
-  if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', removeCoinWidget);
-  var coinObserver = new MutationObserver(removeCoinWidget);
-  coinObserver.observe(document.documentElement, {childList:true, subtree:true});
-})();
-</script>
 </body>
 </html>
