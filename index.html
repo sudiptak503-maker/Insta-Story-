@@ -295,11 +295,95 @@ body{background:#fafafa;color:#1a1a2e;overflow-x:hidden;}
 .report-actions{display:flex;gap:8px;}
 .report-actions button{flex:1;padding:10px;border:none;border-radius:10px;font-weight:600;font-size:12px;cursor:pointer;}
 
-/* Maintenance */
-#maintenance-screen{position:fixed;top:0;left:0;width:100vw;height:100vh;background:#fff;z-index:999999999;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:24px;}
-#maintenance-screen i{font-size:52px;background:linear-gradient(135deg,#a67c00 0%,#d4af37 45%,#f5d77f 65%,#b8860b 100%);-webkit-background-clip:text;-webkit-text-fill-color:transparent;margin-bottom:20px;}
-#maintenance-screen h2{font-weight:700;color:#1a1a2e;}
-#maintenance-screen p{color:#8892a6;margin-top:12px;font-size:14px;line-height:1.6;}
+/* Maintenance / App Shutdown Overlay */
+#maintenance-screen{
+  position:fixed;inset:0;width:100vw;height:100dvh;
+  background:radial-gradient(circle at 50% 25%,#2d210b 0%,#140f07 58%,#080603 100%);
+  z-index:2147483620;
+  display:flex;justify-content:center;align-items:center;
+  text-align:center;padding:24px;
+  opacity:0;pointer-events:none;transition:opacity .3s ease;
+  overscroll-behavior:none;touch-action:none;
+}
+#maintenance-screen.show{opacity:1;pointer-events:auto;}
+.shutdown-card{
+  width:100%;max-width:360px;
+  background:linear-gradient(180deg,rgba(38,28,12,.97) 0%,rgba(16,12,6,.99) 100%);
+  border:1.5px solid rgba(246,220,122,.48);
+  border-radius:28px;padding:34px 24px 26px;
+  box-shadow:0 24px 64px rgba(0,0,0,.7),0 0 40px rgba(212,175,55,.18);
+  position:relative;overflow:hidden;
+}
+.shutdown-icon-wrap{
+  position:relative;width:88px;height:88px;margin:0 auto 20px;
+  display:flex;align-items:center;justify-content:center;
+}
+.shutdown-icon-ring{
+  position:absolute;inset:0;border-radius:50%;
+  border:2px solid rgba(239,68,68,.55);
+  animation:offlinePulse 2.2s ease-out infinite;
+}
+.shutdown-icon-circle{
+  width:72px;height:72px;border-radius:50%;
+  background:linear-gradient(145deg,#2a160b,#120905);
+  border:1.5px solid rgba(246,220,122,.65);
+  display:flex;align-items:center;justify-content:center;
+  font-size:30px;color:#f6dc7a;
+  box-shadow:inset 0 0 18px rgba(212,175,55,.25);
+}
+#shutdown-screen-title{font-size:21px;font-weight:700;color:#f8e391;margin-bottom:10px;letter-spacing:.3px;}
+#shutdown-screen-message{font-size:13.5px;color:#ede2c5;line-height:1.68;margin-bottom:18px;white-space:pre-line;}
+.shutdown-status-pill{
+  display:inline-flex;align-items:center;gap:8px;padding:6px 14px;border-radius:999px;
+  background:rgba(239,68,68,.16);border:1px solid rgba(239,68,68,.42);
+  color:#fca5a5;font-size:11.5px;font-weight:600;margin-bottom:20px;
+}
+.shutdown-primary-btn{
+  width:100%;padding:13px 18px;border:none;border-radius:14px;
+  background:linear-gradient(125deg,#a67c00 0%,#d4af37 45%,#f7df85 65%,#b8860b 100%);
+  color:#1f1606;font-size:14px;font-weight:700;cursor:pointer;
+  box-shadow:0 10px 24px rgba(184,134,11,.35);
+}
+.shutdown-primary-btn:active{transform:scale(.97);}
+.shutdown-ghost-btn{
+  margin-top:12px;width:100%;padding:10px 14px;border-radius:12px;
+  border:1px solid rgba(246,220,122,.32);background:rgba(255,255,255,.05);
+  color:#d9c27d;font-size:12.5px;font-weight:600;cursor:pointer;
+}
+.shutdown-ghost-btn:active{background:rgba(255,255,255,.12);}
+
+/* Admin Bypass Banner when App Shutdown is ON */
+#admin-shutdown-banner{
+  position:fixed;top:calc(env(safe-area-inset-top, 0px) + 64px);left:50%;transform:translateX(-50%);
+  z-index:2147482900;display:none;align-items:center;gap:10px;
+  background:linear-gradient(135deg,#991b1b,#dc2626);color:#fff;
+  padding:8px 14px;border-radius:999px;font-size:11.5px;font-weight:700;
+  box-shadow:0 8px 24px rgba(220,38,38,.45);border:1px solid rgba(255,255,255,.28);
+  max-width:92vw;cursor:pointer;
+}
+#admin-shutdown-banner.show{display:inline-flex;}
+.vb-shutdown-status-box{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:16px;border-radius:16px;margin-bottom:16px;border:1.5px solid #e2e8f0;
+  background:#f8fafc;
+}
+.vb-shutdown-status-box.is-off{background:#fef2f2;border-color:#fecaca;}
+.vb-shutdown-status-box.is-live{background:#ecfdf5;border-color:#a7f3d0;}
+.vb-shutdown-toggle-btn{
+  width:100%;padding:15px 16px;border:none;border-radius:14px;
+  font-size:14.5px;font-weight:700;cursor:pointer;color:#fff;
+  display:flex;align-items:center;justify-content:center;gap:10px;
+  transition:transform .15s ease;margin-bottom:16px;
+}
+.vb-shutdown-toggle-btn:active{transform:scale(.98);}
+.vb-shutdown-toggle-btn.turn-off{background:linear-gradient(135deg,#dc2626,#991b1b);box-shadow:0 8px 20px rgba(220,38,38,.3);}
+.vb-shutdown-toggle-btn.turn-on{background:linear-gradient(135deg,#10b981,#059669);box-shadow:0 8px 20px rgba(16,185,129,.3);}
+.vb-preset-row{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 14px;}
+.vb-preset-chip{
+  padding:7px 12px;border-radius:999px;border:1px solid rgba(212,175,55,.45);
+  background:#fdf8e7;color:#7a5610;font-size:11.5px;font-weight:600;cursor:pointer;
+}
+.vb-preset-chip:active{transform:scale(.96);}
 
 /* Ad Slot (AdMob placeholder) */
 .ad-slot{background:#f8fafc;border:1.5px dashed #cbd5e1;border-radius:12px;padding:14px;margin:12px 16px;text-align:center;font-size:11px;color:#8892a6;font-weight:500;letter-spacing:.5px;}
@@ -1278,6 +1362,39 @@ html, body{
   </div>
 </div>
 
+<!-- APP SHUTDOWN / MAINTENANCE OVERLAY -->
+<div id="maintenance-screen" role="alertdialog" aria-modal="true" aria-labelledby="shutdown-screen-title">
+  <div class="shutdown-card">
+    <div class="shutdown-icon-wrap">
+      <div class="shutdown-icon-ring"></div>
+      <div class="shutdown-icon-circle">
+        <i class="fa-solid fa-power-off"></i>
+      </div>
+    </div>
+    <h2 id="shutdown-screen-title">App Temporarily Closed</h2>
+    <p id="shutdown-screen-message">অ্যাপটি বর্তমানে রক্ষণাবেক্ষণ (Maintenance) কাজের জন্য সাময়িকভাবে বন্ধ রয়েছে। খুব শীঘ্রই আবার চালু হবে। সাথে থাকার জন্য ধন্যবাদ!</p>
+    <div class="shutdown-status-pill">
+      <span class="offline-dot"></span>
+      <span>Maintenance Mode • App Shutdown Active</span>
+    </div>
+    <button type="button" id="shutdown-check-btn" class="shutdown-primary-btn" onclick="window.vbCheckShutdownStatus()">
+      <i class="fa-solid fa-rotate"></i> Check Again / পুনরায় চেক করুন
+    </button>
+    <button type="button" id="shutdown-admin-login-btn" class="shutdown-ghost-btn" onclick="window.vbOpenAdminLoginFromShutdown()">
+      <i class="fa-solid fa-shield-halved"></i> Admin Login
+    </button>
+    <button type="button" id="shutdown-close-preview-btn" class="shutdown-ghost-btn hidden" onclick="window.vbCloseShutdownPreview()">
+      <i class="fa-solid fa-xmark"></i> Close Admin Preview
+    </button>
+  </div>
+</div>
+
+<!-- ADMIN SHUTDOWN FLOATING ALERT BANNER -->
+<div id="admin-shutdown-banner" onclick="navigateTo('admin-panel'); setTimeout(()=>window.showAdminSection('shutdown'), 120);">
+  <i class="fa-solid fa-power-off"></i>
+  <span>App Shutdown ON (Admin Mode) • Manage</span>
+</div>
+
 <div id="toast-container"></div>
 <div id="global-loader" class="hidden"><div class="spinner"></div><p id="loader-text">Loading...</p></div>
 
@@ -1694,6 +1811,7 @@ html, body{
 <button class="action-btn primary" id="btn-admin-users" onclick="showAdminSection('users')">Users</button>
 <button class="action-btn" id="btn-admin-reports" onclick="showAdminSection('reports')">Reports <span id="reports-count-badge" style="background:#ef4444;color:#fff;border-radius:10px;padding:1px 7px;font-size:10px;margin-left:4px;display:none;">0</span></button>
 <button class="action-btn" id="btn-admin-content" onclick="showAdminSection('content')">All Content</button>
+<button class="action-btn" id="btn-admin-shutdown" onclick="showAdminSection('shutdown')"><i class="fa-solid fa-power-off" style="color:#dc2626;"></i> App Shutdown</button>
 </div>
 <div id="admin-sec-users" class="admin-sec" style="padding:16px;"><div class="list-container" id="admin-user-list"></div></div>
 <div id="admin-sec-reports" class="admin-sec" style="padding:16px;display:none;"><div id="admin-reports-list"></div></div>
@@ -1704,6 +1822,45 @@ html, body{
 <button class="action-btn" id="admin-content-tab-reels" onclick="adminLoadContent('reels')">Reels</button>
 </div>
 <div id="admin-content-list"></div>
+</div>
+<div id="admin-sec-shutdown" class="admin-sec" style="padding:16px;display:none;">
+  <div class="vb-admin-card">
+    <h3 style="margin-bottom:12px;display:flex;align-items:center;gap:8px;color:#1a1a2e;">
+      <i class="fa-solid fa-power-off" style="color:#dc2626;"></i> App Shutdown Control
+    </h3>
+    <div id="vb-shutdown-status-box" class="vb-shutdown-status-box is-live">
+      <div>
+        <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:#64748b;">Current App Status</div>
+        <div id="vb-shutdown-status-label" style="font-size:16px;font-weight:800;color:#059669;margin-top:2px;">🟢 APP LIVE (Online)</div>
+      </div>
+      <i id="vb-shutdown-status-icon" class="fa-solid fa-circle-check" style="font-size:28px;color:#059669;"></i>
+    </div>
+    <button type="button" id="vb-shutdown-toggle-btn" class="vb-shutdown-toggle-btn turn-off" onclick="window.vbToggleAppShutdown()">
+      <i class="fa-solid fa-power-off"></i> Shutdown App Now (অ্যাপ বন্ধ করুন)
+    </button>
+    <p style="font-size:12px;color:#64748b;line-height:1.5;margin-bottom:14px;">
+      Shutdown চালু করলে সাধারণ ইউজাররা অ্যাপ ব্যবহার করতে পারবেন না এবং নিচের নোটিশটি দেখতে পাবেন। অ্যাডমিন অ্যাকাউন্ট থেকে আপনি স্বাভাবিকভাবেই অ্যাপ ও অ্যাডমিন প্যানেল ব্যবহার করতে পারবেন।
+    </p>
+    <label for="vb-shutdown-title-input">Shutdown Title</label>
+    <input type="text" id="vb-shutdown-title-input" maxlength="80" placeholder="App Temporarily Closed">
+    <label for="vb-shutdown-msg-input">Shutdown Notice Message (ইউজাররা যা দেখতে পাবে)</label>
+    <textarea id="vb-shutdown-msg-input" rows="4" style="width:100%;padding:12px;border:1px solid #e5e7f3;border-radius:10px;margin:6px 0 10px;font-family:'Poppins',sans-serif;font-size:13px;" placeholder="অ্যাপটি সাময়িকভাবে বন্ধ রয়েছে..."></textarea>
+    <div style="font-size:11.5px;font-weight:700;color:#7d715c;margin-bottom:4px;">Quick Presets:</div>
+    <div class="vb-preset-row">
+      <button type="button" class="vb-preset-chip" onclick="window.vbApplyShutdownPreset('maintenance')">🔧 Maintenance</button>
+      <button type="button" class="vb-preset-chip" onclick="window.vbApplyShutdownPreset('update')">🚀 New Update</button>
+      <button type="button" class="vb-preset-chip" onclick="window.vbApplyShutdownPreset('server')">⚡ Server Upgrade</button>
+      <button type="button" class="vb-preset-chip" onclick="window.vbApplyShutdownPreset('emergency')">🛑 Emergency Stop</button>
+    </div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;">
+      <button type="button" class="publish-btn" style="flex:1.2;" onclick="window.vbSaveShutdownMessage()">
+        <i class="fa-solid fa-floppy-disk"></i> Save Message
+      </button>
+      <button type="button" class="vb-preset-chip" style="flex:1;padding:12px;border-radius:12px;font-size:13px;" onclick="window.vbPreviewShutdownScreen()">
+        <i class="fa-regular fa-eye"></i> Preview Screen
+      </button>
+    </div>
+  </div>
 </div>
 </div>
 
@@ -1961,6 +2118,7 @@ enableIndexedDbPersistence(db).catch(()=>{});
 // STATE
 // ==========================================
 let currentUser=null, allUsers=[], allPosts=[], groupedStories={}, myActiveStories=[];
+window.allPosts=allPosts;
 let viewedStories={};
 let activeStoryUser=null;
 let unreadNotifCount=0;
@@ -2032,7 +2190,8 @@ window.vbHasBlockingOverlay = () => {
   const walletOpen = document.getElementById('ultra-wallet-page')?.classList.contains('show');
   const storyOpen = !document.getElementById('story-viewer')?.classList.contains('hidden');
   const offlineOpen = document.getElementById('offline-screen')?.classList.contains('show');
-  return !!(anyModalOpen || walletOpen || storyOpen || offlineOpen);
+  const shutdownOpen = document.getElementById('maintenance-screen')?.classList.contains('show');
+  return !!(anyModalOpen || walletOpen || storyOpen || offlineOpen || shutdownOpen);
 };
 
 window.vbStopAllMedia = (exceptEl = null, opts = {}) => {
@@ -2096,7 +2255,8 @@ window.vbSyncNativeLayerLock = () => {
   const walletOpen = !!document.getElementById('ultra-wallet-page')?.classList.contains('show');
   const storyOpen = !document.getElementById('story-viewer')?.classList.contains('hidden');
   const offlineOpen = !!document.getElementById('offline-screen')?.classList.contains('show');
-  const hasOverlay = openModals.length > 0 || walletOpen || storyOpen || offlineOpen;
+  const shutdownOpen = !!document.getElementById('maintenance-screen')?.classList.contains('show');
+  const hasOverlay = openModals.length > 0 || walletOpen || storyOpen || offlineOpen || shutdownOpen;
 
   document.querySelectorAll('.page').forEach(p => {
     p.classList.toggle('vb-scroll-locked', hasOverlay);
@@ -2121,7 +2281,7 @@ window.vbSyncNativeLayerLock = () => {
 
 // Auto-sync native layer lock whenever modal/wallet/story classes change
 const vbLayerObserver = new MutationObserver(() => window.vbSyncNativeLayerLock());
-document.querySelectorAll('.modal-overlay, #ultra-wallet-page, #story-viewer, #offline-screen').forEach(el => {
+document.querySelectorAll('.modal-overlay, #ultra-wallet-page, #story-viewer, #offline-screen, #maintenance-screen').forEach(el => {
   vbLayerObserver.observe(el, { attributes: true, attributeFilter: ['class', 'style'] });
 });
 
@@ -2263,12 +2423,20 @@ onAuthStateChanged(auth,async(user)=>{
       document.getElementById('main-app').classList.remove('hidden');
       const admBtn = document.getElementById('adminPanelBtn');
       if(admBtn){
-        admBtn.style.display = (user.email==="sudeep@gmail.com"||user.email==="admin@gmail.com") ? 'block' : 'none';
+        admBtn.style.display = vbIsAdmin() ? 'block' : 'none';
       }
+      window._vbAdminLoginBypass = false;
       loadAllData();
       listenToNotifications();
     }else{
       currentUser=null;
+      allPosts=[]; window.allPosts=allPosts;
+      groupedStories={}; myActiveStories=[];
+      window.allReelsGlobal=[];
+      window.vbStopAllMedia(null);
+      document.querySelectorAll('.modal-overlay').forEach(m=>m.classList.add('hidden'));
+      document.getElementById('ultra-wallet-page')?.classList.remove('show');
+      document.getElementById('story-viewer')?.classList.add('hidden');
       document.getElementById('auth-screen').classList.remove('hidden');
       document.getElementById('main-app').classList.add('hidden');
     }
@@ -2277,6 +2445,7 @@ onAuthStateChanged(auth,async(user)=>{
     document.getElementById('auth-screen').classList.remove('hidden');
     document.getElementById('main-app').classList.add('hidden');
   }
+  if(typeof window.vbApplyShutdownUI === 'function') window.vbApplyShutdownUI();
   hideSplashScreen(1100);
 });
 
@@ -3096,7 +3265,7 @@ async function loadProfile(){
   const menuIcon=document.getElementById("profile-menu-icon");
   if(uid===currentUser.uid){
     ac.innerHTML=`<button class="action-btn" onclick="window.openEditProfile()">Edit Profile</button>
-    <button id="adminPanelBtn" class="action-btn" style="background:#ef4444;color:#fff;display:${(currentUser.email==="sudeep@gmail.com"||currentUser.email==="admin@gmail.com")?'block':'none'};" onclick="navigateTo('admin-panel')">
+    <button id="adminPanelBtn" class="action-btn" style="background:#ef4444;color:#fff;display:${vbIsAdmin()?'block':'none'};" onclick="navigateTo('admin-panel')">
     <i class="fa-solid fa-shield-halved"></i> Admin Panel</button>`;
     ab.style.display='flex';
     menuIcon.style.display='block';
@@ -5045,6 +5214,7 @@ window.showAdminSection = (sec) => {
   if(btnEl) btnEl.classList.add('primary');
   if(sec==='reports') loadAdminReports();
   if(sec==='content') adminLoadContent('posts');
+  if(sec==='shutdown' && typeof window.vbRenderAdminShutdownPanel === 'function') window.vbRenderAdminShutdownPanel();
 };
 
 // ==========================================
@@ -5345,6 +5515,239 @@ window.vbRecropAdImage = () => {
 
 // VIBELY PROMOTIONS + MUSIC ADMIN TOOLS (RANDOMIZED MULTI-SLOT ROTATION)
 const vbIsAdmin=()=>!!currentUser&&['sudeep@gmail.com','admin@gmail.com'].includes((currentUser.email||'').toLowerCase());
+window.vbIsAdmin = vbIsAdmin;
+
+// ==========================================
+// REAL-TIME APP SHUTDOWN / MAINTENANCE SYSTEM
+// ==========================================
+const SHUTDOWN_DEFAULT_TITLE = "App Temporarily Closed";
+const SHUTDOWN_DEFAULT_MSG = "অ্যাপটি বর্তমানে রক্ষণাবেক্ষণ (Maintenance) কাজের জন্য সাময়িকভাবে বন্ধ রয়েছে। খুব শীঘ্রই আবার চালু হবে। সাথে থাকার জন্য ধন্যবাদ!";
+window.vbAppShutdownState = {
+  isShutdown: false,
+  title: SHUTDOWN_DEFAULT_TITLE,
+  message: SHUTDOWN_DEFAULT_MSG
+};
+window._vbAdminShutdownPreview = false;
+window._vbAdminLoginBypass = false;
+
+window.vbRenderAdminShutdownPanel = () => {
+  const st = window.vbAppShutdownState || {};
+  const isOff = !!st.isShutdown;
+  const box = document.getElementById('vb-shutdown-status-box');
+  const lbl = document.getElementById('vb-shutdown-status-label');
+  const ico = document.getElementById('vb-shutdown-status-icon');
+  const btn = document.getElementById('vb-shutdown-toggle-btn');
+  const titleIn = document.getElementById('vb-shutdown-title-input');
+  const msgIn = document.getElementById('vb-shutdown-msg-input');
+  if(box){
+    box.classList.toggle('is-off', isOff);
+    box.classList.toggle('is-live', !isOff);
+  }
+  if(lbl){
+    lbl.textContent = isOff ? '🔴 APP SHUTDOWN ACTIVE (Locked)' : '🟢 APP LIVE (Online)';
+    lbl.style.color = isOff ? '#dc2626' : '#059669';
+  }
+  if(ico){
+    ico.className = isOff ? 'fa-solid fa-power-off' : 'fa-solid fa-circle-check';
+    ico.style.color = isOff ? '#dc2626' : '#059669';
+  }
+  if(btn){
+    btn.className = 'vb-shutdown-toggle-btn ' + (isOff ? 'turn-on' : 'turn-off');
+    btn.innerHTML = isOff
+      ? '<i class="fa-solid fa-play"></i> Turn OFF Shutdown &amp; Reopen App (অ্যাপ চালু করুন)'
+      : '<i class="fa-solid fa-power-off"></i> Shutdown App Now (অ্যাপ বন্ধ করুন)';
+  }
+  if(titleIn && document.activeElement !== titleIn) titleIn.value = st.title || SHUTDOWN_DEFAULT_TITLE;
+  if(msgIn && document.activeElement !== msgIn) msgIn.value = st.message || SHUTDOWN_DEFAULT_MSG;
+};
+
+window.vbApplyShutdownUI = () => {
+  const st = window.vbAppShutdownState || {};
+  const isOff = !!st.isShutdown;
+  const isAdmin = vbIsAdmin();
+  const screen = document.getElementById('maintenance-screen');
+  const banner = document.getElementById('admin-shutdown-banner');
+  const titleEl = document.getElementById('shutdown-screen-title');
+  const msgEl = document.getElementById('shutdown-screen-message');
+  const adminLoginBtn = document.getElementById('shutdown-admin-login-btn');
+  const closePreviewBtn = document.getElementById('shutdown-close-preview-btn');
+
+  if(titleEl) titleEl.textContent = st.title || SHUTDOWN_DEFAULT_TITLE;
+  if(msgEl) msgEl.textContent = st.message || SHUTDOWN_DEFAULT_MSG;
+
+  const showPreview = isAdmin && !!window._vbAdminShutdownPreview;
+  const shouldBlock = showPreview || (isOff && !isAdmin && !window._vbAdminLoginBypass);
+
+  if(screen){
+    screen.classList.toggle('show', shouldBlock);
+  }
+  if(adminLoginBtn){
+    adminLoginBtn.classList.toggle('hidden', showPreview || isAdmin);
+  }
+  if(closePreviewBtn){
+    closePreviewBtn.classList.toggle('hidden', !showPreview);
+  }
+  if(banner){
+    banner.classList.toggle('show', isOff && isAdmin && !showPreview);
+  }
+  if(shouldBlock && typeof window.vbStopAllMedia === 'function'){
+    window.vbStopAllMedia(null);
+  }
+  if(typeof window.vbSyncNativeLayerLock === 'function') window.vbSyncNativeLayerLock();
+  window.vbRenderAdminShutdownPanel();
+};
+
+window.vbOpenAdminLoginFromShutdown = async () => {
+  window._vbAdminLoginBypass = true;
+  document.getElementById('maintenance-screen')?.classList.remove('show');
+  if(currentUser && !vbIsAdmin()){
+    try{ await signOut(auth); }catch(e){}
+  }
+  document.getElementById('auth-screen')?.classList.remove('hidden');
+  document.getElementById('main-app')?.classList.add('hidden');
+  showToast('Admin email ও password দিয়ে লগইন করুন।');
+  if(typeof window.vbSyncNativeLayerLock === 'function') window.vbSyncNativeLayerLock();
+};
+
+window.vbPreviewShutdownScreen = () => {
+  if(!vbIsAdmin()) return showToast('Admin access required.');
+  const titleIn = document.getElementById('vb-shutdown-title-input')?.value.trim();
+  const msgIn = document.getElementById('vb-shutdown-msg-input')?.value.trim();
+  if(titleIn) document.getElementById('shutdown-screen-title').textContent = titleIn;
+  if(msgIn) document.getElementById('shutdown-screen-message').textContent = msgIn;
+  window._vbAdminShutdownPreview = true;
+  window.vbApplyShutdownUI();
+};
+
+window.vbCloseShutdownPreview = () => {
+  window._vbAdminShutdownPreview = false;
+  window.vbApplyShutdownUI();
+};
+
+window.vbApplyShutdownPreset = (preset) => {
+  const presets = {
+    maintenance: {
+      title: 'App Under Maintenance',
+      message: 'অ্যাপটি বর্তমানে রক্ষণাবেক্ষণ (Maintenance) কাজের জন্য সাময়িকভাবে বন্ধ রয়েছে। খুব শীঘ্রই আবার চালু হবে। সাথে থাকার জন্য ধন্যবাদ!'
+    },
+    update: {
+      title: 'New Update Coming Soon!',
+      message: 'Vibely-তে দারুণ নতুন ফিচার আপডেট করা হচ্ছে! অনুগ্রহ করে কিছুক্ষণ পর আবার চেষ্টা করুন।'
+    },
+    server: {
+      title: 'Server Upgrade In Progress',
+      message: 'আরও দ্রুত ও স্মুথ সার্ভিসের জন্য আমাদের সার্ভার আপগ্রেড করা হচ্ছে। কিছুক্ষণের মধ্যেই অ্যাপ চালু হয়ে যাবে।'
+    },
+    emergency: {
+      title: 'Service Temporarily Paused',
+      message: 'অনিবার্য কারণবশত অ্যাপের সার্ভিস সাময়িকভাবে বন্ধ রাখা হয়েছে। পুনরায় চালু হলে আপনাকে জানানো হবে।'
+    }
+  };
+  const chosen = presets[preset];
+  if(!chosen) return;
+  const t = document.getElementById('vb-shutdown-title-input');
+  const m = document.getElementById('vb-shutdown-msg-input');
+  if(t) t.value = chosen.title;
+  if(m) m.value = chosen.message;
+  showToast('Preset loaded! Save অথবা Shutdown চাপুন।');
+};
+
+window.vbSaveShutdownMessage = async () => {
+  if(!vbIsAdmin()) return showToast('Admin access required.');
+  const title = (document.getElementById('vb-shutdown-title-input')?.value || '').trim() || SHUTDOWN_DEFAULT_TITLE;
+  const message = (document.getElementById('vb-shutdown-msg-input')?.value || '').trim() || SHUTDOWN_DEFAULT_MSG;
+  document.getElementById('global-loader').classList.remove('hidden');
+  try{
+    await setDoc(doc(db, 'app_settings', 'shutdown'), {
+      isShutdown: !!window.vbAppShutdownState.isShutdown,
+      title,
+      message,
+      updatedAt: serverTimestamp(),
+      updatedBy: currentUser.email || currentUser.uid
+    }, { merge: true });
+    window.vbAppShutdownState.title = title;
+    window.vbAppShutdownState.message = message;
+    window.vbApplyShutdownUI();
+    showToast('✅ Shutdown message saved!');
+  }catch(e){
+    console.error('Save shutdown message error:', e);
+    showToast('Save failed. Check Firestore rules for app_settings.');
+  }
+  document.getElementById('global-loader').classList.add('hidden');
+};
+
+window.vbToggleAppShutdown = () => {
+  if(!vbIsAdmin()) return showToast('Admin access required.');
+  const nextState = !window.vbAppShutdownState.isShutdown;
+  const confirmText = nextState
+    ? 'আপনি কি সত্যিই সম্পূর্ণ অ্যাপ Shutdown (বন্ধ) করতে চান? সাধারণ ইউজাররা অ্যাপ ব্যবহার করতে পারবে না।'
+    : 'অ্যাপ Shutdown বন্ধ করে আবার সবার জন্য চালু করবেন?';
+  window.openProConfirm(confirmText, async () => {
+    const title = (document.getElementById('vb-shutdown-title-input')?.value || '').trim() || window.vbAppShutdownState.title || SHUTDOWN_DEFAULT_TITLE;
+    const message = (document.getElementById('vb-shutdown-msg-input')?.value || '').trim() || window.vbAppShutdownState.message || SHUTDOWN_DEFAULT_MSG;
+    document.getElementById('global-loader').classList.remove('hidden');
+    try{
+      await setDoc(doc(db, 'app_settings', 'shutdown'), {
+        isShutdown: nextState,
+        title,
+        message,
+        updatedAt: serverTimestamp(),
+        updatedBy: currentUser.email || currentUser.uid
+      }, { merge: true });
+      window.vbAppShutdownState = { isShutdown: nextState, title, message };
+      window.vbApplyShutdownUI();
+      showToast(nextState ? '🔴 App Shutdown Activated!' : '🟢 App is now LIVE again!');
+    }catch(e){
+      console.error('Toggle shutdown error:', e);
+      showToast('Failed to update shutdown status. Check Firestore rules.');
+    }
+    document.getElementById('global-loader').classList.add('hidden');
+  });
+};
+
+window.vbCheckShutdownStatus = async () => {
+  const btn = document.getElementById('shutdown-check-btn');
+  if(btn){ btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Checking...'; }
+  try{
+    const snap = await getDoc(doc(db, 'app_settings', 'shutdown'));
+    if(snap.exists()){
+      const d = snap.data() || {};
+      window.vbAppShutdownState = {
+        isShutdown: !!d.isShutdown,
+        title: d.title || SHUTDOWN_DEFAULT_TITLE,
+        message: d.message || SHUTDOWN_DEFAULT_MSG
+      };
+    }else{
+      window.vbAppShutdownState.isShutdown = false;
+    }
+    window.vbApplyShutdownUI();
+    showToast(window.vbAppShutdownState.isShutdown ? 'অ্যাপ এখনো বন্ধ রয়েছে। কিছুক্ষণ পর চেষ্টা করুন।' : '🟢 অ্যাপ আবার চালু হয়ে গেছে!');
+  }catch(e){
+    showToast('স্ট্যাটাস চেক করা যায়নি। ইন্টারনেট সংযোগ দেখুন।');
+  }
+  if(btn){ btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-rotate"></i> Check Again / পুনরায় চেক করুন'; }
+};
+
+// Real-time listener for App Shutdown (active immediately for everyone)
+onSnapshot(doc(db, 'app_settings', 'shutdown'), (snap) => {
+  if(snap.exists()){
+    const d = snap.data() || {};
+    window.vbAppShutdownState = {
+      isShutdown: !!d.isShutdown,
+      title: d.title || SHUTDOWN_DEFAULT_TITLE,
+      message: d.message || SHUTDOWN_DEFAULT_MSG
+    };
+  }else{
+    window.vbAppShutdownState = {
+      isShutdown: false,
+      title: SHUTDOWN_DEFAULT_TITLE,
+      message: SHUTDOWN_DEFAULT_MSG
+    };
+  }
+  window.vbApplyShutdownUI();
+}, (err) => {
+  console.warn('App shutdown listener unavailable:', err);
+});
 window.vbAllAds = [];
 
 function vbShuffleArray(arr){
@@ -5662,11 +6065,14 @@ window.adminDeleteContent = (collectionName, contentId, reportId) => {
   window.openProConfirm("এই কনটেন্টটি ডিলিট করবেন? (এটি সত্যিই মুছে যাবে)", async () => {
     try{
       await deleteDoc(doc(db,collectionName,contentId));
-      await updateDoc(doc(db,"reports",reportId),{status:'actioned', actionedAt:serverTimestamp()});
-      // also remove from local
+      if(reportId){
+        await updateDoc(doc(db,"reports",reportId),{status:'actioned', actionedAt:serverTimestamp()});
+      }
       if(collectionName==='posts'){ allPosts = allPosts.filter(p=>p.id!==contentId); window.allPosts=allPosts; renderHomeFeed(); }
+      if(collectionName==='reels'){ window.allReelsGlobal = (window.allReelsGlobal||[]).filter(r=>r.id!==contentId); }
       showToast('✅ Content removed');
-      loadAdminReports();
+      if(reportId) loadAdminReports();
+      else adminLoadContent(collectionName);
       window.loadAdminPanel();
     }catch(e){ console.error(e); showToast('Delete failed'); }
   });
@@ -5981,8 +6387,12 @@ window.openReelComments = async (reelId) => {
   const l=document.getElementById('reel-comments-list');
   l.innerHTML='<div class="spinner" style="margin:20px auto;"></div>';
   const rSnap=await getDoc(doc(db,"reels",reelId));
-  const rData=rSnap.data();
+  const rData=rSnap.exists()?rSnap.data():null;
   l.innerHTML='';
+  if(!rData){
+    l.innerHTML='<div style="text-align:center;padding:20px;color:#8892a6;">Reel is no longer available.</div>';
+    return;
+  }
   if(rData.comments && rData.comments.length>0){
     for(let c of rData.comments){
       const uSnap=await getDoc(doc(db,"users",c.uid));
@@ -6036,6 +6446,11 @@ window.addEventListener('load',function(){
     if(captionInput) captionInput.value=savedCaption;
     localStorage.removeItem('golpo_draft_caption');
   }
+  // Smooth Enter-key submit for Chat, Comments, Reel Comments, and Auth
+  document.getElementById('chat-input')?.addEventListener('keydown', (e)=>{ if(e.key==='Enter'){ e.preventDefault(); window.sendChatMessage(); } });
+  document.getElementById('new-comment-text')?.addEventListener('keydown', (e)=>{ if(e.key==='Enter'){ e.preventDefault(); document.getElementById('post-comment-btn')?.click(); } });
+  document.getElementById('new-reel-comment-text')?.addEventListener('keydown', (e)=>{ if(e.key==='Enter'){ e.preventDefault(); window.postReelComment(); } });
+  document.getElementById('auth-password')?.addEventListener('keydown', (e)=>{ if(e.key==='Enter'){ e.preventDefault(); document.getElementById('auth-btn')?.click(); } });
 });
 </script>
   <!-- ==========================================
@@ -6196,7 +6611,7 @@ window.addEventListener('load',function(){
                 <div class="uw-stat-box">
                     <div class="uw-stat-icon" style="background:#fffbeb; color:#f59e0b;"><i class="fa-solid fa-bolt"></i></div>
                     <div class="lbl">Today's Earned</div>
-                    <div class="val"><span id="pw-daily">0</span> <span style="font-size:12px; color:#94a3b8; font-weight:600;">/ 10K</span></div>
+                    <div class="val"><span id="pw-daily">0</span> <span style="font-size:12px; color:#94a3b8; font-weight:600;">/ 2,000</span></div>
                 </div>
                 <div class="uw-stat-box">
                     <div class="uw-stat-icon" style="background:#f0fdf4; color:#10b981;"><i class="fa-solid fa-arrow-right-arrow-left"></i></div>
@@ -6238,7 +6653,7 @@ window.addEventListener('load',function(){
                     <i class="fa-solid fa-chart-line"></i>
                     <div>
                         <h5>Daily Cap Limit</h5>
-                        <p>To maintain economic fairness and prevent spam, earning is capped at a maximum of <b>10,000 Coins</b> per day.</p>
+                        <p>To maintain economic fairness and prevent spam, earning is capped at a maximum of <b>2,000 Coins</b> per day.</p>
                     </div>
                 </div>
                 <div class="uw-policy-item">
@@ -6279,7 +6694,7 @@ import { getAuth } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth
 const db = getFirestore();
 const auth = getAuth();
 
-const CFG = { DAILY_LIMIT: 10000, POT_REWARD: 50, STORY_REWARD: 10, LOGIN_REWARD: 10, POT_SEC: 60 };
+const CFG = { DAILY_LIMIT: 2000, POT_REWARD: 50, STORY_REWARD: 10, LOGIN_REWARD: 10, POT_SEC: 60 };
 let uState = { wallet: 0, daily: 0, lastDate: '' };
 let potProgress = 0, lastActive = Date.now(), potInterval = null;
 
@@ -6311,9 +6726,11 @@ window.switchUwTab = (tabName) => {
 };
 
 window.updatePremiumWalletUI = () => {
+    const today = new Date().toDateString();
+    const displayDaily = (uState.lastDate === today) ? uState.daily : 0;
     document.getElementById('pw-balance').innerText = uState.wallet.toLocaleString();
     document.getElementById('pw-inr').innerText = (uState.wallet / 100).toFixed(2);
-    document.getElementById('pw-daily').innerText = uState.daily.toLocaleString();
+    document.getElementById('pw-daily').innerText = displayDaily.toLocaleString();
 };
 
 // TRANSACTION LOGGER
@@ -6328,31 +6745,42 @@ async function logTransaction(title, amount, type) {
     });
 }
 
-// COIN ADDER (Zero Delay)
-window.addGolpoCoins = async (amount, reason) => {
+// COIN ADDER (Daily Limit: 2,000 Coins; Monthly Verification Rewards can bypass daily cap)
+window.addGolpoCoins = async (amount, reason, bypassDailyCap = false) => {
     const user = auth.currentUser;
-    if (!user) return;
+    if (!user) return false;
     const today = new Date().toDateString();
     
     if (uState.lastDate !== today) uState.daily = 0;
-    if (uState.daily + amount > CFG.DAILY_LIMIT) {
-        window.showToast("⚠️ Daily limit reached (10,000)!");
-        return false;
+    let creditAmount = Number(amount) || 0;
+    if (creditAmount <= 0) return false;
+
+    if (!bypassDailyCap) {
+        if (uState.daily >= CFG.DAILY_LIMIT) {
+            window.showToast("⚠️ Daily limit reached (2,000 Coins)!");
+            return false;
+        }
+        if (uState.daily + creditAmount > CFG.DAILY_LIMIT) {
+            creditAmount = CFG.DAILY_LIMIT - uState.daily;
+        }
     }
     
-    uState.wallet += amount;
-    uState.daily += amount;
-    uState.lastDate = today;
+    uState.wallet += creditAmount;
+    if (!bypassDailyCap) {
+        uState.daily += creditAmount;
+        uState.lastDate = today;
+    }
     window.updatePremiumWalletUI();
-    window.showToast(`🎉 +${amount} Coins (${reason})`);
+    window.showToast(`🎉 +${creditAmount} Coins (${reason})`);
 
     try {
-        await updateDoc(doc(db, "users", user.uid), {
-            walletBalance: uState.wallet,
-            dailyEarned: uState.daily,
-            lastEarnDate: today
-        });
-        logTransaction(reason, amount, 'earn');
+        const payload = { walletBalance: uState.wallet };
+        if (!bypassDailyCap) {
+            payload.dailyEarned = uState.daily;
+            payload.lastEarnDate = today;
+        }
+        await updateDoc(doc(db, "users", user.uid), payload);
+        logTransaction(reason, creditAmount, 'earn');
         return true;
     } catch (e) { console.error(e); return false; }
 };
@@ -6472,6 +6900,15 @@ function startWidget() {
     
     if(potInterval) clearInterval(potInterval);
     potInterval = setInterval(() => {
+        if (document.hidden) return;
+        if (document.getElementById('maintenance-screen')?.classList.contains('show')) return;
+        if (document.getElementById('offline-screen')?.classList.contains('show')) return;
+        const today = new Date().toDateString();
+        if (uState.lastDate === today && uState.daily >= CFG.DAILY_LIMIT) {
+            document.getElementById('premium-pot-ring').style.background = 'conic-gradient(#10b981 100%, transparent 100%)';
+            document.getElementById('premium-pot-timer').innerText = 'MAX';
+            return;
+        }
         if (Date.now() - lastActive > 30000) return;
         potProgress++;
         let pct = Math.min((potProgress / CFG.POT_SEC) * 100, 100);
@@ -6913,7 +7350,7 @@ auth.onAuthStateChanged(async (user) => {
                         
                         setTimeout(() => {
                             if(window.addGolpoCoins) {
-                                window.addGolpoCoins(rewardAmt, `${vStatus.toUpperCase()} Tick Monthly Reward`);
+                                window.addGolpoCoins(rewardAmt, `${vStatus.toUpperCase()} Tick Monthly Reward`, true);
                             } else {
                                 const newBal = (data.walletBalance || 0) + rewardAmt;
                                 updateDoc(uRef, { walletBalance: newBal });
