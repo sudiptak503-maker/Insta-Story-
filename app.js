@@ -8,7 +8,7 @@
 // ==========================================
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
 import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, onAuthStateChanged, signOut, deleteUser } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
-import { getFirestore, enableIndexedDbPersistence, collection, addDoc, serverTimestamp, onSnapshot, query, orderBy, setDoc, doc, updateDoc, deleteDoc, arrayUnion, arrayRemove, getDoc, where, getDocs, limit, startAfter, increment } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+import { getFirestore, enableIndexedDbPersistence, collection, addDoc, serverTimestamp, onSnapshot, query, orderBy, setDoc, doc, updateDoc, deleteDoc, arrayUnion, arrayRemove, getDoc, where, getDocs, limit, startAfter, increment, runTransaction } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
 // ---------- Cloudinary ----------
 window.CLOUDINARY_CONFIG = {
@@ -2469,6 +2469,7 @@ async function handlePostStoryPublish(file){
       }
       if(typeof window.vbRecordDailyUpload === 'function') await window.vbRecordDailyUpload(jobType);
       if(typeof window.vbRecordWeeklyMission === 'function') await window.vbRecordWeeklyMission(jobType);
+      if(typeof window.vbRecordCreatorMilestone === 'function') await window.vbRecordCreatorMilestone(jobType);
     }catch(e){
       if(job.cancelled || e?.isCancelled) return;
       console.error(e);
@@ -2598,6 +2599,7 @@ async function handleReelPublish(){
       showToast("Reel Published Successfully!");
       if(typeof window.vbRecordDailyUpload === 'function') await window.vbRecordDailyUpload('reel');
       if(typeof window.vbRecordWeeklyMission === 'function') await window.vbRecordWeeklyMission('reel');
+      if(typeof window.vbRecordCreatorMilestone === 'function') await window.vbRecordCreatorMilestone('reel');
     }catch(e){
       if(job.cancelled || e?.isCancelled) return;
       console.error(e);
@@ -4782,7 +4784,7 @@ window.addEventListener('load',function(){
 // =======================================================
 
 
-const CFG = { DAILY_LIMIT: 2000, POT_REWARD: 50, STORY_REWARD: 10, LOGIN_REWARD: 10, POT_SEC: 60 };
+const CFG = { DAILY_LIMIT: 1000, POT_REWARD: 50, STORY_REWARD: 10, LOGIN_REWARD: 10, POT_SEC: 120 };
 let uState = { wallet: 0, daily: 0, lastDate: '' };
 let potProgress = 0, lastActive = Date.now(), potInterval = null;
 
@@ -4792,11 +4794,14 @@ window.openUltraWallet = () => {
     window.updatePremiumWalletUI();
     document.getElementById('ultra-wallet-page').classList.add('show');
     window.switchUwTab('dash');
+    if(typeof window.vbLoadCreatorMilestones === 'function') window.vbLoadCreatorMilestones();
+    if(typeof window.vbStartMilestoneTicker === 'function') window.vbStartMilestoneTicker();
     if(typeof window.vbSyncNativeLayerLock === 'function') window.vbSyncNativeLayerLock();
 };
 
 window.closeUltraWallet = () => {
     document.getElementById('ultra-wallet-page').classList.remove('show');
+    if(typeof window.vbStopMilestoneTicker === 'function') window.vbStopMilestoneTicker();
     if(typeof window.vbSyncNativeLayerLock === 'function') window.vbSyncNativeLayerLock();
 };
 
@@ -4833,7 +4838,13 @@ async function logTransaction(title, amount, type) {
     });
 }
 
-// COIN ADDER (Daily Limit: 2,000 Coins; Monthly Verification Rewards can bypass daily cap)
+// Wallet balance sync helper for atomic transactional milestone rewards
+window.vbSyncWalletBalance = (newWalletBalance) => {
+    uState.wallet = Number(newWalletBalance || 0);
+    window.updatePremiumWalletUI();
+};
+
+// COIN ADDER (Daily Limit: 1,000 Coins; Monthly Verification & One-Time Milestone Rewards can bypass daily cap)
 window.addGolpoCoins = async (amount, reason, bypassDailyCap = false) => {
     const user = auth.currentUser;
     if (!user) return false;
@@ -4845,7 +4856,7 @@ window.addGolpoCoins = async (amount, reason, bypassDailyCap = false) => {
 
     if (!bypassDailyCap) {
         if (uState.daily >= CFG.DAILY_LIMIT) {
-            window.showToast("⚠️ Daily limit reached (2,000 Coins)!");
+            window.showToast("⚠️ Daily limit reached (1,000 Coins)!");
             return false;
         }
         if (uState.daily + creditAmount > CFG.DAILY_LIMIT) {
@@ -5734,8 +5745,13 @@ if('serviceWorker' in navigator){
     }
 
     const claimBtn = document.getElementById('vb-wm-claim-btn');
-    const dot = document.getElementById('vb-mission-dot');
-    if (dot) dot.classList.toggle('show', allDone && !isClaimed);
+    window._vbWeeklyMissionReady = !!(allDone && !isClaimed);
+    if (typeof window.vbUpdateTopMissionDot === 'function') {
+      window.vbUpdateTopMissionDot();
+    } else {
+      const dot = document.getElementById('vb-mission-dot');
+      if (dot) dot.classList.toggle('show', window._vbWeeklyMissionReady);
+    }
 
     if (claimBtn) {
       claimBtn.classList.remove('ready', 'claimed');
@@ -5842,8 +5858,10 @@ if('serviceWorker' in navigator){
     if (typeof window.openUltraWallet === 'function') {
       window.openUltraWallet();
       window.vbLoadWeeklyMission();
+      if (typeof window.vbLoadCreatorMilestones === 'function') window.vbLoadCreatorMilestones();
       setTimeout(() => {
-        document.getElementById('vb-weekly-mission-card')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        const target = document.getElementById('vb-onetime-missions-card') || document.getElementById('vb-weekly-mission-card');
+        target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }, 260);
     }
   };
@@ -7863,5 +7881,581 @@ if('serviceWorker' in navigator){
     algoHeartbeat = setInterval(() => {
       if (!document.hidden) scheduleAlgoFlush(false);
     }, 45000);
+  });
+})();
+
+
+// =========================================================================
+// VIBELY ONE-TIME CREATOR MILESTONE MISSIONS
+// Reels (1/10/50/100 -> ₹2/₹30/₹60/₹150)
+// Story Streak (5/10/30 days -> ₹5/₹20/₹50)
+// Posts (10/50/100 -> ₹20/₹50/₹100)
+// Rules: Strictly ONE-TIME per account | 24h Claim Expiry | 5-Day Story Streak Required
+// Exchange Rate: ₹1 = 100 Coins
+// =========================================================================
+(function initVibelyCreatorMilestones() {
+  const EXPIRE_MS = 24 * 60 * 60 * 1000;
+  const REQUIRED_STREAK = 5;
+
+  const CREATOR_MILESTONES = [
+    // Reels
+    { id: 'reel_1',   category: 'reel',  target: 1,   rupees: 2,   coins: 200,   icon: 'fa-clapperboard', titleBn: '১টি রিল পোস্ট করুন',         labelEn: '1 Reel Uploaded' },
+    { id: 'reel_10',  category: 'reel',  target: 10,  rupees: 30,  coins: 3000,  icon: 'fa-clapperboard', titleBn: '১০টি রিল পোস্ট করুন',        labelEn: '10 Reels Uploaded' },
+    { id: 'reel_50',  category: 'reel',  target: 50,  rupees: 60,  coins: 6000,  icon: 'fa-clapperboard', titleBn: '৫০টি রিল পোস্ট করুন',        labelEn: '50 Reels Uploaded' },
+    { id: 'reel_100', category: 'reel',  target: 100, rupees: 150, coins: 15000, icon: 'fa-clapperboard', titleBn: '১০০টি রিল পোস্ট করুন',       labelEn: '100 Reels Uploaded' },
+    // Story Streak
+    { id: 'story_5',  category: 'story', target: 5,   rupees: 5,   coins: 500,   icon: 'fa-fire',         titleBn: '৫ দিন টানা স্টোরি স্ট্রিক',   labelEn: '5-Day Story Streak' },
+    { id: 'story_10', category: 'story', target: 10,  rupees: 20,  coins: 2000,  icon: 'fa-fire',         titleBn: '১০ দিন টানা স্টোরি স্ট্রিক',  labelEn: '10-Day Story Streak' },
+    { id: 'story_30', category: 'story', target: 30,  rupees: 50,  coins: 5000,  icon: 'fa-fire',         titleBn: '১ মাস (৩০ দিন) টানা স্টোরি',  labelEn: '30-Day Story Streak' },
+    // Posts
+    { id: 'post_10',  category: 'post',  target: 10,  rupees: 20,  coins: 2000,  icon: 'fa-image',        titleBn: '১০টি পোস্ট আপলোড করুন',      labelEn: '10 Posts Uploaded' },
+    { id: 'post_50',  category: 'post',  target: 50,  rupees: 50,  coins: 5000,  icon: 'fa-image',        titleBn: '৫০টি পোস্ট আপলোড করুন',      labelEn: '50 Posts Uploaded' },
+    { id: 'post_100', category: 'post',  target: 100, rupees: 100, coins: 10000, icon: 'fa-image',        titleBn: '১০০টি পোস্ট কমপ্লিট করুন',    labelEn: '100 Posts Uploaded' }
+  ];
+
+  const CATEGORY_META = {
+    reel:  { label: '🎬 Reels Missions (রিল মিশন)', unit: 'রিল' },
+    story: { label: '🔥 Story Streak Missions (স্টোরি স্ট্রিক)', unit: 'দিন' },
+    post:  { label: '📸 Post Missions (পোস্ট মিশন)', unit: 'পোস্ট' }
+  };
+
+  let cmState = null;
+  let activeFilter = 'all';
+  let tickerTimer = null;
+  const claimingIds = new Set();
+
+  function getLocalDateKeyOffset(daysOffset = 0, baseMs = Date.now()) {
+    const base = new Date(baseMs);
+    const d = new Date(base.getFullYear(), base.getMonth(), base.getDate() + daysOffset);
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  }
+
+  function createEmptyMilestonesMap() {
+    const map = {};
+    CREATOR_MILESTONES.forEach(def => {
+      map[def.id] = { status: 'locked', completedAt: null, expiresAt: null, claimedAt: null, expiredAt: null };
+    });
+    return map;
+  }
+
+  function createDefaultState() {
+    return {
+      initialized: true,
+      totalPosts: 0,
+      totalReels: 0,
+      storyDates: [],
+      storyStreak: 0,
+      maxStoryStreak: 0,
+      lastStoryDate: '',
+      milestones: createEmptyMilestonesMap(),
+      updatedAt: Date.now()
+    };
+  }
+
+  function normalizeState(raw) {
+    const base = createDefaultState();
+    if (!raw || typeof raw !== 'object') return base;
+    base.initialized = raw.initialized === true;
+    base.totalPosts = Math.max(0, Number(raw.totalPosts || 0));
+    base.totalReels = Math.max(0, Number(raw.totalReels || 0));
+    base.storyDates = Array.isArray(raw.storyDates)
+      ? Array.from(new Set(raw.storyDates.filter(d => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d)))).sort()
+      : [];
+    base.maxStoryStreak = Math.max(0, Number(raw.maxStoryStreak || 0));
+    base.lastStoryDate = typeof raw.lastStoryDate === 'string' ? raw.lastStoryDate : (base.storyDates[base.storyDates.length - 1] || '');
+    const rawMap = (raw.milestones && typeof raw.milestones === 'object') ? raw.milestones : {};
+    CREATOR_MILESTONES.forEach(def => {
+      const m = rawMap[def.id];
+      if (m && typeof m === 'object') {
+        base.milestones[def.id] = {
+          status: ['locked', 'claimable', 'claimed', 'expired'].includes(m.status) ? m.status : 'locked',
+          completedAt: m.completedAt ? Number(m.completedAt) : null,
+          expiresAt: m.expiresAt ? Number(m.expiresAt) : null,
+          claimedAt: m.claimedAt ? Number(m.claimedAt) : null,
+          expiredAt: m.expiredAt ? Number(m.expiredAt) : null
+        };
+      }
+    });
+    base.updatedAt = Number(raw.updatedAt || Date.now());
+    base.storyStreak = computeActiveStreakFromDates(base.storyDates);
+    if (base.storyStreak > base.maxStoryStreak) base.maxStoryStreak = base.storyStreak;
+    return base;
+  }
+
+  function computeActiveStreakFromDates(datesArr, nowMs = Date.now()) {
+    const uniq = new Set((datesArr || []).filter(Boolean));
+    if (!uniq.size) return 0;
+    const todayKey = getLocalDateKeyOffset(0, nowMs);
+    const yesterdayKey = getLocalDateKeyOffset(-1, nowMs);
+    let cursorOffset = null;
+    if (uniq.has(todayKey)) cursorOffset = 0;
+    else if (uniq.has(yesterdayKey)) cursorOffset = -1;
+    else return 0;
+
+    let streak = 0;
+    while (uniq.has(getLocalDateKeyOffset(cursorOffset, nowMs))) {
+      streak++;
+      cursorOffset--;
+      if (streak > 400) break;
+    }
+    return streak;
+  }
+
+  function getProgressForDef(state, def, activeStreak) {
+    if (def.category === 'reel') return Number(state.totalReels || 0);
+    if (def.category === 'post') return Number(state.totalPosts || 0);
+    return Number(activeStreak || 0);
+  }
+
+  function evaluateMilestones(state, nowMs = Date.now()) {
+    const activeStreak = computeActiveStreakFromDates(state.storyDates, nowMs);
+    let changed = false;
+    if (state.storyStreak !== activeStreak) {
+      state.storyStreak = activeStreak;
+      changed = true;
+    }
+    if (activeStreak > (state.maxStoryStreak || 0)) {
+      state.maxStoryStreak = activeStreak;
+      changed = true;
+    }
+    const newlyCompleted = [];
+    const newlyExpired = [];
+
+    CREATOR_MILESTONES.forEach(def => {
+      const m = state.milestones[def.id] || { status: 'locked', completedAt: null, expiresAt: null, claimedAt: null, expiredAt: null };
+      state.milestones[def.id] = m;
+
+      if (m.status === 'claimed' || m.status === 'expired') return;
+
+      if (m.status === 'claimable') {
+        if (m.expiresAt && nowMs >= m.expiresAt) {
+          m.status = 'expired';
+          m.expiredAt = nowMs;
+          changed = true;
+          newlyExpired.push(def);
+        }
+        return;
+      }
+
+      // Locked: check if target reached for the first time
+      const cur = getProgressForDef(state, def, activeStreak);
+      if (cur >= def.target) {
+        m.status = 'claimable';
+        m.completedAt = nowMs;
+        m.expiresAt = nowMs + EXPIRE_MS;
+        changed = true;
+        newlyCompleted.push(def);
+      }
+    });
+
+    if (changed) state.updatedAt = nowMs;
+    return { changed, activeStreak, newlyCompleted, newlyExpired };
+  }
+
+  function formatRemaining(ms) {
+    const rem = Math.max(0, Math.floor(ms / 1000));
+    const h = Math.floor(rem / 3600);
+    const m = Math.floor((rem % 3600) / 60);
+    const s = rem % 60;
+    return `${String(h).padStart(2, '0')}h ${String(m).padStart(2, '0')}m ${String(s).padStart(2, '0')}s`;
+  }
+
+  window.vbUpdateTopMissionDot = () => {
+    const dot = document.getElementById('vb-mission-dot');
+    if (!dot) return;
+    const ready = !!(window._vbWeeklyMissionReady || window._vbCreatorMilestoneReady);
+    dot.classList.toggle('show', ready);
+  };
+
+  function updateMissionReadyFlag(state, activeStreak, nowMs) {
+    const anyReady = activeStreak >= REQUIRED_STREAK && CREATOR_MILESTONES.some(def => {
+      const m = state?.milestones?.[def.id];
+      return m && m.status === 'claimable' && (!m.expiresAt || nowMs < m.expiresAt);
+    });
+    window._vbCreatorMilestoneReady = anyReady;
+    window.vbUpdateTopMissionDot();
+  }
+
+  function renderCreatorMilestonesUI() {
+    const listEl = document.getElementById('vb-cm-list');
+    const bannerEl = document.getElementById('vb-cm-streak-banner');
+    const streakTxt = document.getElementById('vb-cm-streak-text');
+    const streakCnt = document.getElementById('vb-cm-streak-count');
+    const streakDots = document.getElementById('vb-cm-streak-dots');
+    const streakHint = document.getElementById('vb-cm-streak-hint');
+    if (!listEl) return;
+
+    if (!cmState) {
+      listEl.innerHTML = '<div class="spinner" style="margin:18px auto;"></div>';
+      return;
+    }
+
+    const nowMs = Date.now();
+    const activeStreak = computeActiveStreakFromDates(cmState.storyDates, nowMs);
+    const streakUnlocked = activeStreak >= REQUIRED_STREAK;
+    updateMissionReadyFlag(cmState, activeStreak, nowMs);
+
+    // Update 5-Day Story Streak Banner
+    if (bannerEl) {
+      bannerEl.classList.toggle('is-unlocked', streakUnlocked);
+      bannerEl.classList.toggle('is-locked', !streakUnlocked);
+    }
+    if (streakTxt) {
+      streakTxt.innerHTML = streakUnlocked
+        ? `<i class="fa-solid fa-fire"></i> ৫ দিনের স্টোরি স্ট্রিক অ্যাক্টিভ! ক্লাইম আনলকড`
+        : `<i class="fa-solid fa-lock"></i> ৫ দিনের টানা স্টোরি স্ট্রিক প্রয়োজন (${Math.min(activeStreak, REQUIRED_STREAK)} / ${REQUIRED_STREAK})`;
+    }
+    if (streakCnt) streakCnt.textContent = `${activeStreak} দিন`;
+    if (streakDots) {
+      let pipsHtml = '';
+      for (let i = 1; i <= REQUIRED_STREAK; i++) {
+        const done = activeStreak >= i;
+        pipsHtml += `<div class="vb-cm-pip ${done ? 'done' : ''}">${done ? '✓' : 'D' + i}</div>`;
+      }
+      streakDots.innerHTML = pipsHtml;
+    }
+    if (streakHint) {
+      streakHint.textContent = streakUnlocked
+        ? 'আপনার কমপ্লিট হওয়া মিশনগুলো ২৪ ঘণ্টা শেষ হওয়ার আগেই Claim বাটনে ট্যাপ করে টাকা ওয়ালেটে নিন।'
+        : '৫ দিনের টানা স্টোরি স্ট্রিক না থাকলে পোস্ট ও মাইলস্টোন কমপ্লিট করলেও টাকা ক্লাইম করতে পারবেন না।';
+    }
+
+    // Group & render milestones
+    const cats = activeFilter === 'all' ? ['reel', 'story', 'post'] : [activeFilter];
+    let htmlOut = '';
+
+    cats.forEach(cat => {
+      const meta = CATEGORY_META[cat];
+      const defs = CREATOR_MILESTONES.filter(x => x.category === cat);
+      const completedCount = defs.filter(d => cmState.milestones[d.id]?.status === 'claimed').length;
+      htmlOut += `<div class="vb-cm-section-label"><span>${meta.label}</span><span>${completedCount}/${defs.length} Claimed</span></div>`;
+
+      defs.forEach(def => {
+        const m = cmState.milestones[def.id] || { status: 'locked' };
+        const curRaw = getProgressForDef(cmState, def, activeStreak);
+        const curDisp = Math.min(curRaw, def.target);
+        const pct = Math.min(100, Math.round((curDisp / def.target) * 100));
+
+        let cardCls = 'vb-cm-item';
+        let footLeft = '';
+        let actionBtn = '';
+        const remMs = (m.expiresAt || 0) - nowMs;
+
+        if (m.status === 'claimed') {
+          cardCls += ' is-claimed';
+          const dt = m.claimedAt ? new Date(m.claimedAt).toLocaleDateString('en-IN') : '';
+          footLeft = `<span class="vb-cm-countdown" style="color:#059669;"><i class="fa-solid fa-circle-check"></i> একবার নেওয়া হয়েছে${dt ? ' • ' + dt : ''}</span>`;
+          actionBtn = `<button type="button" class="vb-cm-claim-btn claimed" disabled><i class="fa-solid fa-check"></i> Claimed</button>`;
+        } else if (m.status === 'expired' || (m.status === 'claimable' && remMs <= 0)) {
+          cardCls += ' is-expired';
+          footLeft = `<span class="vb-cm-countdown" style="color:#64748b;"><i class="fa-solid fa-hourglass-end"></i> ২৪ ঘণ্টা শেষ • আর নেওয়া যাবে না</span>`;
+          actionBtn = `<button type="button" class="vb-cm-claim-btn expired" disabled><i class="fa-solid fa-ban"></i> Expired</button>`;
+        } else if (m.status === 'claimable') {
+          const isUrgent = remMs < 3 * 3600 * 1000;
+          footLeft = `<span class="vb-cm-countdown ${isUrgent ? 'urgent' : ''}" data-exp-ms="${m.expiresAt}"><i class="fa-solid fa-clock"></i> <span class="vb-cm-timer-txt">${formatRemaining(remMs)}</span> বাকি</span>`;
+          if (streakUnlocked) {
+            cardCls += ' is-ready';
+            const busy = claimingIds.has(def.id);
+            actionBtn = `<button type="button" class="vb-cm-claim-btn ready" ${busy ? 'disabled' : ''} onclick="window.vbClaimCreatorMilestone('${def.id}')"><i class="fa-solid ${busy ? 'fa-spinner fa-spin' : 'fa-gift'}"></i> ${busy ? 'Claiming...' : 'Claim ₹' + def.rupees}</button>`;
+          } else {
+            cardCls += ' is-locked-streak';
+            actionBtn = `<button type="button" class="vb-cm-claim-btn locked-streak" onclick="window.vbClaimCreatorMilestone('${def.id}')"><i class="fa-solid fa-lock"></i> ৫ দিনের স্ট্রিক লাগবে</button>`;
+          }
+        } else {
+          const left = Math.max(0, def.target - curRaw);
+          footLeft = `<span class="vb-cm-countdown" style="color:#7d715c;"><i class="fa-regular fa-flag"></i> আরো ${left} ${meta.unit} বাকি</span>`;
+          actionBtn = `<button type="button" class="vb-cm-claim-btn in-progress" disabled>${pct}%</button>`;
+        }
+
+        htmlOut += `
+          <div class="${cardCls}" data-cm-id="${def.id}">
+            <div class="vb-cm-item-top">
+              <div class="vb-cm-ico ${def.category}"><i class="fa-solid ${def.icon}"></i></div>
+              <div class="vb-cm-info">
+                <div class="vb-cm-name">${def.titleBn}</div>
+                <div class="vb-cm-prog-text">${curDisp} / ${def.target} ${meta.unit} • One-Time</div>
+              </div>
+              <div class="vb-cm-reward">
+                <div class="rs">₹${def.rupees}</div>
+                <div class="cn">${def.coins.toLocaleString()} 🪙</div>
+              </div>
+            </div>
+            <div class="vb-cm-bar"><div class="vb-cm-fill" style="width:${m.status === 'claimed' || m.status === 'claimable' || m.status === 'expired' ? 100 : pct}%"></div></div>
+            <div class="vb-cm-foot">${footLeft}${actionBtn}</div>
+          </div>`;
+      });
+    });
+
+    listEl.innerHTML = htmlOut;
+  }
+
+  function tickCountdownOnly() {
+    if (!cmState) return;
+    const nowMs = Date.now();
+    let anyJustExpired = false;
+    CREATOR_MILESTONES.forEach(def => {
+      const m = cmState.milestones[def.id];
+      if (m && m.status === 'claimable' && m.expiresAt && nowMs >= m.expiresAt) {
+        m.status = 'expired';
+        m.expiredAt = nowMs;
+        anyJustExpired = true;
+      }
+    });
+    if (anyJustExpired) {
+      persistMilestonesState(cmState);
+      renderCreatorMilestonesUI();
+      return;
+    }
+    document.querySelectorAll('#vb-cm-list .vb-cm-countdown[data-exp-ms]').forEach(el => {
+      const exp = Number(el.getAttribute('data-exp-ms') || 0);
+      const rem = exp - nowMs;
+      const tSpan = el.querySelector('.vb-cm-timer-txt');
+      if (tSpan) tSpan.textContent = formatRemaining(rem);
+      el.classList.toggle('urgent', rem < 3 * 3600 * 1000);
+    });
+  }
+
+  window.vbStartMilestoneTicker = () => {
+    if (tickerTimer) clearInterval(tickerTimer);
+    tickerTimer = setInterval(() => {
+      if (document.hidden) return;
+      if (!document.getElementById('ultra-wallet-page')?.classList.contains('show')) return;
+      tickCountdownOnly();
+    }, 1000);
+  };
+
+  window.vbStopMilestoneTicker = () => {
+    if (tickerTimer) { clearInterval(tickerTimer); tickerTimer = null; }
+  };
+
+  window.vbSetMilestoneFilter = (filter, btn) => {
+    activeFilter = filter || 'all';
+    document.querySelectorAll('.vb-cm-filter-btn').forEach(b => b.classList.toggle('active', b === btn));
+    renderCreatorMilestonesUI();
+  };
+
+  async function persistMilestonesState(state) {
+    const user = auth.currentUser;
+    if (!user || !state) return;
+    try {
+      await setDoc(doc(db, 'users', user.uid), { creatorMilestones: state }, { merge: true });
+    } catch (e) {
+      console.warn('Creator milestones save warning:', e);
+    }
+  }
+
+  window.vbLoadCreatorMilestones = async () => {
+    const user = auth.currentUser;
+    if (!user) return;
+    try {
+      const uRef = doc(db, 'users', user.uid);
+      const uSnap = await getDoc(uRef);
+      const uData = uSnap.exists() ? (uSnap.data() || {}) : {};
+      let state = normalizeState(uData.creatorMilestones);
+
+      if (!state.initialized) {
+        // One-time migration from existing posts, reels, stories & weeklyMission story days
+        const [pRes, rRes, sRes] = await Promise.allSettled([
+          getDocs(query(collection(db, 'posts'), where('uid', '==', user.uid))),
+          getDocs(query(collection(db, 'reels'), where('uid', '==', user.uid))),
+          getDocs(query(collection(db, 'stories'), where('uid', '==', user.uid)))
+        ]);
+        const livePosts = pRes.status === 'fulfilled' ? pRes.value.size : Number(uData.postCount || 0);
+        const liveReels = rRes.status === 'fulfilled' ? rRes.value.size : 0;
+        const dateSet = new Set(state.storyDates || []);
+        if (Array.isArray(uData.weeklyMission?.storyDays)) {
+          uData.weeklyMission.storyDays.forEach(d => {
+            if (typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d)) dateSet.add(d);
+          });
+        }
+        if (sRes.status === 'fulfilled') {
+          sRes.value.forEach(sd => {
+            const ts = sd.data()?.timestamp;
+            const ms = ts?.toMillis ? ts.toMillis() : (typeof ts === 'number' ? ts : 0);
+            if (ms > 0) dateSet.add(getLocalDateKeyOffset(0, ms));
+          });
+        }
+        state.totalPosts = Math.max(state.totalPosts, livePosts);
+        state.totalReels = Math.max(state.totalReels, liveReels);
+        state.storyDates = Array.from(dateSet).sort();
+        state.lastStoryDate = state.storyDates[state.storyDates.length - 1] || '';
+        state.initialized = true;
+      }
+
+      const ev = evaluateMilestones(state, Date.now());
+      cmState = state;
+      if (!uData.creatorMilestones?.initialized || ev.changed) {
+        await persistMilestonesState(state);
+      }
+      renderCreatorMilestonesUI();
+    } catch (e) {
+      console.warn('Creator milestones load error:', e);
+      const listEl = document.getElementById('vb-cm-list');
+      if (listEl && !cmState) {
+        listEl.innerHTML = '<p style="text-align:center;color:#ef4444;font-size:12px;padding:16px;">মিশন লোড করা যায়নি। ইন্টারনেট সংযোগ চেক করুন।</p>';
+      }
+    }
+  };
+
+  window.vbRecordCreatorMilestone = async (type) => {
+    const user = auth.currentUser;
+    if (!user || !['post', 'reel', 'story'].includes(type)) return;
+    if (!cmState || !cmState.initialized) {
+      await window.vbLoadCreatorMilestones();
+    }
+    if (!cmState) cmState = createDefaultState();
+
+    const nowMs = Date.now();
+    const todayKey = getLocalDateKeyOffset(0, nowMs);
+
+    if (type === 'post') {
+      cmState.totalPosts = Number(cmState.totalPosts || 0) + 1;
+    } else if (type === 'reel') {
+      cmState.totalReels = Number(cmState.totalReels || 0) + 1;
+    } else if (type === 'story') {
+      const sSet = new Set(cmState.storyDates || []);
+      sSet.add(todayKey);
+      cmState.storyDates = Array.from(sSet).sort().slice(-120);
+      cmState.lastStoryDate = todayKey;
+    }
+
+    const ev = evaluateMilestones(cmState, nowMs);
+    await persistMilestonesState(cmState);
+    renderCreatorMilestonesUI();
+
+    if (ev.newlyCompleted.length > 0) {
+      const first = ev.newlyCompleted[0];
+      if (ev.activeStreak >= REQUIRED_STREAK) {
+        window.showToast(`🎉 মিশন কমপ্লিট (${first.titleBn})! ২৪ ঘণ্টার মধ্যে Wallet থেকে ₹${first.rupees} ক্লাইম করুন!`);
+      } else {
+        window.showToast(`🎯 মিশন কমপ্লিট (${first.titleBn})! ক্লাইম করতে ৫ দিনের স্টোরি স্ট্রিক লাগবে (${ev.activeStreak}/${REQUIRED_STREAK})।`);
+      }
+    } else if (type === 'story' && ev.activeStreak === REQUIRED_STREAK) {
+      window.showToast('🔥 ৫ দিনের টানা স্টোরি স্ট্রিক পূরণ! এখন Wallet-এ গিয়ে মিশনের টাকা ক্লাইম করুন!');
+    }
+  };
+
+  window.vbClaimCreatorMilestone = async (milestoneId) => {
+    const user = auth.currentUser;
+    if (!user || !milestoneId) return;
+    const def = CREATOR_MILESTONES.find(x => x.id === milestoneId);
+    if (!def) return;
+
+    if (!navigator.onLine) {
+      return window.showToast('⚠️ ইন্টারনেট সংযোগ চালু করে ক্লাইম করুন!');
+    }
+    if (claimingIds.has(milestoneId)) return;
+
+    if (cmState) {
+      const localStreak = computeActiveStreakFromDates(cmState.storyDates, Date.now());
+      const lm = cmState.milestones[milestoneId];
+      if (lm?.status === 'claimed') return window.showToast('✅ এই মিশনটি আপনি আগেই একবার ক্লাইম করেছেন!');
+      if (lm?.status === 'expired' || (lm?.expiresAt && Date.now() >= lm.expiresAt)) {
+        return window.showToast('⌛ ২৪ ঘণ্টার সময় শেষ! এই রিওয়ার্ডটি অটোমেটিক চলে গেছে।');
+      }
+      if (localStreak < REQUIRED_STREAK) {
+        return window.showToast(`🔒 টাকা ক্লাইম করতে কমপক্ষে ৫ দিনের টানা স্টোরি স্ট্রিক থাকতে হবে! (বর্তমান স্ট্রিক: ${localStreak}/5 দিন)`);
+      }
+    }
+
+    claimingIds.add(milestoneId);
+    renderCreatorMilestonesUI();
+
+    try {
+      const txResult = await runTransaction(db, async (transaction) => {
+        const userRef = doc(db, 'users', user.uid);
+        const snap = await transaction.get(userRef);
+        if (!snap.exists()) throw new Error('USER_NOT_FOUND');
+
+        const uData = snap.data() || {};
+        const state = normalizeState(uData.creatorMilestones);
+        const nowMs = Date.now();
+        const activeStreak = computeActiveStreakFromDates(state.storyDates, nowMs);
+        state.storyStreak = activeStreak;
+        if (activeStreak > state.maxStoryStreak) state.maxStoryStreak = activeStreak;
+
+        const m = state.milestones[milestoneId];
+        if (!m) throw new Error('INVALID_MILESTONE');
+        if (m.status === 'claimed') throw new Error('ALREADY_CLAIMED');
+        if (m.status === 'expired') throw new Error('EXPIRED');
+
+        const curVal = getProgressForDef(state, def, activeStreak);
+        if (curVal < def.target && m.status !== 'claimable') throw new Error('NOT_COMPLETED');
+
+        if (!m.completedAt) {
+          m.completedAt = nowMs;
+          m.expiresAt = nowMs + EXPIRE_MS;
+          m.status = 'claimable';
+        }
+        if (m.expiresAt && nowMs >= m.expiresAt) {
+          m.status = 'expired';
+          m.expiredAt = nowMs;
+          state.updatedAt = nowMs;
+          transaction.update(userRef, { creatorMilestones: state });
+          return { expired: true, state };
+        }
+        if (activeStreak < REQUIRED_STREAK) {
+          throw new Error('STREAK_REQUIRED:' + activeStreak);
+        }
+
+        // Atomically mark claimed permanently & credit ₹1 = 100 Coins
+        m.status = 'claimed';
+        m.claimedAt = nowMs;
+        state.updatedAt = nowMs;
+        const newBalance = Number(uData.walletBalance || 0) + def.coins;
+
+        transaction.update(userRef, {
+          walletBalance: newBalance,
+          creatorMilestones: state
+        });
+        return { expired: false, newBalance, state, nowMs };
+      });
+
+      cmState = txResult.state;
+      if (txResult.expired) {
+        window.showToast('⌛ ২৪ ঘণ্টার সময় শেষ! এই রিওয়ার্ডটি অটোমেটিক চলে গেছে।');
+      } else {
+        if (typeof window.vbSyncWalletBalance === 'function') {
+          window.vbSyncWalletBalance(txResult.newBalance);
+        }
+        addDoc(collection(db, `users/${user.uid}/transactions`), {
+          title: `Milestone Reward: ${def.labelEn} (₹${def.rupees})`,
+          amount: def.coins,
+          type: 'earn',
+          status: 'Verified',
+          timestamp: txResult.nowMs
+        }).catch(() => {});
+        window.showToast(`🎉 অভিনন্দন! ₹${def.rupees} (${def.coins.toLocaleString()} কয়েন) আপনার ওয়ালেটে যুক্ত হয়েছে!`);
+      }
+    } catch (e) {
+      const msg = String(e?.message || '');
+      if (msg === 'ALREADY_CLAIMED') window.showToast('✅ এই মিশনটি আপনি আগেই একবার ক্লাইম করেছেন!');
+      else if (msg === 'EXPIRED') window.showToast('⌛ ২৪ ঘণ্টার সময় শেষ! এই রিওয়ার্ডটি অটোমেটিক চলে গেছে।');
+      else if (msg.startsWith('STREAK_REQUIRED:')) {
+        const s = msg.split(':')[1] || '0';
+        window.showToast(`🔒 টাকা ক্লাইম করতে কমপক্ষে ৫ দিনের টানা স্টোরি স্ট্রিক থাকতে হবে! (বর্তমান স্ট্রিক: ${s}/5 দিন)`);
+      } else if (msg === 'NOT_COMPLETED') window.showToast('⚠️ আগে এই মিশনটি কমপ্লিট করুন!');
+      else {
+        console.error('Claim milestone error:', e);
+        window.showToast('❌ ক্লাইম করা যায়নি। ইন্টারনেট সংযোগ চেক করে আবার চেষ্টা করুন।');
+      }
+    } finally {
+      claimingIds.delete(milestoneId);
+      renderCreatorMilestonesUI();
+    }
+  };
+
+  onAuthStateChanged(auth, (user) => {
+    if (user) {
+      window.vbLoadCreatorMilestones();
+    } else {
+      cmState = null;
+      window._vbCreatorMilestoneReady = false;
+      window.vbStopMilestoneTicker();
+      window.vbUpdateTopMissionDot();
+    }
   });
 })();

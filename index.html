@@ -123,13 +123,13 @@
 <div id="main-app" class="hidden">
 <!-- HOME -->
 <div id="home-page" class="page active">
-<div class="top-bar">
+<div class="top-bar vb-home-topbar">
 <h2 onclick="navigateTo('home')">Vibely</h2>
-<div style="display:flex;gap:16px;align-items:center;">
-<button type="button" class="header-icon vb-topbar-btn" aria-label="Weekly Mission" title="Weekly Mission (3000 Coins)" onclick="window.openWeeklyMissionShortcut()" style="position:relative;background:transparent;border:0;color:#c59b27;cursor:pointer;"><i class="fa-solid fa-trophy"></i><span id="vb-mission-dot" class="vb-mission-ready-dot"></span></button>
-<button type="button" class="header-icon vb-topbar-btn" aria-label="Toggle Dark Mode" title="Toggle Dark / Light Mode" onclick="window.vbToggleDarkMode()" style="background:transparent;border:0;color:#3a2c14;cursor:pointer;"><i id="vb-theme-icon" class="fa-regular fa-moon"></i></button>
-<button type="button" class="header-icon vb-topbar-btn" aria-label="Notifications" title="Notifications" onclick="navigateTo('notifications')" style="position:relative;background:transparent;border:0;color:#c59b27;cursor:pointer;"><i class="fa-regular fa-bell"></i><span id="top-notif-badge" style="display:none;position:absolute;right:-8px;top:-7px;min-width:16px;height:16px;padding:0 4px;border-radius:20px;background:#ef4444;color:#fff;font-size:10px;line-height:16px;text-align:center;"></span></button>
-<i class="fa-brands fa-facebook-messenger header-icon" onclick="navigateTo('messages')"></i>
+<div class="vb-topbar-actions" role="toolbar" aria-label="Quick actions">
+<button type="button" class="vb-top-icon-btn vb-top-gold" aria-label="Creator Missions" title="Creator Missions" onclick="window.openWeeklyMissionShortcut()"><i class="fa-solid fa-trophy"></i><span id="vb-mission-dot" class="vb-mission-ready-dot"></span></button>
+<button type="button" class="vb-top-icon-btn" aria-label="Toggle Dark Mode" title="Toggle Dark / Light Mode" onclick="window.vbToggleDarkMode()"><i id="vb-theme-icon" class="fa-regular fa-moon"></i></button>
+<button type="button" class="vb-top-icon-btn" aria-label="Notifications" title="Notifications" onclick="navigateTo('notifications')"><i class="fa-regular fa-bell"></i><span id="top-notif-badge" class="vb-top-badge"></span></button>
+<button type="button" class="vb-top-icon-btn" aria-label="Messages" title="Messages" onclick="navigateTo('messages')"><i class="fa-brands fa-facebook-messenger"></i></button>
 </div>
 </div>
 <div class="story-container" id="story-container"></div>
@@ -868,7 +868,7 @@
                 <div class="uw-stat-box">
                     <div class="uw-stat-icon" style="background:#fffbeb; color:#f59e0b;"><i class="fa-solid fa-bolt"></i></div>
                     <div class="lbl">Today's Earned</div>
-                    <div class="val"><span id="pw-daily">0</span> <span style="font-size:12px; color:#94a3b8; font-weight:600;">/ 2,000</span></div>
+                    <div class="val"><span id="pw-daily">0</span> <span style="font-size:12px; color:#94a3b8; font-weight:600;">/ 1,000</span></div>
                 </div>
                 <div class="uw-stat-box">
                     <div class="uw-stat-icon" style="background:#f0fdf4; color:#10b981;"><i class="fa-solid fa-arrow-right-arrow-left"></i></div>
@@ -884,6 +884,46 @@
                 <div id="vb-daily-bonus-status" style="font-size:12px;font-weight:700;color:#b8860b;margin-top:12px">○ Post   ○ Reel   ○ Story</div>
                 <div style="font-size:10px;color:#9290a8;margin-top:6px">Complete all three in one day to collect your bonus once.</div>
             </div>
+            <!-- ONE-TIME CREATOR MILESTONE MISSIONS (REELS, STORY STREAK, POSTS) -->
+            <div id="vb-onetime-missions-card" class="vb-cm-card">
+                <div class="vb-cm-head">
+                    <div>
+                        <div class="vb-cm-badge"><i class="fa-solid fa-crown"></i> ONE-TIME ONLY • একবারের জন্য</div>
+                        <div class="vb-cm-title">Creator Milestone Missions</div>
+                        <div class="vb-cm-sub">কমপ্লিট হওয়ার ২৪ ঘণ্টার মধ্যে ক্লাইম করুন</div>
+                    </div>
+                    <div class="vb-cm-total-pill">Up to <b>₹487</b></div>
+                </div>
+
+                <!-- 5-Day Story Streak Requirement Banner -->
+                <div id="vb-cm-streak-banner" class="vb-cm-streak-banner is-locked">
+                    <div class="vb-cm-streak-top">
+                        <span id="vb-cm-streak-text"><i class="fa-solid fa-lock"></i> ৫ দিনের টানা স্টোরি স্ট্রিক প্রয়োজন (0 / 5 দিন)</span>
+                        <b id="vb-cm-streak-count">0 দিন</b>
+                    </div>
+                    <div id="vb-cm-streak-dots" class="vb-cm-streak-pips"></div>
+                    <div id="vb-cm-streak-hint" class="vb-cm-streak-hint">৫ দিনের টানা স্টোরি স্ট্রিক না থাকলে পোস্ট ও মাইলস্টোন কমপ্লিট করলেও টাকা ক্লাইম করা যাবে না।</div>
+                </div>
+
+                <!-- Category Filter Pills -->
+                <div class="vb-cm-filter-row" role="tablist">
+                    <button type="button" class="vb-cm-filter-btn active" data-cmf="all" onclick="window.vbSetMilestoneFilter('all',this)">All</button>
+                    <button type="button" class="vb-cm-filter-btn" data-cmf="reel" onclick="window.vbSetMilestoneFilter('reel',this)">🎬 Reels</button>
+                    <button type="button" class="vb-cm-filter-btn" data-cmf="story" onclick="window.vbSetMilestoneFilter('story',this)">🔥 Story Streak</button>
+                    <button type="button" class="vb-cm-filter-btn" data-cmf="post" onclick="window.vbSetMilestoneFilter('post',this)">📸 Posts</button>
+                </div>
+
+                <!-- Dynamic Milestone List -->
+                <div id="vb-cm-list" class="vb-cm-list">
+                    <div class="spinner" style="margin:18px auto;"></div>
+                </div>
+
+                <div class="vb-cm-rule-note">
+                    <i class="fa-solid fa-circle-info"></i>
+                    <span>প্রতিটি মিশন একটি অ্যাকাউন্টে <b>শুধুমাত্র একবার</b> নেওয়া যাবে। কমপ্লিট হওয়ার <b>২৪ ঘণ্টার মধ্যে</b> ক্লাইম না করলে অটোমেটিক চলে যাবে। (₹1 = 100 কয়েন)</span>
+                </div>
+            </div>
+
             <!-- WEEKLY MISSION CARD (3,000 COINS REWARD) -->
             <div id="vb-weekly-mission-card" class="vb-wm-card">
                 <div class="vb-wm-head">
@@ -952,8 +992,15 @@
                 <div class="uw-policy-item">
                     <i class="fa-solid fa-chart-line"></i>
                     <div>
-                        <h5>Daily Cap Limit</h5>
-                        <p>To maintain economic fairness and prevent spam, earning is capped at a maximum of <b>2,000 Coins</b> per day.</p>
+                        <h5>Daily Cap &amp; Timer Limit</h5>
+                        <p>To maintain economic fairness and prevent spam, daily coin earning is capped at <b>1,000 Coins</b> per day, and each activity timer cycle runs for <b>2 minutes</b>.</p>
+                    </div>
+                </div>
+                <div class="uw-policy-item">
+                    <i class="fa-solid fa-crown"></i>
+                    <div>
+                        <h5>One-Time Milestone Missions</h5>
+                        <p>Reels (1/10/50/100 → ₹2/₹30/₹60/₹150), Story Streak (5/10/30 days → ₹5/₹20/₹50), and Posts (10/50/100 → ₹20/₹50/₹100) can be claimed <b>only once per account</b> (₹1 = 100 Coins). Rewards must be claimed within <b>24 hours</b> of completion or they expire automatically. An active <b>5-day consecutive Story Streak</b> is required to claim any milestone reward.</p>
                     </div>
                 </div>
                 <div class="uw-policy-item">
