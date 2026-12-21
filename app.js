@@ -663,7 +663,12 @@ window.toggleHomeReelSound = (reelId,button) => {
     }
   });
   video.muted=!willUnmute;
-  video.play().catch(()=>{});
+  const _rawRSrc = video.dataset.streamSrc || video.getAttribute('src') || '';
+  if(_rawRSrc && window.vbVideoCache && (!video.getAttribute('src') || willUnmute)){
+    window.vbVideoCache.attachAndPlay(video, _rawRSrc, { mediaKey: video.dataset.vbMediaKey || ('reel:' + reelId), autoCacheDelayMs: 900 });
+  } else {
+    video.play().catch(()=>{});
+  }
   button.innerHTML=video.muted?'<i class="fa-solid fa-volume-xmark"></i>':'<i class="fa-solid fa-volume-high"></i>';
   if(!video.muted) showToast('Reel sound on');
 };
@@ -685,8 +690,17 @@ function renderHomeFeed(){
     let avatarHtml=`<img src="${u.avatar}" style="width:34px;height:34px;border-radius:50%;object-fit:cover;">`;
     if(hasUnviewedStory) avatarHtml=`<div class="feed-story-ring has-story"><img src="${u.avatar}"></div>`;
     let videoMuted = post.musicUrl?'muted':'';
-    let mediaHtml = isVideoMediaUrl(post.mediaUrl)
-      ? `<video class="post-media" src="${post.mediaUrl}" controls loop ${videoMuted}></video>`
+    const isVidPost = isVideoMediaUrl(post.mediaUrl);
+    if(isVidPost && window.vbOffline){
+      window.vbOffline.registerMedia('post', post.id, {
+        mediaUrl: post.mediaUrl,
+        caption: post.caption || '',
+        creatorName: u.name || 'Creator',
+        creatorAvatar: u.avatar || ''
+      });
+    }
+    let mediaHtml = isVidPost
+      ? `<video class="post-media" data-stream-src="${post.mediaUrl}" data-vb-media-key="post:${post.id}" preload="none" playsinline webkit-playsinline controls loop ${videoMuted}></video>`
       : `<img class="post-media" src="${post.mediaUrl}" loading="lazy" decoding="async">`;
     let audioHtml = post.musicUrl?`
       <audio id="post-audio-${post.id}" src="${post.musicUrl}" loop preload="auto"></audio>
@@ -708,6 +722,17 @@ function renderHomeFeed(){
         ${mediaHtml}
         ${audioHtml}
       </div>
+      ${isVidPost ? `
+      <div class="vb-video-offline-bar" data-vb-ol-bar="post:${post.id}">
+        <div class="vb-ol-bar-info">
+          <span class="vb-ol-cache-tag hidden" data-vb-cache-tag="post:${post.id}">⚡ Cached</span>
+          <span class="vb-ol-bar-hint">বিনা ডেটাতে দেখতে সেভ করুন</span>
+        </div>
+        <button type="button" class="vb-offline-save-btn" data-vb-ol-btn="post:${post.id}" onclick="event.stopPropagation();window.vbOffline && window.vbOffline.handleButtonClick('post','${post.id}')">
+          <i class="fa-solid fa-cloud-arrow-down"></i><span>অফলাইন</span>
+        </button>
+        <div class="vb-ol-prog"><div class="vb-ol-prog-fill"></div></div>
+      </div>` : ''}
       <div class="post-actions" id="action-div-${post.id}">
         <i class="${isLiked?'fa-solid liked':'fa-regular'} fa-heart" onclick="togglePostLike('${post.id}','${post.uid}',${isLiked})" style="${isLiked?'color:#ef4444;':''}"></i>
         <i class="fa-regular fa-comment" onclick="openComments('${post.id}','${post.uid}')"></i>
@@ -735,9 +760,18 @@ function renderHomeFeed(){
   ];
   _homeReelList.forEach(reel=>{
     const owner=allUsers.find(usr=>usr.uid===reel.uid)||{name:'User',avatar:'https://picsum.photos/100'};
+    if(window.vbOffline){
+      window.vbOffline.registerMedia('reel', reel.id, {
+        mediaUrl: reel.mediaUrl || '',
+        caption: reel.caption || '',
+        creatorName: owner.name || 'Creator',
+        creatorAvatar: owner.avatar || ''
+      });
+    }
     const card=document.createElement('div');
     card.className='post-card';
     card.dataset.feedContentType='reel'; card.dataset.feedContentId=reel.id;
+    const posterAttr = (typeof window.vbGetVideoPoster==='function' && (reel.mediaUrl||'').includes('res.cloudinary.com')) ? `poster="${window.vbGetVideoPoster(reel.mediaUrl)}"` : '';
     card.innerHTML=`
       <div class="post-header">
         <div class="post-user-info" onclick="handleFeedProfileClick('${reel.uid}')">
@@ -747,10 +781,20 @@ function renderHomeFeed(){
         <i class="fa-solid fa-clapperboard" style="color:#c59b27;font-size:18px;"></i>
       </div>
       <div class="post-media-wrapper home-reel-preview" style="position:relative;cursor:pointer;" onclick="navigateTo('reels', '${reel.id}')">
-        <video class="post-media home-reel-video" data-reel-preview="${reel.id}" src="${reel.mediaUrl||''}" muted playsinline loop preload="metadata" style="width:100%;max-height:420px;object-fit:contain;background:#080808;"></video>
-        <button type="button" aria-label="Reel sound" onclick="event.stopPropagation();window.toggleHomeReelSound('${reel.id}',this)" style="position:absolute;right:12px;top:12px;z-index:4;width:42px;height:42px;border-radius:50%;border:1px solid #ffffff88;background:#0009;color:#fff;font-size:17px;"><i class="fa-solid fa-volume-xmark"></i></button>
+        <video class="post-media home-reel-video" data-reel-preview="${reel.id}" data-stream-src="${reel.mediaUrl||''}" data-vb-media-key="reel:${reel.id}" ${posterAttr} muted playsinline webkit-playsinline loop preload="none" style="width:100%;max-height:420px;object-fit:contain;background:#080808;"></video>
+        <button type="button" aria-label="Reel sound" onclick="event.stopPropagation();window.toggleHomeReelSound('${reel.id}',this)" style="position:absolute;right:12px;top:12px;z-index:4;width:40px;height:40px;border-radius:50%;border:1px solid #ffffff88;background:#0009;color:#fff;font-size:16px;"><i class="fa-solid fa-volume-xmark"></i></button>
         <div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#fff;font-size:44px;text-shadow:0 2px 8px #000;pointer-events:none;"><i class="fa-solid fa-circle-play"></i></div>
-        <span style="position:absolute;right:12px;top:12px;color:#fff;background:#1119;border-radius:8px;padding:4px 8px;font-size:11px;"><i class="fa-solid fa-film"></i> REEL</span>
+        <span style="position:absolute;left:12px;top:12px;color:#fff;background:#111b;border-radius:8px;padding:4px 8px;font-size:11px;font-weight:700;"><i class="fa-solid fa-film"></i> REEL</span>
+      </div>
+      <div class="vb-video-offline-bar" data-vb-ol-bar="reel:${reel.id}">
+        <div class="vb-ol-bar-info">
+          <span class="vb-ol-cache-tag hidden" data-vb-cache-tag="reel:${reel.id}">⚡ Cached</span>
+          <span class="vb-ol-bar-hint">বিনা ডেটাতে দেখতে সেভ করুন</span>
+        </div>
+        <button type="button" class="vb-offline-save-btn" data-vb-ol-btn="reel:${reel.id}" onclick="event.stopPropagation();window.vbOffline && window.vbOffline.handleButtonClick('reel','${reel.id}')">
+          <i class="fa-solid fa-cloud-arrow-down"></i><span>অফলাইন</span>
+        </button>
+        <div class="vb-ol-prog"><div class="vb-ol-prog-fill"></div></div>
       </div>
       ${reel.caption?`<div class="post-caption"><strong>${owner.name||'User'}</strong> ${reel.caption}</div>`:''}
     `;
@@ -816,7 +860,13 @@ function renderHomeFeed(){
         }
         videos.forEach(v=>{
           if(!v.muted) window.vbStopAllMedia(v, { keepMutedVideos: true });
-          let p=v.play();if(p!==undefined)p.catch(()=>{});
+          const rawUrl = v.dataset.streamSrc || v.getAttribute('src') || '';
+          const mKey = v.dataset.vbMediaKey || '';
+          if(rawUrl && window.vbVideoCache){
+            window.vbVideoCache.attachAndPlay(v, rawUrl, { mediaKey: mKey, autoCacheDelayMs: 1200 });
+          } else {
+            let p=v.play();if(p!==undefined)p.catch(()=>{});
+          }
         });
         audios.forEach(a=>{
           window.vbStopAllMedia(a, { keepMutedVideos: true });
@@ -836,11 +886,15 @@ function renderHomeFeed(){
             if(btnElem){btnElem.innerHTML='<i class="fas fa-volume-mute"></i>';btnElem.classList.remove('playing');}
           }
         });
-        videos.forEach(v=>{if(!v.paused)v.pause();});
+        videos.forEach(v=>{
+          if(v._vbCacheWarmTimer){ clearTimeout(v._vbCacheWarmTimer); v._vbCacheWarmTimer = null; }
+          if(!v.paused) v.pause();
+        });
       }
     });
   },{root:document.getElementById('home-page'),threshold:0.6});
   feed.querySelectorAll('.post-card').forEach(card=>window.feedObserver.observe(card));
+  if(window.vbOffline) window.vbOffline.refreshAllButtons();
 }
 
 window.handleFeedProfileClick = (uid) => {
@@ -2516,8 +2570,8 @@ async function handleReelPublish(){
   (async () => {
     try{
       let compReelFile = file;
-      if(file.size > 1.8 * 1024 * 1024){
-        const targetBps = file.size > MAX_REEL_BYTES ? 550000 : 850000;
+      if(file.size > 1.5 * 1024 * 1024){
+        const targetBps = file.size > MAX_REEL_BYTES ? 480000 : 650000;
         job.setProgress(2, 'Compressing Reel...', 'You can keep using the app');
         compReelFile = await compressVideo(file, (pct)=>{
           job.setProgress(pct * 0.45, 'Compressing Reel...', 'You can keep using the app');
@@ -3210,6 +3264,9 @@ window.renderStoryMedia = () => {
       vid.muted = true;
       vid.play().catch(()=>{});
     });
+    if(window.vbVideoCache && optimizedUrl){
+      setTimeout(()=>{ if(document.getElementById('current-story-video') === vid) window.vbVideoCache.warmCacheBackground(optimizedUrl); }, 900);
+    }
   }
 
   // Clean Single-Tap vs Double-Tap handler (no accidental skip on double-tap!)
@@ -4538,9 +4595,17 @@ window.loadReels = async (targetReelId = null) => {
     const isLiked=reel.likes && auth.currentUser && reel.likes.includes(auth.currentUser.uid);
     const isFollowing=u.followers && auth.currentUser && u.followers.includes(auth.currentUser.uid);
     const isMyReel=auth.currentUser && reel.uid===auth.currentUser.uid;
+    if(window.vbOffline){
+      window.vbOffline.registerMedia('reel', reelId, {
+        mediaUrl: reel.mediaUrl || '',
+        caption: reel.caption || '',
+        creatorName: u.name || 'Creator',
+        creatorAvatar: u.avatar || ''
+      });
+    }
     div.innerHTML=`
       <div class="reel-video-wrapper" style="position:relative;width:100%;height:100%;">
-        <video class="reel-video" src="${reel.mediaUrl}" loop playsinline preload="metadata" ${window.isReelsMuted?'muted':''}></video>
+        <video class="reel-video" data-stream-src="${reel.mediaUrl}" data-vb-media-key="reel:${reelId}" loop playsinline webkit-playsinline preload="none" ${window.isReelsMuted?'muted':''}></video>
         <div class="reel-volume-indicator"><i class="fas fa-volume-up"></i></div><button class="reel-sound-toggle" aria-label="Toggle sound" onclick="event.stopPropagation();window.toggleReelSound(this)" style="position:absolute;top:max(16px, env(safe-area-inset-top));right:14px;z-index:20;border:1px solid rgba(255,255,255,.45);border-radius:50%;width:42px;height:42px;background:rgba(0,0,0,.45);color:#fff;font-size:18px"><i class="fas fa-volume-up"></i></button>
         <div class="reel-overlay">
           <div class="reel-info">
@@ -4554,6 +4619,9 @@ window.loadReels = async (targetReelId = null) => {
               </div>
             </div>
             <div style="font-size:13px;text-shadow:1px 1px 2px #000;margin-top:6px;">${reel.caption||''}</div>
+            <button type="button" class="vb-reel-offline-pill" data-vb-ol-btn="reel:${reelId}" onclick="event.stopPropagation();window.vbOffline && window.vbOffline.handleButtonClick('reel','${reelId}')">
+              <i class="fa-solid fa-cloud-arrow-down"></i><span>অফলাইনে সেভ</span>
+            </button>
           </div>
           <div class="reel-actions">
             <div class="reel-action-btn like-btn-wrap" onclick="event.stopPropagation();window.toggleReelLike('${reelId}',this)">
@@ -4567,6 +4635,10 @@ window.loadReels = async (targetReelId = null) => {
             <div class="reel-action-btn" onclick="event.stopPropagation();window.openShareModal('${reelId}','reel')">
               <i class="fa-regular fa-paper-plane"></i>
               <span>Share</span>
+            </div>
+            <div class="reel-action-btn vb-reel-offline-action" data-vb-ol-btn="reel:${reelId}" onclick="event.stopPropagation();window.vbOffline && window.vbOffline.handleButtonClick('reel','${reelId}')">
+              <i class="fa-solid fa-cloud-arrow-down"></i>
+              <span>Offline</span>
             </div>
             ${isMyReel?`
               <div class="reel-action-btn" onclick="event.stopPropagation();window.askDeleteReel('${reelId}')" style="margin-top:6px;color:#ff6b6b;">
@@ -4613,27 +4685,64 @@ window.loadReels = async (targetReelId = null) => {
       lastTap=now;
     });
     if(window.reelObserver) window.reelObserver.observe(div);
+    if(window.vbOffline) window.vbOffline.refreshAllButtons();
   };
   if(window.reelObserver) window.reelObserver.disconnect();
   window.reelObserver=new IntersectionObserver((entries)=>{
     entries.forEach(entry=>{
       const v=entry.target.querySelector('video');
       if(entry.isIntersecting){
-        if(v.paused){
+        if(v){
           v.muted=window.isReelsMuted;
           window.vbStopAllMedia(v, { keepMutedVideos: false });
-          const soundBtn=entry.target.querySelector('.reel-sound-toggle'); if(soundBtn) soundBtn.innerHTML=window.isReelsMuted?'<i class="fas fa-volume-mute"></i>':'<i class="fas fa-volume-up"></i>';
-          v.play().catch(()=>{
-            v.muted=true;
-            window.isReelsMuted=false;
-            v.play().catch(()=>{});
-          });
-        }
-        if(entry.target===container.lastElementChild){
-          renderNextReel();
+          const soundBtn=entry.target.querySelector('.reel-sound-toggle');
+          if(soundBtn) soundBtn.innerHTML=window.isReelsMuted?'<i class="fas fa-volume-mute"></i>':'<i class="fas fa-volume-up"></i>';
+          const rawUrl = v.dataset.streamSrc || v.getAttribute('src') || '';
+          const mKey = v.dataset.vbMediaKey || '';
+          if(rawUrl && window.vbVideoCache){
+            window.vbVideoCache.attachAndPlay(v, rawUrl, {
+              mediaKey: mKey,
+              isReel: true,
+              autoCacheDelayMs: 900,
+              onPlayingFallbackMute: () => { window.isReelsMuted = false; }
+            });
+          } else if(v.paused){
+            v.play().catch(()=>{
+              v.muted=true;
+              window.isReelsMuted=false;
+              v.play().catch(()=>{});
+            });
+          }
+          // Render ahead when user is within 2 items of the end so prefetch always has targets
+          const nextEl1 = entry.target.nextElementSibling;
+          const nextEl2 = nextEl1 ? nextEl1.nextElementSibling : null;
+          if(!nextEl1 || !nextEl2){
+            renderNextReel().then(() => {
+              const p1 = entry.target.nextElementSibling;
+              const p2 = p1 ? p1.nextElementSibling : null;
+              const urls = [p1, p2]
+                .map(el => el?.querySelector('video.reel-video'))
+                .filter(Boolean)
+                .map(nv => nv.dataset.streamSrc || nv.getAttribute('src') || '')
+                .filter(Boolean);
+              if(urls.length && window.vbVideoCache) window.vbVideoCache.prefetchSequence(urls);
+            });
+          } else {
+            const nextUrls = [nextEl1, nextEl2]
+              .map(el => el?.querySelector('video.reel-video'))
+              .filter(Boolean)
+              .map(nv => nv.dataset.streamSrc || nv.getAttribute('src') || '')
+              .filter(Boolean);
+            if(nextUrls.length && window.vbVideoCache){
+              window.vbVideoCache.prefetchSequence(nextUrls);
+            }
+          }
         }
       }else{
-        if(!v.paused){ v.pause(); v.currentTime=0; }
+        if(v){
+          if(v._vbCacheWarmTimer){ clearTimeout(v._vbCacheWarmTimer); v._vbCacheWarmTimer = null; }
+          if(!v.paused){ v.pause(); v.currentTime=0; }
+        }
       }
     });
   },{root:container,threshold:0.65});
@@ -5899,7 +6008,7 @@ if('serviceWorker' in navigator){
     const isFeedVideo = vid.classList.contains('post-media') && !!vid.closest('.post-card');
     if (!isReelPlayer && !isHomePreview && !isStoryVid && !isFeedVideo) return;
 
-    const srcVal = vid.getAttribute('src') || vid.currentSrc || '';
+    const srcVal = vid.getAttribute('src') || vid.dataset.streamSrc || vid.currentSrc || '';
     // Only set poster when Cloudinary generates a real JPG thumbnail; never hide Telegram/blob frames with a black SVG!
     if (!vid.getAttribute('poster') && srcVal.includes('res.cloudinary.com') && srcVal.includes('/video/upload/')) {
       vid.setAttribute('poster', window.vbGetVideoPoster(srcVal));
@@ -8458,4 +8567,1015 @@ if('serviceWorker' in navigator){
       window.vbUpdateTopMissionDot();
     }
   });
+})();
+
+
+// =========================================================================
+// VIBELY POWERFUL VIDEO CACHE (LRU) & FULL OFFLINE MODE ENGINE
+// - Dual-Layer Cache: Protected Offline Store + Auto-Cache LRU (180 MB cap)
+// - Sequential 1-at-a-time Prefetch Queue (prevents Telegram Worker lag!)
+// - Zero-Data Offline Library, Canvas Thumbnails & Fullscreen Offline Player
+// =========================================================================
+(function initVibelyOfflineAndCacheEngine() {
+  const DB_NAME = 'vibely_offline_db';
+  const DB_VERSION = 1;
+  const STORE_OFFLINE = 'offlineVideos';
+  const STORE_CACHE_META = 'autoCacheMeta';
+
+  const OFFLINE_CACHE_NAME = 'vibely-offline-videos-v1';
+  const AUTO_CACHE_NAME = 'vibely-video-cache-v1';
+
+  const AUTO_CACHE_MAX_BYTES = 180 * 1024 * 1024; // 180 MB max auto-cache
+  const AUTO_CACHE_MAX_ITEMS = 40;
+  const MAX_SINGLE_AUTOCACHE_BYTES = 16 * 1024 * 1024;
+  const BLOB_POOL_MAX = 12;
+
+  const SVG_SOUND_ON = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path><path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path></svg>';
+  const SVG_SOUND_OFF = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><line x1="23" y1="9" x2="17" y2="15"></line><line x1="17" y1="9" x2="23" y2="15"></line></svg>';
+
+  window._vbMediaRegistry = window._vbMediaRegistry || {};
+  let dbPromise = null;
+  let offlineMetaMap = new Map();
+  let offlineUrlToKey = new Map();
+  let activeDownloads = new Map();
+  let blobPool = new Map();
+  let prefetchQueue = [];
+  let prefetchActive = false;
+  let prefetchAbortCtrl = null;
+  let drawerFilter = 'all';
+  let currentPlayerKey = null;
+  let currentPlayerBlobUrl = null;
+  let pendingDeleteKey = null;
+
+  function cleanUrl(url) {
+    try {
+      const u = new URL(url, window.location.href);
+      u.hash = '';
+      return u.toString();
+    } catch (e) {
+      return String(url || '').split('#')[0].trim();
+    }
+  }
+
+  function fmtMB(bytes) {
+    const b = Math.max(0, Number(bytes || 0));
+    if (b >= 1024 * 1024) return (b / (1024 * 1024)).toFixed(1) + ' MB';
+    return Math.max(1, Math.round(b / 1024)) + ' KB';
+  }
+
+  function escHtml(s) {
+    return String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+
+  function openDB() {
+    if (dbPromise) return dbPromise;
+    dbPromise = new Promise((resolve) => {
+      if (!('indexedDB' in window)) return resolve(null);
+      try {
+        const req = indexedDB.open(DB_NAME, DB_VERSION);
+        req.onupgradeneeded = (ev) => {
+          const idb = ev.target.result;
+          if (!idb.objectStoreNames.contains(STORE_OFFLINE)) {
+            idb.createObjectStore(STORE_OFFLINE, { keyPath: 'key' });
+          }
+          if (!idb.objectStoreNames.contains(STORE_CACHE_META)) {
+            idb.createObjectStore(STORE_CACHE_META, { keyPath: 'url' });
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => resolve(null);
+      } catch (e) {
+        resolve(null);
+      }
+    });
+    return dbPromise;
+  }
+
+  async function idbGetAll(storeName) {
+    const idb = await openDB();
+    if (!idb) return [];
+    return new Promise((resolve) => {
+      try {
+        const tx = idb.transaction(storeName, 'readonly');
+        const req = tx.objectStore(storeName).getAll();
+        req.onsuccess = () => resolve(req.result || []);
+        req.onerror = () => resolve([]);
+      } catch (e) { resolve([]); }
+    });
+  }
+
+  async function idbPut(storeName, record) {
+    const idb = await openDB();
+    if (!idb) return;
+    return new Promise((resolve) => {
+      try {
+        const tx = idb.transaction(storeName, 'readwrite');
+        tx.objectStore(storeName).put(record);
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = () => resolve(false);
+      } catch (e) { resolve(false); }
+    });
+  }
+
+  async function idbDelete(storeName, key) {
+    const idb = await openDB();
+    if (!idb) return;
+    return new Promise((resolve) => {
+      try {
+        const tx = idb.transaction(storeName, 'readwrite');
+        tx.objectStore(storeName).delete(key);
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = () => resolve(false);
+      } catch (e) { resolve(false); }
+    });
+  }
+
+  async function idbClear(storeName) {
+    const idb = await openDB();
+    if (!idb) return;
+    return new Promise((resolve) => {
+      try {
+        const tx = idb.transaction(storeName, 'readwrite');
+        tx.objectStore(storeName).clear();
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = () => resolve(false);
+      } catch (e) { resolve(false); }
+    });
+  }
+
+  function rememberBlobUrl(urlKey, blob) {
+    const existing = blobPool.get(urlKey);
+    if (existing) {
+      existing.lastUsed = Date.now();
+      return existing.blobUrl;
+    }
+    const blobUrl = URL.createObjectURL(blob);
+    blobPool.set(urlKey, { blobUrl, lastUsed: Date.now() });
+
+    if (blobPool.size > BLOB_POOL_MAX) {
+      const sorted = Array.from(blobPool.entries()).sort((a, b) => a[1].lastUsed - b[1].lastUsed);
+      for (const [k, entry] of sorted) {
+        if (blobPool.size <= BLOB_POOL_MAX) break;
+        const inUse = Array.from(document.querySelectorAll('video')).some(v => v.currentSrc === entry.blobUrl || v.src === entry.blobUrl);
+        if (!inUse) {
+          try { URL.revokeObjectURL(entry.blobUrl); } catch (e) {}
+          blobPool.delete(k);
+        }
+      }
+    }
+    return blobUrl;
+  }
+
+  async function captureThumbFromBlob(blob) {
+    return new Promise((resolve) => {
+      let done = false;
+      const finish = (val) => { if (!done) { done = true; resolve(val); } };
+      const timer = setTimeout(() => finish(''), 3000);
+      try {
+        const url = URL.createObjectURL(blob);
+        const v = document.createElement('video');
+        v.muted = true;
+        v.playsInline = true;
+        v.preload = 'metadata';
+        v.src = url;
+        const grab = () => {
+          try {
+            const vw = v.videoWidth || 160;
+            const vh = v.videoHeight || 220;
+            const scale = Math.min(1, 200 / Math.max(vw, vh));
+            const c = document.createElement('canvas');
+            c.width = Math.max(60, Math.round(vw * scale));
+            c.height = Math.max(60, Math.round(vh * scale));
+            c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
+            const dataUrl = c.toDataURL('image/jpeg', 0.68);
+            clearTimeout(timer);
+            URL.revokeObjectURL(url);
+            finish(dataUrl);
+          } catch (e) {
+            clearTimeout(timer);
+            URL.revokeObjectURL(url);
+            finish('');
+          }
+        };
+        v.onloadeddata = () => {
+          try {
+            if (v.duration && isFinite(v.duration) && v.duration > 0.25) {
+              v.onseeked = grab;
+              v.currentTime = 0.12;
+            } else { grab(); }
+          } catch (e) { grab(); }
+        };
+        v.onerror = () => { clearTimeout(timer); URL.revokeObjectURL(url); finish(''); };
+        v.load();
+      } catch (e) {
+        clearTimeout(timer);
+        finish('');
+      }
+    });
+  }
+
+  async function enforceAutoCacheLRU() {
+    if (!('caches' in window)) return;
+    const list = await idbGetAll(STORE_CACHE_META);
+    let totalBytes = list.reduce((acc, it) => acc + Number(it.size || 0), 0);
+    if (totalBytes <= AUTO_CACHE_MAX_BYTES && list.length <= AUTO_CACHE_MAX_ITEMS) return;
+
+    list.sort((a, b) => Number(a.lastAccessedAt || 0) - Number(b.lastAccessedAt || 0));
+    const cache = await caches.open(AUTO_CACHE_NAME);
+    let count = list.length;
+
+    for (const item of list) {
+      if (totalBytes <= AUTO_CACHE_MAX_BYTES && count <= AUTO_CACHE_MAX_ITEMS) break;
+      await cache.delete(item.url).catch(() => {});
+      await idbDelete(STORE_CACHE_META, item.url);
+      totalBytes -= Number(item.size || 0);
+      count--;
+    }
+  }
+
+  async function getCachedResponse(url) {
+    if (!('caches' in window) || !url) return null;
+    const cUrl = cleanUrl(url);
+    try {
+      const offCache = await caches.open(OFFLINE_CACHE_NAME);
+      const offHit = await offCache.match(cUrl);
+      if (offHit) return { response: offHit, source: 'offline' };
+
+      const autoCache = await caches.open(AUTO_CACHE_NAME);
+      const autoHit = await autoCache.match(cUrl);
+      if (autoHit) {
+        idbPut(STORE_CACHE_META, {
+          url: cUrl,
+          lastAccessedAt: Date.now(),
+          size: parseInt(autoHit.headers.get('Content-Length') || '0', 10) || 0,
+          cachedAt: Date.now()
+        }).catch(() => {});
+        return { response: autoHit, source: 'cache' };
+      }
+    } catch (e) {}
+    return null;
+  }
+
+  async function fetchAndStoreInAutoCache(rawUrl, signal) {
+    if (!('caches' in window) || !rawUrl || !navigator.onLine) return false;
+    const cUrl = cleanUrl(rawUrl);
+    if (!/^https?:\/\//i.test(cUrl)) return false;
+
+    const existing = await getCachedResponse(cUrl);
+    if (existing) return true;
+
+    const res = await fetch(cUrl, { signal, credentials: 'omit' });
+    if (!res || !res.ok || res.status !== 200 || res.type === 'opaque') return false;
+
+    const contentLen = parseInt(res.headers.get('Content-Length') || '0', 10);
+    if (contentLen && contentLen > MAX_SINGLE_AUTOCACHE_BYTES) return false;
+
+    const blob = await res.blob();
+    if (!blob || blob.size === 0 || blob.size > MAX_SINGLE_AUTOCACHE_BYTES) return false;
+
+    const contentType = res.headers.get('Content-Type') || blob.type || 'video/mp4';
+    const cacheRes = new Response(blob, {
+      status: 200,
+      headers: {
+        'Content-Type': contentType,
+        'Content-Length': String(blob.size),
+        'Accept-Ranges': 'bytes',
+        'Cache-Control': 'public, max-age=31536000, immutable'
+      }
+    });
+    const cache = await caches.open(AUTO_CACHE_NAME);
+    await cache.put(cUrl, cacheRes);
+    await idbPut(STORE_CACHE_META, { url: cUrl, size: blob.size, cachedAt: Date.now(), lastAccessedAt: Date.now() });
+    await enforceAutoCacheLRU();
+    return true;
+  }
+
+  async function pumpPrefetchQueue() {
+    if (prefetchActive || !navigator.onLine) return;
+    const nextUrl = prefetchQueue.shift();
+    if (!nextUrl) return;
+
+    prefetchActive = true;
+    prefetchAbortCtrl = new AbortController();
+    try {
+      const ok = await fetchAndStoreInAutoCache(nextUrl, prefetchAbortCtrl.signal);
+      if (ok) markCachedBadgesForUrl(nextUrl);
+    } catch (e) {
+      // Aborted when user swiped quickly — normal
+    } finally {
+      prefetchAbortCtrl = null;
+      prefetchActive = false;
+      if (prefetchQueue.length) {
+        setTimeout(pumpPrefetchQueue, 250);
+      }
+    }
+  }
+
+  function markCachedBadgesForUrl(url) {
+    const cUrl = cleanUrl(url);
+    Object.entries(window._vbMediaRegistry || {}).forEach(([key, meta]) => {
+      if (cleanUrl(meta?.mediaUrl) === cUrl) {
+        document.querySelectorAll(`[data-vb-cache-tag="${key}"]`).forEach(el => {
+          if (!el.textContent.includes('Offline')) {
+            el.textContent = '⚡ Cached';
+          }
+          el.classList.remove('hidden');
+        });
+      }
+    });
+  }
+
+  /* =========================================================
+     PUBLIC: window.vbVideoCache
+     ========================================================= */
+  window.vbVideoCache = {
+    async resolvePlaybackUrl(rawUrl) {
+      const cUrl = cleanUrl(rawUrl);
+      if (!cUrl) return { url: rawUrl, source: 'network' };
+      if (blobPool.has(cUrl)) {
+        const entry = blobPool.get(cUrl);
+        entry.lastUsed = Date.now();
+        return { url: entry.blobUrl, source: 'memory' };
+      }
+      const hit = await getCachedResponse(cUrl);
+      if (hit) {
+        const blob = await hit.response.blob();
+        if (blob && blob.size > 0) {
+          const bUrl = rememberBlobUrl(cUrl, blob);
+          return { url: bUrl, source: hit.source };
+        }
+      }
+      return { url: cUrl, source: 'network' };
+    },
+
+    async attachAndPlay(videoEl, rawUrl, opts = {}) {
+      if (!videoEl || !rawUrl) return;
+      const cUrl = cleanUrl(rawUrl);
+      const token = String(Date.now()) + Math.random();
+      videoEl.dataset.vbAttachToken = token;
+
+      // Landscape auto-fit helper (prevents cropping horizontal videos in Reels)
+      if (!videoEl.dataset.vbOrientBound) {
+        videoEl.dataset.vbOrientBound = '1';
+        videoEl.addEventListener('loadedmetadata', () => {
+          if (videoEl.videoWidth && videoEl.videoHeight) {
+            videoEl.classList.toggle('is-landscape', videoEl.videoWidth > videoEl.videoHeight);
+          }
+        });
+      }
+
+      const resolved = await window.vbVideoCache.resolvePlaybackUrl(cUrl);
+      if (videoEl.dataset.vbAttachToken !== token) return;
+
+      if (resolved.source !== 'network') {
+        markCachedBadgesForUrl(cUrl);
+        if (opts.mediaKey) {
+          document.querySelectorAll(`[data-vb-cache-tag="${opts.mediaKey}"]`).forEach(el => {
+            el.textContent = resolved.source === 'offline' ? '✓ Offline' : '⚡ Cached';
+            el.classList.remove('hidden');
+          });
+        }
+      }
+
+      if (videoEl.getAttribute('src') !== resolved.url) {
+        videoEl.setAttribute('src', resolved.url);
+        videoEl.load();
+      }
+
+      const playPromise = videoEl.play();
+      if (playPromise !== undefined) {
+        playPromise.catch(() => {
+          if (opts.isReel) {
+            videoEl.muted = true;
+            if (typeof opts.onPlayingFallbackMute === 'function') opts.onPlayingFallbackMute();
+            videoEl.play().catch(() => {});
+          }
+        });
+      }
+
+      // If streamed from Telegram Worker, wait briefly for smooth playback then auto-cache once
+      if (resolved.source === 'network' && navigator.onLine) {
+        const delay = Number(opts.autoCacheDelayMs || 1000);
+        clearTimeout(videoEl._vbCacheWarmTimer);
+        videoEl._vbCacheWarmTimer = setTimeout(() => {
+          if (!videoEl.paused) {
+            window.vbVideoCache.warmCacheBackground(cUrl);
+          }
+        }, delay);
+      }
+    },
+
+    warmCacheBackground(rawUrl) {
+      const cUrl = cleanUrl(rawUrl);
+      if (!cUrl || !navigator.onLine) return;
+      if (prefetchQueue.includes(cUrl)) return;
+      prefetchQueue.push(cUrl);
+      pumpPrefetchQueue();
+    },
+
+    prefetchSequence(urls) {
+      if (!Array.isArray(urls) || !navigator.onLine) return;
+      const cleaned = urls.map(cleanUrl).filter(Boolean);
+      // Cancel stale prefetches when user scrolls fast to save Telegram bandwidth!
+      if (prefetchAbortCtrl) {
+        try { prefetchAbortCtrl.abort(); } catch (e) {}
+        prefetchAbortCtrl = null;
+      }
+      prefetchQueue = cleaned.slice(0, 2);
+      pumpPrefetchQueue();
+    },
+
+    async getAutoCacheStats() {
+      const list = await idbGetAll(STORE_CACHE_META);
+      const totalBytes = list.reduce((sum, x) => sum + Number(x.size || 0), 0);
+      return { count: list.length, bytes: totalBytes };
+    },
+
+    async clearAutoCache() {
+      if (prefetchAbortCtrl) {
+        try { prefetchAbortCtrl.abort(); } catch (e) {}
+      }
+      prefetchQueue = [];
+      if ('caches' in window) {
+        await caches.delete(AUTO_CACHE_NAME).catch(() => {});
+      }
+      await idbClear(STORE_CACHE_META);
+      blobPool.forEach((entry, k) => {
+        if (!offlineUrlToKey.has(k)) {
+          try { URL.revokeObjectURL(entry.blobUrl); } catch (e) {}
+          blobPool.delete(k);
+        }
+      });
+      document.querySelectorAll('.vb-ol-cache-tag').forEach(el => {
+        if (!el.textContent.includes('Offline')) el.classList.add('hidden');
+      });
+      if (window.showToast) window.showToast('✅ অটো-ক্যাশে পরিষ্কার হয়েছে (অফলাইন সেভ ভিডিও সুরক্ষিত আছে)।');
+      if (window.vbOffline) window.vbOffline.renderDrawer();
+    }
+  };
+
+  /* =========================================================
+     PUBLIC: window.vbOffline (Permanent Saved Videos + Offline Player)
+     ========================================================= */
+  async function loadOfflineMetadata() {
+    const items = await idbGetAll(STORE_OFFLINE);
+    offlineMetaMap.clear();
+    offlineUrlToKey.clear();
+    items.sort((a, b) => Number(b.savedAt || 0) - Number(a.savedAt || 0));
+    items.forEach(it => {
+      offlineMetaMap.set(it.key, it);
+      if (it.mediaUrl) offlineUrlToKey.set(cleanUrl(it.mediaUrl), it.key);
+    });
+    updateOfflineBadges();
+    window.vbOffline.refreshAllButtons();
+  }
+
+  function updateOfflineBadges() {
+    const count = offlineMetaMap.size;
+    const sideBadge = document.getElementById('vb-offline-side-badge');
+    if (sideBadge) sideBadge.textContent = String(count);
+
+    const screenLbl = document.getElementById('offline-saved-count-label');
+    if (screenLbl) screenLbl.textContent = `${count}টি`;
+
+    const menuLbl = document.getElementById('vb-menu-offline-count');
+    if (menuLbl) menuLbl.textContent = count > 0 ? `${count}টি` : '';
+
+    syncSideButtonVisibility();
+  }
+
+  function syncSideButtonVisibility() {
+    const sideBtn = document.getElementById('vb-offline-side-btn');
+    if (!sideBtn) return;
+    const authVisible = !document.getElementById('auth-screen')?.classList.contains('hidden');
+    const drawerOpen = !!document.getElementById('vb-offline-drawer')?.classList.contains('show');
+    const playerOpen = !!document.getElementById('vb-offline-player')?.classList.contains('show');
+    const walletOpen = !!document.getElementById('ultra-wallet-page')?.classList.contains('show');
+    const storyOpen = !document.getElementById('story-viewer')?.classList.contains('hidden');
+    const shutdownOpen = !!document.getElementById('maintenance-screen')?.classList.contains('show');
+    const anyModal = Array.from(document.querySelectorAll('.modal-overlay')).some(m => !m.classList.contains('hidden'));
+    const chatActive = !!document.getElementById('chat-page')?.classList.contains('active');
+    const shouldHide = authVisible || drawerOpen || playerOpen || walletOpen || storyOpen || shutdownOpen || anyModal || chatActive;
+    sideBtn.classList.toggle('hidden', shouldHide);
+  }
+
+  function syncOfflineNetStatusPill() {
+    const el = document.getElementById('vb-od-net-status');
+    if (!el) return;
+    const online = navigator.onLine;
+    el.className = 'vb-od-net-pill ' + (online ? 'is-online' : 'is-offline');
+    el.textContent = online ? '● Online' : '● Offline • বিনা ডেটা মোড';
+  }
+
+  function updateButtonsForKey(key) {
+    const isSaved = offlineMetaMap.has(key);
+    const dl = activeDownloads.get(key);
+
+    document.querySelectorAll(`[data-vb-ol-btn="${key}"]`).forEach(btn => {
+      btn.classList.remove('is-saved', 'is-downloading');
+      const isRail = btn.classList.contains('vb-reel-offline-action');
+      if (dl) {
+        btn.classList.add('is-downloading');
+        if (isRail) {
+          btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i><span>${dl.pct}%</span>`;
+        } else {
+          btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i><span>${dl.pct}% সেভ হচ্ছে...</span>`;
+        }
+      } else if (isSaved) {
+        btn.classList.add('is-saved');
+        if (isRail) {
+          btn.innerHTML = `<i class="fa-solid fa-circle-check"></i><span>Saved</span>`;
+        } else if (btn.classList.contains('vb-reel-offline-pill')) {
+          btn.innerHTML = `<i class="fa-solid fa-circle-check"></i><span>অফলাইনে সেভড</span>`;
+        } else {
+          btn.innerHTML = `<i class="fa-solid fa-circle-check"></i><span>সেভড (দেখুন)</span>`;
+        }
+      } else {
+        if (isRail) {
+          btn.innerHTML = `<i class="fa-solid fa-cloud-arrow-down"></i><span>Offline</span>`;
+        } else if (btn.classList.contains('vb-reel-offline-pill')) {
+          btn.innerHTML = `<i class="fa-solid fa-cloud-arrow-down"></i><span>অফলাইনে সেভ</span>`;
+        } else {
+          btn.innerHTML = `<i class="fa-solid fa-cloud-arrow-down"></i><span>অফলাইন</span>`;
+        }
+      }
+    });
+
+    document.querySelectorAll(`[data-vb-ol-bar="${key}"]`).forEach(bar => {
+      const prog = bar.querySelector('.vb-ol-prog');
+      const fill = bar.querySelector('.vb-ol-prog-fill');
+      const hint = bar.querySelector('.vb-ol-bar-hint');
+      if (prog && fill) {
+        if (dl) {
+          prog.classList.add('show');
+          fill.style.width = `${dl.pct}%`;
+        } else {
+          prog.classList.remove('show');
+          fill.style.width = '0%';
+        }
+      }
+      if (hint) {
+        hint.textContent = dl
+          ? `ডাউনলোড হচ্ছে (${dl.pct}%)...`
+          : (isSaved ? 'বিনা ডেটাতে দেখতে প্রস্তুত ✓' : 'বিনা ডেটাতে দেখতে সেভ করুন');
+      }
+    });
+  }
+
+  window.vbOffline = {
+    registerMedia(mediaType, mediaId, meta) {
+      if (!mediaId || !meta?.mediaUrl) return;
+      const key = `${mediaType}:${mediaId}`;
+      window._vbMediaRegistry[key] = {
+        key,
+        mediaId,
+        mediaType,
+        mediaUrl: cleanUrl(meta.mediaUrl),
+        caption: String(meta.caption || '').slice(0, 220),
+        creatorName: meta.creatorName || 'Creator',
+        creatorAvatar: meta.creatorAvatar || ''
+      };
+    },
+
+    isSaved(mediaType, mediaId) {
+      return offlineMetaMap.has(`${mediaType}:${mediaId}`);
+    },
+
+    refreshAllButtons() {
+      const keys = new Set([
+        ...Object.keys(window._vbMediaRegistry || {}),
+        ...Array.from(offlineMetaMap.keys()),
+        ...Array.from(activeDownloads.keys())
+      ]);
+      keys.forEach(updateButtonsForKey);
+    },
+
+    refreshAllBadges() {
+      updateOfflineBadges();
+    },
+
+    handleButtonClick(mediaType, mediaId) {
+      const key = `${mediaType}:${mediaId}`;
+      if (offlineMetaMap.has(key)) {
+        window.vbOffline.openDrawer();
+        window.vbOffline.playOfflineVideo(key);
+        return;
+      }
+      if (activeDownloads.has(key)) {
+        if (window.showToast) window.showToast('⏳ ভিডিওটি অফলাইনে সেভ হচ্ছে...');
+        return;
+      }
+      let meta = window._vbMediaRegistry[key];
+      if (!meta) {
+        const src = mediaType === 'reel'
+          ? (window.allReelsGlobal || []).find(r => r.id === mediaId)
+          : (window.allPosts || []).find(p => p.id === mediaId);
+        if (src) {
+          const owner = (window.allUsers || []).find(u => (u.uid || u.id) === src.uid) || {};
+          window.vbOffline.registerMedia(mediaType, mediaId, {
+            mediaUrl: src.mediaUrl,
+            caption: src.caption || '',
+            creatorName: owner.name || 'Creator',
+            creatorAvatar: owner.avatar || ''
+          });
+          meta = window._vbMediaRegistry[key];
+        }
+      }
+      if (!meta || !meta.mediaUrl) {
+        if (window.showToast) window.showToast('ভিডিও লিংক পাওয়া যায়নি।');
+        return;
+      }
+      window.vbOffline.saveVideo(meta);
+    },
+
+    async saveVideo(meta) {
+      if (!meta || !meta.mediaUrl) return;
+      const key = meta.key || `${meta.mediaType || 'reel'}:${meta.mediaId}`;
+      const cUrl = cleanUrl(meta.mediaUrl);
+      if (offlineMetaMap.has(key) || activeDownloads.has(key)) return;
+
+      const controller = new AbortController();
+      activeDownloads.set(key, { pct: 1, controller });
+      updateButtonsForKey(key);
+      if (window.showToast) window.showToast('📥 অফলাইনে সেভ হচ্ছে...');
+
+      try {
+        let blob = null;
+        let contentType = 'video/mp4';
+
+        // Instant zero-data copy if already inside auto-cache!
+        if ('caches' in window) {
+          const autoCache = await caches.open(AUTO_CACHE_NAME);
+          const autoHit = await autoCache.match(cUrl);
+          if (autoHit) {
+            contentType = autoHit.headers.get('Content-Type') || 'video/mp4';
+            blob = await autoHit.blob();
+          }
+        }
+
+        if (!blob) {
+          if (!navigator.onLine) {
+            throw new Error('OFFLINE_NO_CACHE');
+          }
+          const res = await fetch(cUrl, { signal: controller.signal, credentials: 'omit' });
+          if (!res || !res.ok) throw new Error('HTTP_' + (res?.status || 'ERR'));
+          contentType = res.headers.get('Content-Type') || 'video/mp4';
+          const total = parseInt(res.headers.get('Content-Length') || '0', 10);
+
+          if (res.body && typeof res.body.getReader === 'function') {
+            const reader = res.body.getReader();
+            const chunks = [];
+            let received = 0;
+            while (true) {
+              const { done, value } = await reader.read();
+              if (done) break;
+              chunks.push(value);
+              received += value.byteLength;
+              const pct = total > 0 ? Math.min(99, Math.round((received / total) * 100)) : Math.min(95, Math.round(received / (1024 * 60)));
+              activeDownloads.set(key, { pct, controller });
+              updateButtonsForKey(key);
+            }
+            blob = new Blob(chunks, { type: contentType });
+          } else {
+            blob = await res.blob();
+          }
+        }
+
+        if (!blob || blob.size === 0) throw new Error('EMPTY_VIDEO');
+
+        // Store permanently inside protected offline Cache API bucket
+        const offCache = await caches.open(OFFLINE_CACHE_NAME);
+        await offCache.put(
+          cUrl,
+          new Response(blob, {
+            status: 200,
+            headers: {
+              'Content-Type': contentType,
+              'Content-Length': String(blob.size),
+              'Accept-Ranges': 'bytes',
+              'Cache-Control': 'public, max-age=31536000, immutable'
+            }
+          })
+        );
+
+        const thumbDataUrl = await captureThumbFromBlob(blob);
+        const record = {
+          key,
+          mediaId: meta.mediaId,
+          mediaType: meta.mediaType || 'reel',
+          mediaUrl: cUrl,
+          caption: meta.caption || '',
+          creatorName: meta.creatorName || 'Creator',
+          creatorAvatar: meta.creatorAvatar || '',
+          thumbDataUrl,
+          size: blob.size,
+          savedAt: Date.now()
+        };
+
+        await idbPut(STORE_OFFLINE, record);
+        offlineMetaMap.set(key, record);
+        offlineUrlToKey.set(cUrl, key);
+        rememberBlobUrl(cUrl, blob);
+
+        if (window.showToast) window.showToast(`✅ অফলাইনে সেভ হয়েছে (${fmtMB(blob.size)})! বিনা ডেটাতে দেখুন।`);
+      } catch (e) {
+        console.error('Offline save failed:', e);
+        if (e?.message === 'OFFLINE_NO_CACHE') {
+          if (window.showToast) window.showToast('⚠️ ইন্টারনেট বন্ধ থাকায় নতুন ভিডিও সেভ করা যায়নি।');
+        } else {
+          if (window.showToast) window.showToast('❌ অফলাইন সেভ হয়নি (CORS বা নেটওয়ার্ক সমস্যা)। Worker-এ CORS হেডার চেক করুন।');
+        }
+      } finally {
+        activeDownloads.delete(key);
+        updateButtonsForKey(key);
+        updateOfflineBadges();
+        if (document.getElementById('vb-offline-drawer')?.classList.contains('show')) {
+          window.vbOffline.renderDrawer();
+        }
+      }
+    },
+
+    async removeVideo(key) {
+      const rec = offlineMetaMap.get(key);
+      if (!rec) return;
+      if ('caches' in window && rec.mediaUrl) {
+        const offCache = await caches.open(OFFLINE_CACHE_NAME);
+        await offCache.delete(cleanUrl(rec.mediaUrl)).catch(() => {});
+      }
+      await idbDelete(STORE_OFFLINE, key);
+      offlineMetaMap.delete(key);
+      if (rec.mediaUrl) offlineUrlToKey.delete(cleanUrl(rec.mediaUrl));
+      pendingDeleteKey = null;
+      updateButtonsForKey(key);
+      updateOfflineBadges();
+      window.vbOffline.renderDrawer();
+      if (window.showToast) window.showToast('🗑️ অফলাইন ভিডিও ডিলিট করা হয়েছে।');
+    },
+
+    requestDelete(key) {
+      pendingDeleteKey = key;
+      window.vbOffline.renderDrawer();
+    },
+
+    cancelDelete() {
+      pendingDeleteKey = null;
+      window.vbOffline.renderDrawer();
+    },
+
+    setFilter(f, btn) {
+      drawerFilter = f || 'all';
+      document.querySelectorAll('.vb-od-filter-btn').forEach(b => b.classList.toggle('active', b === btn));
+      window.vbOffline.renderDrawer();
+    },
+
+    openDrawer() {
+      if (typeof window.vbStopAllMedia === 'function') window.vbStopAllMedia(null);
+      syncOfflineNetStatusPill();
+      document.getElementById('vb-offline-drawer')?.classList.add('show');
+      pendingDeleteKey = null;
+      window.vbOffline.renderDrawer();
+      if (typeof window.vbSyncNativeLayerLock === 'function') window.vbSyncNativeLayerLock();
+      syncSideButtonVisibility();
+    },
+
+    closeDrawer() {
+      document.getElementById('vb-offline-drawer')?.classList.remove('show');
+      if (typeof window.vbSyncNativeLayerLock === 'function') window.vbSyncNativeLayerLock();
+      syncSideButtonVisibility();
+    },
+
+    async renderDrawer() {
+      syncOfflineNetStatusPill();
+      const listEl = document.getElementById('vb-offline-list');
+      const savedStatEl = document.getElementById('vb-od-saved-stat');
+      const cacheStatEl = document.getElementById('vb-od-cache-stat');
+      if (!listEl) return;
+
+      const allItems = Array.from(offlineMetaMap.values()).sort((a, b) => Number(b.savedAt || 0) - Number(a.savedAt || 0));
+      const savedBytes = allItems.reduce((sum, x) => sum + Number(x.size || 0), 0);
+      if (savedStatEl) savedStatEl.textContent = `${allItems.length} ভিডিও • ${fmtMB(savedBytes)}`;
+
+      if (cacheStatEl && window.vbVideoCache) {
+        const cs = await window.vbVideoCache.getAutoCacheStats();
+        cacheStatEl.textContent = `${cs.count} ভিডিও • ${fmtMB(cs.bytes)}`;
+      }
+
+      const filtered = drawerFilter === 'all' ? allItems : allItems.filter(it => it.mediaType === drawerFilter);
+      if (!filtered.length) {
+        listEl.innerHTML = `
+          <div class="vb-od-empty">
+            <svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="#c59b27" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+              <polyline points="7 10 12 15 17 10"></polyline>
+              <line x1="12" y1="15" x2="12" y2="3"></line>
+            </svg>
+            <strong>এখনো কোনো অফলাইন ভিডিও সেভ নেই</strong>
+            <p>হোম ফিড বা রিলস-এ প্রতিটি ভিডিওর নিচে থাকা <b>অফলাইন</b> বাটনে ট্যাপ করলেই সেটি এখানে জমা হবে। পরে ইন্টারনেট ছাড়াই এখান থেকে দেখতে পারবেন।</p>
+          </div>`;
+        return;
+      }
+
+      listEl.innerHTML = filtered.map(it => {
+        const dt = it.savedAt ? new Date(it.savedAt).toLocaleDateString('en-IN') : '';
+        const isConfirm = pendingDeleteKey === it.key;
+        const safeKey = it.key.replace(/'/g, "\\'");
+        const thumbHtml = it.thumbDataUrl
+          ? `<img src="${escHtml(it.thumbDataUrl)}" alt="">`
+          : `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>`;
+        return `
+          <div class="vb-od-card">
+            <div class="vb-od-thumb-wrap" onclick="window.vbOffline.playOfflineVideo('${safeKey}')">
+              ${thumbHtml}
+              <div class="vb-od-play-overlay">
+                <svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
+              </div>
+              <span class="vb-od-type-chip">${it.mediaType === 'reel' ? 'REEL' : 'VIDEO'}</span>
+            </div>
+            <div class="vb-od-meta">
+              <div class="vb-od-creator">${escHtml(it.creatorName || 'Creator')}</div>
+              <div class="vb-od-cap">${escHtml(it.caption || 'Saved Offline Video')}</div>
+              <div class="vb-od-sub">${fmtMB(it.size)}${dt ? ' • ' + dt : ''}</div>
+              ${isConfirm ? `
+                <div class="vb-od-confirm-row">
+                  <span>ডিলিট করবেন?</span>
+                  <button type="button" class="vb-od-del-btn" onclick="window.vbOffline.removeVideo('${safeKey}')">হ্যাঁ</button>
+                  <button type="button" class="vb-od-play-btn" style="background:#e2e8f0;color:#1e293b;" onclick="window.vbOffline.cancelDelete()">না</button>
+                </div>` : `
+                <div class="vb-od-actions">
+                  <button type="button" class="vb-od-play-btn" onclick="window.vbOffline.playOfflineVideo('${safeKey}')">▶ প্লে করুন</button>
+                  <button type="button" class="vb-od-del-btn" onclick="window.vbOffline.requestDelete('${safeKey}')">ডিলিট</button>
+                </div>`}
+            </div>
+          </div>`;
+      }).join('');
+    },
+
+    async playOfflineVideo(key) {
+      const rec = offlineMetaMap.get(key);
+      if (!rec) return;
+      if (!('caches' in window)) return;
+
+      const offCache = await caches.open(OFFLINE_CACHE_NAME);
+      const hit = await offCache.match(cleanUrl(rec.mediaUrl));
+      if (!hit) {
+        if (window.showToast) window.showToast('⚠️ ফাইলটি ক্যাশে পাওয়া যায়নি। পুনরায় সেভ করুন।');
+        return;
+      }
+
+      if (typeof window.vbStopAllMedia === 'function') window.vbStopAllMedia(null);
+      if (currentPlayerBlobUrl) {
+        try { URL.revokeObjectURL(currentPlayerBlobUrl); } catch (e) {}
+        currentPlayerBlobUrl = null;
+      }
+
+      const blob = await hit.blob();
+      currentPlayerBlobUrl = URL.createObjectURL(blob);
+      currentPlayerKey = key;
+
+      const player = document.getElementById('vb-offline-player');
+      const vid = document.getElementById('vb-offline-video-el');
+      const muteBtn = document.getElementById('vb-op-mute-btn');
+      if (vid) {
+        vid.muted = false;
+        if (muteBtn) muteBtn.innerHTML = SVG_SOUND_ON;
+        vid.src = currentPlayerBlobUrl;
+        vid.play().catch(() => {});
+      }
+      const cr = document.getElementById('vb-op-creator');
+      const cp = document.getElementById('vb-op-caption');
+      const sz = document.getElementById('vb-op-size');
+      if (cr) cr.textContent = rec.creatorName || 'Creator';
+      if (cp) cp.textContent = rec.caption || '';
+      if (sz) sz.textContent = `${rec.mediaType === 'reel' ? 'Reel' : 'Video'} • ${fmtMB(rec.size)} • বিনা ডেটাতে চলছে`;
+
+      player?.classList.add('show');
+      if (typeof window.vbSyncNativeLayerLock === 'function') window.vbSyncNativeLayerLock();
+      syncSideButtonVisibility();
+    },
+
+    closePlayer() {
+      const vid = document.getElementById('vb-offline-video-el');
+      if (vid) {
+        try { vid.pause(); } catch (e) {}
+        vid.removeAttribute('src');
+        vid.load();
+      }
+      if (currentPlayerBlobUrl) {
+        try { URL.revokeObjectURL(currentPlayerBlobUrl); } catch (e) {}
+        currentPlayerBlobUrl = null;
+      }
+      currentPlayerKey = null;
+      document.getElementById('vb-offline-player')?.classList.remove('show');
+      if (typeof window.vbSyncNativeLayerLock === 'function') window.vbSyncNativeLayerLock();
+      syncSideButtonVisibility();
+    },
+
+    togglePlayerMute() {
+      const vid = document.getElementById('vb-offline-video-el');
+      if (!vid) return;
+      vid.muted = !vid.muted;
+      const muteBtn = document.getElementById('vb-op-mute-btn');
+      if (muteBtn) muteBtn.innerHTML = vid.muted ? SVG_SOUND_OFF : SVG_SOUND_ON;
+      if (window.showToast) window.showToast(vid.muted ? '🔇 Muted' : '🔊 Sound ON');
+    },
+
+    playNext() {
+      const keys = Array.from(offlineMetaMap.keys());
+      if (keys.length <= 1) return;
+      const idx = keys.indexOf(currentPlayerKey);
+      window.vbOffline.playOfflineVideo(keys[(idx + 1) % keys.length]);
+    },
+
+    playPrev() {
+      const keys = Array.from(offlineMetaMap.keys());
+      if (keys.length <= 1) return;
+      const idx = keys.indexOf(currentPlayerKey);
+      window.vbOffline.playOfflineVideo(keys[(idx - 1 + keys.length) % keys.length]);
+    },
+
+    async deleteCurrentPlaying() {
+      if (!currentPlayerKey) return;
+      const delKey = currentPlayerKey;
+      window.vbOffline.closePlayer();
+      await window.vbOffline.removeVideo(delKey);
+    }
+  };
+
+  // Fallback: if user taps a deferred feed video directly before IntersectionObserver fires
+  document.addEventListener('click', (e) => {
+    const vid = e.target?.closest?.('video[data-stream-src]:not([src])');
+    if (vid && window.vbVideoCache) {
+      window.vbVideoCache.attachAndPlay(vid, vid.dataset.streamSrc, {
+        mediaKey: vid.dataset.vbMediaKey || '',
+        autoCacheDelayMs: 900
+      });
+    }
+  }, true);
+
+  // Hook vbHasBlockingOverlay & vbSyncNativeLayerLock to include Offline Drawer/Player & side tab
+  if (typeof window.vbHasBlockingOverlay === 'function') {
+    const _origBlocking = window.vbHasBlockingOverlay;
+    window.vbHasBlockingOverlay = () => {
+      const offDrawer = !!document.getElementById('vb-offline-drawer')?.classList.contains('show');
+      const offPlayer = !!document.getElementById('vb-offline-player')?.classList.contains('show');
+      return _origBlocking() || offDrawer || offPlayer;
+    };
+  }
+
+  if (typeof window.vbSyncNativeLayerLock === 'function') {
+    const _origSync = window.vbSyncNativeLayerLock;
+    window.vbSyncNativeLayerLock = () => {
+      _origSync();
+      const offDrawer = !!document.getElementById('vb-offline-drawer')?.classList.contains('show');
+      const offPlayer = !!document.getElementById('vb-offline-player')?.classList.contains('show');
+      if (offDrawer || offPlayer) {
+        document.querySelectorAll('.page').forEach(p => p.classList.add('vb-scroll-locked'));
+      }
+      syncSideButtonVisibility();
+    };
+  }
+
+  // Hook openPostViewer so video posts play from cache & show an Offline save button
+  if (typeof window.openPostViewer === 'function') {
+    const _origOpenPv = window.openPostViewer;
+    window.openPostViewer = (postId) => {
+      _origOpenPv(postId);
+      const post = (window.allPosts || []).find(p => p.id === postId);
+      if (!post || !/\.(mp4|webm|mov|m4v|3gp|mkv)(\?|$)|\/video\/upload\/|workers\.dev\/v\//i.test(post.mediaUrl || '')) return;
+      const owner = (window.allUsers || []).find(u => (u.uid || u.id) === post.uid) || {};
+      window.vbOffline.registerMedia('post', post.id, {
+        mediaUrl: post.mediaUrl,
+        caption: post.caption || '',
+        creatorName: owner.name || 'Creator',
+        creatorAvatar: owner.avatar || ''
+      });
+      const pvVid = document.querySelector('#pv-media video');
+      if (pvVid && window.vbVideoCache) {
+        window.vbVideoCache.attachAndPlay(pvVid, post.mediaUrl, { mediaKey: `post:${post.id}`, autoCacheDelayMs: 900 });
+      }
+      const pvActions = document.getElementById('pv-actions');
+      if (pvActions && !pvActions.querySelector('.vb-pv-offline-btn')) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'vb-pv-offline-btn';
+        btn.setAttribute('data-vb-ol-btn', `post:${post.id}`);
+        btn.innerHTML = '<i class="fa-solid fa-cloud-arrow-down"></i><span>অফলাইন</span>';
+        btn.onclick = (e) => {
+          e.stopPropagation();
+          window.vbOffline.handleButtonClick('post', post.id);
+        };
+        pvActions.appendChild(btn);
+        updateButtonsForKey(`post:${post.id}`);
+      }
+    };
+  }
+
+  window.addEventListener('online', syncOfflineNetStatusPill);
+  window.addEventListener('offline', () => {
+    syncOfflineNetStatusPill();
+    updateOfflineBadges();
+  });
+
+  loadOfflineMetadata();
+  setInterval(syncSideButtonVisibility, 600);
 })();

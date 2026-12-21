@@ -54,6 +54,14 @@
       <span id="offline-status-text">Offline • ইন্টারনেট অন করুন</span>
     </div>
     <button type="button" id="offline-retry-btn" class="offline-retry-btn" onclick="window.vbRetryConnection()">Try Again / পুনরায় চেষ্টা করুন</button>
+    <button type="button" id="offline-open-library-btn" class="offline-mode-btn" onclick="if(window.vbOffline){window.vbOffline.openDrawer();}else{alert('Offline library is loading, please try again.');}">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+        <polyline points="7 10 12 15 17 10"></polyline>
+        <line x1="12" y1="15" x2="12" y2="3"></line>
+      </svg>
+      <span>অফলাইন ভিডিও দেখুন (<span id="offline-saved-count-label">0</span>)</span>
+    </button>
   </div>
 </div>
 
@@ -248,6 +256,7 @@
 <div class="modal-title">Menu</div>
 <button class="modal-option-btn" onclick="window.vbOpenCloseFriendsModal()"><i class="fa-solid fa-star" style="width:22px;color:#22c55e;"></i> Close Friends (Green Story)</button>
 <button class="modal-option-btn" onclick="window.vbToggleDarkMode(); closeModals();"><i class="fa-solid fa-circle-half-stroke" style="width:22px;color:#c59b27;"></i> Switch Dark / Light Mode</button>
+<button class="modal-option-btn" onclick="closeModals(); if(window.vbOffline) window.vbOffline.openDrawer();"><i class="fa-solid fa-cloud-arrow-down" style="width:22px;color:#10b981;"></i> Offline Videos / অফলাইন মোড <span id="vb-menu-offline-count" style="margin-left:auto;font-size:11px;font-weight:700;color:#10b981;"></span></button>
 <button class="modal-option-btn" onclick="window.openBlockedUsers()"><i class="fa-solid fa-user-slash" style="width:22px;color:#ef4444;"></i> Blocked Users / Unblock</button>
 <button class="modal-option-btn" onclick="openAboutApp()"><i class="fa-solid fa-circle-info" style="width:22px;color:#c59b27;"></i> About Vibely</button>
 <button class="modal-option-btn" onclick="openPrivacyPolicy()"><i class="fa-solid fa-shield-halved" style="width:22px;color:#c59b27;"></i> Privacy Policy</button>
@@ -1194,6 +1203,108 @@
 <div id="vb-live-notif-pill" onclick="navigateTo('notifications'); this.classList.remove('show');">
   <img id="vb-live-notif-av" src="https://picsum.photos/100" alt="">
   <div id="vb-live-notif-txt" style="font-size:12.5px;line-height:1.3;">New activity</div>
+</div>
+
+<!-- DOCKED SIDE OFFLINE MODE BUTTON (Always handy on the left edge) -->
+<button type="button" id="vb-offline-side-btn" class="vb-offline-side-btn hidden" aria-label="Open Offline Mode" title="Offline Videos / অফলাইন মোড" onclick="window.vbOffline && window.vbOffline.openDrawer()">
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+    <polyline points="7 10 12 15 17 10"></polyline>
+    <line x1="12" y1="15" x2="12" y2="3"></line>
+  </svg>
+  <span class="vb-offline-side-label">অফলাইন</span>
+  <span id="vb-offline-side-badge" class="vb-offline-side-badge">0</span>
+</button>
+
+<!-- FULL-SCREEN OFFLINE MODE LIBRARY DRAWER (100% Offline-Ready, Inline SVGs) -->
+<div id="vb-offline-drawer" role="dialog" aria-modal="true" aria-labelledby="vb-offline-drawer-title">
+  <div class="vb-od-header">
+    <button type="button" class="vb-od-icon-btn" aria-label="Close Offline Mode" onclick="window.vbOffline && window.vbOffline.closeDrawer()">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+        <line x1="19" y1="12" x2="5" y2="12"></line>
+        <polyline points="12 19 5 12 12 5"></polyline>
+      </svg>
+    </button>
+    <div class="vb-od-title-wrap">
+      <div id="vb-offline-drawer-title" class="vb-od-title">Offline Mode • অফলাইন ভিডিও</div>
+      <div id="vb-od-net-status" class="vb-od-net-pill is-online">● Online</div>
+    </div>
+    <button type="button" class="vb-od-icon-btn" aria-label="Refresh Offline Library" onclick="window.vbOffline && window.vbOffline.renderDrawer()">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <polyline points="23 4 23 10 17 10"></polyline>
+        <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+      </svg>
+    </button>
+  </div>
+
+  <div class="vb-od-body">
+    <!-- Storage & Auto-Cache Dashboard -->
+    <div class="vb-od-stats-card">
+      <div class="vb-od-stat-col">
+        <span class="lbl">সেভ করা অফলাইন ভিডিও</span>
+        <strong id="vb-od-saved-stat">0 ভিডিও • 0 MB</strong>
+        <small>অটো-ডিলিট হবে না</small>
+      </div>
+      <div class="vb-od-stat-divider"></div>
+      <div class="vb-od-stat-col">
+        <span class="lbl">স্মার্ট অটো-ক্যাশে (ল্যাগ-ফ্রি)</span>
+        <strong id="vb-od-cache-stat">0 ভিডিও • 0 MB</strong>
+        <button type="button" class="vb-od-clear-cache-btn" onclick="window.vbVideoCache && window.vbVideoCache.clearAutoCache()">Clear Cache</button>
+      </div>
+    </div>
+
+    <!-- Filter Chips -->
+    <div class="vb-od-filter-row" role="tablist">
+      <button type="button" class="vb-od-filter-btn active" data-odf="all" onclick="window.vbOffline && window.vbOffline.setFilter('all',this)">সব (All)</button>
+      <button type="button" class="vb-od-filter-btn" data-odf="reel" onclick="window.vbOffline && window.vbOffline.setFilter('reel',this)">Reels</button>
+      <button type="button" class="vb-od-filter-btn" data-odf="post" onclick="window.vbOffline && window.vbOffline.setFilter('post',this)">Videos</button>
+    </div>
+
+    <!-- Saved Videos List -->
+    <div id="vb-offline-list" class="vb-od-list"></div>
+  </div>
+</div>
+
+<!-- FULL-SCREEN OFFLINE VIDEO PLAYER (ZERO DATA PLAYBACK) -->
+<div id="vb-offline-player" role="dialog" aria-modal="true" aria-label="Offline Video Player">
+  <div class="vb-op-topbar">
+    <button type="button" class="vb-op-circle-btn" aria-label="Close Player" onclick="window.vbOffline && window.vbOffline.closePlayer()">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+        <line x1="19" y1="12" x2="5" y2="12"></line>
+        <polyline points="12 19 5 12 12 5"></polyline>
+      </svg>
+    </button>
+    <span class="vb-op-badge">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+        <polyline points="20 6 9 17 4 12"></polyline>
+      </svg>
+      অফলাইন প্লে • 0 KB ডেটা
+    </span>
+    <button type="button" class="vb-op-circle-btn" id="vb-op-mute-btn" aria-label="Toggle Mute" onclick="window.vbOffline && window.vbOffline.togglePlayerMute()">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+        <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+        <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+      </svg>
+    </button>
+  </div>
+
+  <div class="vb-op-stage">
+    <video id="vb-offline-video-el" class="vb-no-buf" controls playsinline webkit-playsinline loop></video>
+  </div>
+
+  <div class="vb-op-bottom">
+    <div class="vb-op-meta">
+      <div id="vb-op-creator" class="vb-op-creator">Creator</div>
+      <div id="vb-op-caption" class="vb-op-caption"></div>
+      <div id="vb-op-size" class="vb-op-size"></div>
+    </div>
+    <div class="vb-op-controls">
+      <button type="button" class="vb-op-nav-btn" onclick="window.vbOffline && window.vbOffline.playPrev()">← আগেরটি</button>
+      <button type="button" class="vb-op-del-btn" onclick="window.vbOffline && window.vbOffline.deleteCurrentPlaying()">ডিলিট</button>
+      <button type="button" class="vb-op-nav-btn primary" onclick="window.vbOffline && window.vbOffline.playNext()">পরেরটি →</button>
+    </div>
+  </div>
 </div>
 
 <script type="module" src="app.js" onerror="var o=document.getElementById('offline-screen');if(o)o.classList.add('show');"></script>

@@ -1,0 +1,275 @@
+// =========================================================
+// VIBELY SERVICE WORKER (sw.js)
+// - Offline App Shell caching (index.html, style.css, app.js)
+// - Protected Offline Videos cache (vibely-offline-videos-v1)
+// - Auto-Cached Streaming Videos (vibely-video-cache-v1) with HTTP Range (206) support
+// - Reduces Telegram / Cloudflare Worker bandwidth & repeat-load lag
+// =========================================================
+
+const SHELL_CACHE = 'vibely-shell-v2';
+const VENDOR_CACHE = 'vibely-vendor-v1';
+const MEDIA_CACHE = 'vibely-media-cache-v1';
+const VIDEO_AUTO_CACHE = 'vibely-video-cache-v1';
+const VIDEO_OFFLINE_CACHE = 'vibely-offline-videos-v1';
+
+const KEEP_CACHES = new Set([
+  SHELL_CACHE,
+  VENDOR_CACHE,
+  MEDIA_CACHE,
+  VIDEO_AUTO_CACHE,
+  VIDEO_OFFLINE_CACHE
+]);
+
+const APP_SHELL = [
+  './',
+  './index.html',
+  './style.css',
+  './app.js'
+];
+
+const MAX_SW_AUTOCACHE_BYTES = 16 * 1024 * 1024; // 16 MB safety limit per video
+
+function isVideoRequest(urlObj, request) {
+  const href = urlObj.href;
+  if (request.destination === 'video') return true;
+  if (/workers\.dev\/v\//i.test(href)) return true;
+  if (/res\.cloudinary\.com\/.+\/video\/upload\//i.test(href)) return true;
+  if (/\.(mp4|webm|mov|m4v|3gp|mkv)(\?|$)/i.test(urlObj.pathname)) return true;
+  return false;
+}
+
+function isVendorAsset(urlObj) {
+  const h = urlObj.hostname;
+  return (
+    h === 'www.gstatic.com' && urlObj.pathname.startsWith('/firebasejs/') ||
+    h === 'fonts.googleapis.com' ||
+    h === 'fonts.gstatic.com' ||
+    h === 'cdnjs.cloudflare.com'
+  );
+}
+
+function isBypassRequest(urlObj, request) {
+  if (request.method !== 'GET') return true;
+  if (!urlObj.protocol.startsWith('http')) return true;
+  const h = urlObj.hostname;
+  // Never intercept Firestore/Auth/API realtime traffic or upload endpoints
+  if (
+    h.includes('firestore.googleapis.com') ||
+    h.includes('firebaseio.com') ||
+    h.includes('identitytoolkit.googleapis.com') ||
+    h.includes('securetoken.googleapis.com') ||
+    h.includes('googleapis.com') && !urlObj.pathname.includes('/css') && !urlObj.pathname.includes('/fonts') ||
+    /generate_204/i.test(urlObj.pathname) ||
+    /\/upload(\/|$)/i.test(urlObj.pathname) ||
+    /\/list(\/|$)/i.test(urlObj.pathname) ||
+    urlObj.hostname === 'api.cloudinary.com'
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function stripHash(urlStr) {
+  try {
+    const u = new URL(urlStr);
+    u.hash = '';
+    return u.toString();
+  } catch (e) {
+    return String(urlStr || '').split('#')[0];
+  }
+}
+
+async function buildRangeResponse(cachedResponse, rangeHeader, cacheSource) {
+  const blob = await cachedResponse.blob();
+  const total = blob.size;
+  const contentType = cachedResponse.headers.get('Content-Type') || blob.type || 'video/mp4';
+
+  const match = /bytes=(\d*)-(\d*)/i.exec(rangeHeader || '');
+  if (!match) {
+    return new Response(blob, {
+      status: 200,
+      headers: {
+        'Content-Type': contentType,
+        'Content-Length': String(total),
+        'Accept-Ranges': 'bytes',
+        'X-Vibely-Cache': cacheSource
+      }
+    });
+  }
+
+  let start = match[1] === '' ? 0 : parseInt(match[1], 10);
+  let end = match[2] === '' ? total - 1 : parseInt(match[2], 10);
+  if (match[1] === '' && match[2] !== '') {
+    // Suffix range: bytes=-500
+    const suffixLen = parseInt(match[2], 10);
+    start = Math.max(0, total - suffixLen);
+    end = total - 1;
+  }
+
+  if (isNaN(start) || isNaN(end) || start >= total || start > end || total === 0) {
+    return new Response(null, {
+      status: 416,
+      headers: { 'Content-Range': `bytes */${total}` }
+    });
+  }
+
+  end = Math.min(end, total - 1);
+  const sliced = blob.slice(start, end + 1, contentType);
+  return new Response(sliced, {
+    status: 206,
+    statusText: 'Partial Content',
+    headers: {
+      'Content-Type': contentType,
+      'Content-Range': `bytes ${start}-${end}/${total}`,
+      'Content-Length': String(sliced.size),
+      'Accept-Ranges': 'bytes',
+      'Cache-Control': 'public, max-age=31536000, immutable',
+      'X-Vibely-Cache': cacheSource
+    }
+  });
+}
+
+async function handleVideoFetch(request) {
+  const cleanUrl = stripHash(request.url);
+  const rangeHeader = request.headers.get('Range');
+
+  // 1. User-saved offline videos (highest priority, never evicted)
+  try {
+    const offCache = await caches.open(VIDEO_OFFLINE_CACHE);
+    const offHit = (await offCache.match(cleanUrl)) || (await offCache.match(request.url));
+    if (offHit) {
+      if (rangeHeader) return await buildRangeResponse(offHit, rangeHeader, 'offline-saved');
+      return offHit;
+    }
+  } catch (e) {}
+
+  // 2. Auto-cached streaming videos (instant local playback)
+  try {
+    const autoCache = await caches.open(VIDEO_AUTO_CACHE);
+    const autoHit = (await autoCache.match(cleanUrl)) || (await autoCache.match(request.url));
+    if (autoHit) {
+      if (rangeHeader) return await buildRangeResponse(autoHit, rangeHeader, 'auto-cache');
+      return autoHit;
+    }
+  } catch (e) {}
+
+  // 3. Cache miss -> stream straight from network (do NOT stall range requests!)
+  const netRes = await fetch(request);
+
+  // If this was a full 200 non-range response, silently cache a copy for next time
+  if (
+    !rangeHeader &&
+    netRes &&
+    netRes.ok &&
+    netRes.status === 200 &&
+    netRes.type !== 'opaque'
+  ) {
+    const len = parseInt(netRes.headers.get('Content-Length') || '0', 10);
+    if (!len || len <= MAX_SW_AUTOCACHE_BYTES) {
+      const clone = netRes.clone();
+      caches.open(VIDEO_AUTO_CACHE)
+        .then(cache => cache.put(cleanUrl, clone))
+        .catch(() => {});
+    }
+  }
+  return netRes;
+}
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches.open(SHELL_CACHE).then(cache =>
+      Promise.allSettled(APP_SHELL.map(url => cache.add(new Request(url, { cache: 'reload' }))))
+    )
+  );
+  self.skipWaiting();
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches.keys().then(keys =>
+      Promise.all(
+        keys
+          .filter(k => !KEEP_CACHES.has(k))
+          .map(k => caches.delete(k))
+      )
+    ).then(() => self.clients.claim())
+  );
+});
+
+self.addEventListener('fetch', (event) => {
+  const req = event.request;
+  let urlObj;
+  try {
+    urlObj = new URL(req.url);
+  } catch (e) {
+    return;
+  }
+
+  if (isBypassRequest(urlObj, req)) return;
+
+  // A. Videos (Telegram Cloudflare Worker & Cloudinary video)
+  if (isVideoRequest(urlObj, req)) {
+    event.respondWith(
+      handleVideoFetch(req).catch(() =>
+        new Response('Video unavailable offline', { status: 503, statusText: 'Offline' })
+      )
+    );
+    return;
+  }
+
+  // B. Same-origin app shell (index.html, style.css, app.js) -> Network-First with Offline Cache fallback
+  if (urlObj.origin === self.location.origin) {
+    event.respondWith(
+      fetch(req)
+        .then(res => {
+          if (res && res.ok && res.status === 200) {
+            const clone = res.clone();
+            caches.open(SHELL_CACHE).then(c => c.put(req, clone)).catch(() => {});
+          }
+          return res;
+        })
+        .catch(async () => {
+          const shell = await caches.open(SHELL_CACHE);
+          const hit = (await shell.match(req)) || (await shell.match('./index.html'));
+          return hit || new Response('Offline', { status: 503 });
+        })
+    );
+    return;
+  }
+
+  // C. Firebase ESM SDKs & Fonts/Icons -> Stale-While-Revalidate (so app can boot in Airplane Mode!)
+  if (isVendorAsset(urlObj)) {
+    event.respondWith(
+      caches.open(VENDOR_CACHE).then(async cache => {
+        const cached = await cache.match(req);
+        const networkPromise = fetch(req).then(res => {
+          if (res && (res.ok || res.type === 'opaque')) {
+            cache.put(req, res.clone()).catch(() => {});
+          }
+          return res;
+        }).catch(() => null);
+        return cached || (await networkPromise) || new Response('', { status: 503 });
+      })
+    );
+    return;
+  }
+
+  // D. Images / Avatars / Thumbnails -> Cache-First with background refresh
+  if (req.destination === 'image' || /res\.cloudinary\.com\/.+\/image\/upload\//i.test(urlObj.href)) {
+    event.respondWith(
+      caches.open(MEDIA_CACHE).then(async cache => {
+        const cached = await cache.match(req);
+        if (cached) return cached;
+        try {
+          const res = await fetch(req);
+          if (res && (res.ok || res.type === 'opaque')) {
+            cache.put(req, res.clone()).catch(() => {});
+          }
+          return res;
+        } catch (e) {
+          return new Response('', { status: 503 });
+        }
+      })
+    );
+  }
+});
