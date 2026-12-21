@@ -726,10 +726,10 @@ function renderHomeFeed(){
       <div class="vb-video-offline-bar" data-vb-ol-bar="post:${post.id}">
         <div class="vb-ol-bar-info">
           <span class="vb-ol-cache-tag hidden" data-vb-cache-tag="post:${post.id}">⚡ Cached</span>
-          <span class="vb-ol-bar-hint">বিনা ডেটাতে দেখতে সেভ করুন</span>
+          <span class="vb-ol-bar-hint">Save to watch without data</span>
         </div>
         <button type="button" class="vb-offline-save-btn" data-vb-ol-btn="post:${post.id}" onclick="event.stopPropagation();window.vbOffline && window.vbOffline.handleButtonClick('post','${post.id}')">
-          <i class="fa-solid fa-cloud-arrow-down"></i><span>অফলাইন</span>
+          <i class="fa-solid fa-cloud-arrow-down"></i><span>Offline</span>
         </button>
         <div class="vb-ol-prog"><div class="vb-ol-prog-fill"></div></div>
       </div>` : ''}
@@ -789,10 +789,10 @@ function renderHomeFeed(){
       <div class="vb-video-offline-bar" data-vb-ol-bar="reel:${reel.id}">
         <div class="vb-ol-bar-info">
           <span class="vb-ol-cache-tag hidden" data-vb-cache-tag="reel:${reel.id}">⚡ Cached</span>
-          <span class="vb-ol-bar-hint">বিনা ডেটাতে দেখতে সেভ করুন</span>
+          <span class="vb-ol-bar-hint">Save to watch without data</span>
         </div>
         <button type="button" class="vb-offline-save-btn" data-vb-ol-btn="reel:${reel.id}" onclick="event.stopPropagation();window.vbOffline && window.vbOffline.handleButtonClick('reel','${reel.id}')">
-          <i class="fa-solid fa-cloud-arrow-down"></i><span>অফলাইন</span>
+          <i class="fa-solid fa-cloud-arrow-down"></i><span>Offline</span>
         </button>
         <div class="vb-ol-prog"><div class="vb-ol-prog-fill"></div></div>
       </div>
@@ -1742,13 +1742,13 @@ window.showPreviewModal = () => {
   if(!selFile) return;
   const isVid = isVideoFile(selFile);
   if(window.upType==='post' && isVid){
-    showToast("Post শুধুমাত্র ফটো সাপোর্ট করে।");
+    showToast("Posts support photos only.");
     fileInput.value="";
     selFile=null;
     return;
   }
   if(window.upType==='reel' && !isVid){
-    showToast("Reel শুধুমাত্র ভিডিও সাপোর্ট করে।");
+    showToast("Reels support videos only.");
     fileInput.value="";
     selFile=null;
     return;
@@ -2259,7 +2259,7 @@ window.vbCancelUploadJob = (jobId) => {
   if(job.activeXhr){
     try{ job.activeXhr.abort(); }catch(e){}
   }
-  job.fail('Upload cancelled', 'বাতিল করা হয়েছে', true);
+  job.fail('Upload cancelled', 'Cancelled', true);
 };
 
 function vbCreateUploadJob({ label = 'Uploading...', sub = 'Starting in background...', icon = 'fa-cloud-arrow-up', file = null, isVideo = false, thumbUrl = null } = {}){
@@ -2418,7 +2418,7 @@ async function handlePostStoryPublish(file){
       }
     });
     if(todaysPostCount>=3){
-      showToast(`⚠️ আপনি একদিনে সর্বোচ্চ ৩ টি পোস্ট করতে পারবেন!`);
+      showToast(`⚠️ You can upload up to 3 posts per day!`);
       document.getElementById('preview-modal').classList.add('hidden');
       clearUploadComposerUI();
       return false;
@@ -2547,7 +2547,7 @@ async function handleReelPublish(){
   document.getElementById('preview-modal').classList.add('hidden');
 
   if(file.size > HARD_RAW_BYTES){
-    showToast("⚠️ ভিডিওটি অনেক বড়! অনুগ্রহ করে ১৫–২০ MB-এর কাছাকাছি ভিডিও সিলেক্ট করুন।");
+    showToast("⚠️ Video is too large! Please select a video around 15–20 MB.");
     clearUploadComposerUI();
     return false;
   }
@@ -2586,8 +2586,8 @@ async function handleReelPublish(){
       // Strict 15 MB limit enforced after compression
       if(compReelFile.size > MAX_REEL_BYTES){
         const mb = (compReelFile.size / (1024 * 1024)).toFixed(1);
-        job.fail('Video too large', `${mb} MB — সর্বোচ্চ ১৫ MB পর্যন্ত রিল আপলোড করা যাবে!`);
-        showToast(`⚠️ ভিডিওটির সাইজ ${mb} MB। সর্বোচ্চ ১৫ MB পর্যন্ত রিল আপলোড করা যাবে!`);
+        job.fail('Video too large', `${mb} MB — Maximum Reel size is 15 MB!`);
+        showToast(`⚠️ Video size is ${mb} MB. Maximum Reel upload size is 15 MB!`);
         return;
       }
 
@@ -3860,7 +3860,7 @@ window.vbIsAdmin = vbIsAdmin;
 // REAL-TIME APP SHUTDOWN / MAINTENANCE SYSTEM
 // ==========================================
 const SHUTDOWN_DEFAULT_TITLE = "App Temporarily Closed";
-const SHUTDOWN_DEFAULT_MSG = "অ্যাপটি বর্তমানে রক্ষণাবেক্ষণ (Maintenance) কাজের জন্য সাময়িকভাবে বন্ধ রয়েছে। খুব শীঘ্রই আবার চালু হবে। সাথে থাকার জন্য ধন্যবাদ!";
+const SHUTDOWN_DEFAULT_MSG = "The app is temporarily closed for scheduled maintenance. We will be back online shortly. Thank you for your patience!";
 window.vbAppShutdownState = {
   isShutdown: false,
   title: SHUTDOWN_DEFAULT_TITLE,
@@ -3893,8 +3893,8 @@ window.vbRenderAdminShutdownPanel = () => {
   if(btn){
     btn.className = 'vb-shutdown-toggle-btn ' + (isOff ? 'turn-on' : 'turn-off');
     btn.innerHTML = isOff
-      ? '<i class="fa-solid fa-play"></i> Turn OFF Shutdown &amp; Reopen App (অ্যাপ চালু করুন)'
-      : '<i class="fa-solid fa-power-off"></i> Shutdown App Now (অ্যাপ বন্ধ করুন)';
+      ? '<i class="fa-solid fa-play"></i> Turn OFF Shutdown &amp; Reopen App'
+      : '<i class="fa-solid fa-power-off"></i> Shutdown App Now';
   }
   if(titleIn && document.activeElement !== titleIn) titleIn.value = st.title || SHUTDOWN_DEFAULT_TITLE;
   if(msgIn && document.activeElement !== msgIn) msgIn.value = st.message || SHUTDOWN_DEFAULT_MSG;
@@ -3944,7 +3944,7 @@ window.vbOpenAdminLoginFromShutdown = async () => {
   }
   document.getElementById('auth-screen')?.classList.remove('hidden');
   document.getElementById('main-app')?.classList.add('hidden');
-  showToast('Admin email ও password দিয়ে লগইন করুন।');
+  showToast('Please log in with your Admin email and password.');
   if(typeof window.vbSyncNativeLayerLock === 'function') window.vbSyncNativeLayerLock();
 };
 
@@ -3967,19 +3967,19 @@ window.vbApplyShutdownPreset = (preset) => {
   const presets = {
     maintenance: {
       title: 'App Under Maintenance',
-      message: 'অ্যাপটি বর্তমানে রক্ষণাবেক্ষণ (Maintenance) কাজের জন্য সাময়িকভাবে বন্ধ রয়েছে। খুব শীঘ্রই আবার চালু হবে। সাথে থাকার জন্য ধন্যবাদ!'
+      message: 'The app is temporarily closed for scheduled maintenance. We will be back online shortly. Thank you for your patience!'
     },
     update: {
       title: 'New Update Coming Soon!',
-      message: 'Vibely-তে দারুণ নতুন ফিচার আপডেট করা হচ্ছে! অনুগ্রহ করে কিছুক্ষণ পর আবার চেষ্টা করুন।'
+      message: 'Exciting new features are being deployed to Vibely! Please check back shortly.'
     },
     server: {
       title: 'Server Upgrade In Progress',
-      message: 'আরও দ্রুত ও স্মুথ সার্ভিসের জন্য আমাদের সার্ভার আপগ্রেড করা হচ্ছে। কিছুক্ষণের মধ্যেই অ্যাপ চালু হয়ে যাবে।'
+      message: 'We are upgrading our servers for a faster, smoother experience. The app will be back soon.'
     },
     emergency: {
       title: 'Service Temporarily Paused',
-      message: 'অনিবার্য কারণবশত অ্যাপের সার্ভিস সাময়িকভাবে বন্ধ রাখা হয়েছে। পুনরায় চালু হলে আপনাকে জানানো হবে।'
+      message: 'Service is temporarily paused for urgent maintenance. We will reopen as soon as possible.'
     }
   };
   const chosen = presets[preset];
@@ -3988,7 +3988,7 @@ window.vbApplyShutdownPreset = (preset) => {
   const m = document.getElementById('vb-shutdown-msg-input');
   if(t) t.value = chosen.title;
   if(m) m.value = chosen.message;
-  showToast('Preset loaded! Save অথবা Shutdown চাপুন।');
+  showToast('Preset loaded! Tap Save Message or Shutdown App.');
 };
 
 window.vbSaveShutdownMessage = async () => {
@@ -4019,8 +4019,8 @@ window.vbToggleAppShutdown = () => {
   if(!vbIsAdmin()) return showToast('Admin access required.');
   const nextState = !window.vbAppShutdownState.isShutdown;
   const confirmText = nextState
-    ? 'আপনি কি সত্যিই সম্পূর্ণ অ্যাপ Shutdown (বন্ধ) করতে চান? সাধারণ ইউজাররা অ্যাপ ব্যবহার করতে পারবে না।'
-    : 'অ্যাপ Shutdown বন্ধ করে আবার সবার জন্য চালু করবেন?';
+    ? 'Are you sure you want to shut down the app? Regular users will not be able to access it.'
+    : 'Turn off Shutdown mode and reopen the app for everyone?';
   window.openProConfirm(confirmText, async () => {
     const title = (document.getElementById('vb-shutdown-title-input')?.value || '').trim() || window.vbAppShutdownState.title || SHUTDOWN_DEFAULT_TITLE;
     const message = (document.getElementById('vb-shutdown-msg-input')?.value || '').trim() || window.vbAppShutdownState.message || SHUTDOWN_DEFAULT_MSG;
@@ -4060,11 +4060,11 @@ window.vbCheckShutdownStatus = async () => {
       window.vbAppShutdownState.isShutdown = false;
     }
     window.vbApplyShutdownUI();
-    showToast(window.vbAppShutdownState.isShutdown ? 'অ্যাপ এখনো বন্ধ রয়েছে। কিছুক্ষণ পর চেষ্টা করুন।' : '🟢 অ্যাপ আবার চালু হয়ে গেছে!');
+    showToast(window.vbAppShutdownState.isShutdown ? 'App is still under maintenance. Please check again shortly.' : '🟢 App is back online!');
   }catch(e){
-    showToast('স্ট্যাটাস চেক করা যায়নি। ইন্টারনেট সংযোগ দেখুন।');
+    showToast('Could not check status. Please check your internet connection.');
   }
-  if(btn){ btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-rotate"></i> Check Again / পুনরায় চেক করুন'; }
+  if(btn){ btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-rotate"></i> Check Again'; }
 };
 
 // Real-time listener for App Shutdown (active immediately for everyone)
@@ -4186,7 +4186,7 @@ window.vbLoadAdminAds=async()=>{
 window.vbDeleteAd=async(id)=>{if(!vbIsAdmin())return;try{await deleteDoc(doc(db,'advertisements',id));showToast('Promotion deleted.');window.vbLoadAdminAds();vbLoadAds();}catch(e){showToast('Delete failed.');}};
 window.vbDeleteMusic=async(colName,docId)=>{
  if(!vbIsAdmin())return showToast('Admin access required.');
- window.openProConfirm('এই অডিওটি লাইব্রেরি থেকে ডিলিট করবেন?',async()=>{
+ window.openProConfirm('Delete this audio from the library?',async()=>{
   try{
    await deleteDoc(doc(db,colName,docId));
    showToast('Audio deleted.');
@@ -4267,7 +4267,7 @@ window.vbPublishExternalReel=async()=>{
  const capInput=document.getElementById('vb-tg-reel-caption');
  const mediaUrl=(urlInput?.value||'').trim();
  const caption=(capInput?.value||'').trim();
- if(!mediaUrl||!/^https?:\/\//i.test(mediaUrl))return showToast('সঠিক .mp4 / .webm ভিডিও লিংক দিন।');
+ if(!mediaUrl||!/^https?:\/\//i.test(mediaUrl))return showToast('Please enter a valid .mp4 or .webm video URL.');
  document.getElementById('global-loader')?.classList.remove('hidden');
  try{
   await addDoc(collection(db,'reels'),{
@@ -4299,7 +4299,7 @@ window.vbPublishExternalReel=async()=>{
  const music=document.createElement('div');music.id='admin-sec-music';music.className='admin-sec';music.style.cssText='display:none;padding:16px';
  music.innerHTML=`<div class="vb-admin-card"><h3 style="margin-bottom:12px"><i class="fas fa-cloud-arrow-up" style="color:#c59b27;margin-right:6px;"></i>Upload Audio to Cloudinary</h3><form id="vb-music-form" onsubmit="event.preventDefault();vbAddMusic()"><label>Choose Audio File (MP3 / M4A / WAV)</label><input id="vb-song-file" type="file" accept="audio/*" onchange="if(this.files[0] && !document.getElementById('vb-song-name').value.trim()) document.getElementById('vb-song-name').value=this.files[0].name.replace(/\\.[^/.]+$/,'')"><label>Song Name</label><input id="vb-song-name" placeholder="Auto-filled from audio file"><label>Artist (Optional)</label><input id="vb-song-artist" placeholder="Artist name"><label>Or Paste Audio URL (Optional)</label><input id="vb-song-url" type="url" placeholder="https://...mp3 (leave empty if uploading file)"><button class="publish-btn" type="submit"><i class="fas fa-music"></i> Upload &amp; Save Audio</button></form></div><h3 style="margin:14px 0 8px;">All Cloud Audios <span id="vb-admin-music-count" style="color:#b8860b;font-size:14px;"></span></h3><div id="vb-admin-music-list"></div>`;
  const tgreels=document.createElement('div');tgreels.id='admin-sec-tgreels';tgreels.className='admin-sec';tgreels.style.cssText='display:none;padding:16px';
- tgreels.innerHTML=`<div class="vb-admin-card"><h3 style="margin-bottom:10px;color:#1a1a2e;"><i class="fa-brands fa-telegram" style="color:#0ea5e9;margin-right:6px;"></i>Add Telegram / External Reel</h3><p style="font-size:12px;color:#64748b;margin-bottom:12px;">Telegram Worker থেকে কপি করা .mp4 / .webm লিংক এখানে পেস্ট করে এক ক্লিকে Reel পাবলিশ করুন (Cloudinary ব্যান্ডউইথ খরচ হবে না)।</p><a href="${TG_WORKER_ORIGIN}/list" target="_blank" rel="noopener noreferrer" class="action-btn" style="display:flex;align-items:center;justify-content:center;gap:6px;text-decoration:none;margin-bottom:14px;"><i class="fa-solid fa-up-right-from-square"></i> Open Telegram Video Links (/list)</a><form id="vb-tgreel-form" onsubmit="event.preventDefault();window.vbPublishExternalReel()"><label for="vb-tg-reel-url">Video Direct .mp4 / .webm URL</label><input type="url" id="vb-tg-reel-url" required placeholder="https://vibely-video.sudiptak503.workers.dev/v/..."><label for="vb-tg-reel-caption">Caption (Optional)</label><input type="text" id="vb-tg-reel-caption" placeholder="Write reel caption..."><button type="submit" class="publish-btn"><i class="fa-solid fa-rocket"></i> Publish Reel Now</button></form></div>`;
+ tgreels.innerHTML=`<div class="vb-admin-card"><h3 style="margin-bottom:10px;color:#1a1a2e;"><i class="fa-brands fa-telegram" style="color:#0ea5e9;margin-right:6px;"></i>Add Telegram / External Reel</h3><p style="font-size:12px;color:#64748b;margin-bottom:12px;">Paste a direct .mp4 / .webm link from your Telegram Worker to publish a Reel in one click without using Cloudinary bandwidth.</p><a href="${TG_WORKER_ORIGIN}/list" target="_blank" rel="noopener noreferrer" class="action-btn" style="display:flex;align-items:center;justify-content:center;gap:6px;text-decoration:none;margin-bottom:14px;"><i class="fa-solid fa-up-right-from-square"></i> Open Telegram Video Links (/list)</a><form id="vb-tgreel-form" onsubmit="event.preventDefault();window.vbPublishExternalReel()"><label for="vb-tg-reel-url">Video Direct .mp4 / .webm URL</label><input type="url" id="vb-tg-reel-url" required placeholder="https://vibely-video.sudiptak503.workers.dev/v/..."><label for="vb-tg-reel-caption">Caption (Optional)</label><input type="text" id="vb-tg-reel-caption" placeholder="Write reel caption..."><button type="submit" class="publish-btn"><i class="fa-solid fa-rocket"></i> Publish Reel Now</button></form></div>`;
  panel.append(ad,music,tgreels);
  const original=window.showAdminSection;
  window.showAdminSection=(sec)=>{if(sec==='promotions'||sec==='music'||sec==='tgreels'){document.querySelectorAll('.admin-sec').forEach(x=>x.style.display='none');document.querySelectorAll('#admin-panel-page .action-btn').forEach(x=>x.classList.remove('primary'));document.getElementById('admin-sec-'+sec).style.display='block';document.getElementById('btn-admin-'+sec).classList.add('primary');if(sec==='promotions')window.vbLoadAdminAds();if(sec==='music')window.vbLoadAdminMusic();}else original(sec);};
@@ -4436,7 +4436,7 @@ window.loadAdminReports = async () => {
 };
 
 window.adminDeleteContent = (collectionName, contentId, reportId) => {
-  window.openProConfirm("এই কনটেন্টটি ডিলিট করবেন? (এটি সত্যিই মুছে যাবে)", async () => {
+  window.openProConfirm("Delete this content permanently?", async () => {
     try{
       await deleteDoc(doc(db,collectionName,contentId));
       if(reportId){
@@ -4453,7 +4453,7 @@ window.adminDeleteContent = (collectionName, contentId, reportId) => {
 };
 
 window.adminBlockReportedUser = async (uid, reportId) => {
-  window.openProConfirm("এই ইউজারকে ব্লক করবেন?", async () => {
+  window.openProConfirm("Block this user?", async () => {
     await updateDoc(doc(db,"users",uid),{isBlocked:true});
     await updateDoc(doc(db,"reports",reportId),{status:'actioned', actionedAt:serverTimestamp()});
     showToast('User blocked');
@@ -4620,7 +4620,7 @@ window.loadReels = async (targetReelId = null) => {
             </div>
             <div style="font-size:13px;text-shadow:1px 1px 2px #000;margin-top:6px;">${reel.caption||''}</div>
             <button type="button" class="vb-reel-offline-pill" data-vb-ol-btn="reel:${reelId}" onclick="event.stopPropagation();window.vbOffline && window.vbOffline.handleButtonClick('reel','${reelId}')">
-              <i class="fa-solid fa-cloud-arrow-down"></i><span>অফলাইনে সেভ</span>
+              <i class="fa-solid fa-cloud-arrow-down"></i><span>Save Offline</span>
             </button>
           </div>
           <div class="reel-actions">
@@ -4755,7 +4755,7 @@ window.loadReels = async (targetReelId = null) => {
 window.reportReel = (reelId, ownerUid) => openReportModal('reel', reelId, ownerUid);
 
 window.askDeleteReel = (reelId) => {
-  window.openProConfirm("এই রিলটি ডিলিট করতে চান?",async()=>{
+  window.openProConfirm("Delete this Reel?",async()=>{
     document.getElementById('global-loader').classList.remove('hidden');
     try{
       await deleteDoc(doc(db,"reels",reelId));
@@ -5074,8 +5074,12 @@ window.loadHistory = async () => {
             const data = docSnap.data();
             const isEarn = data.type === 'earn';
             const statusText = data.status || '';
-            const statusColor = statusText === 'Verified' ? '#059669' : (statusText === 'Rejected' ? '#dc2626' : '#d97706');
-            const dateStr = new Date(data.timestamp).toLocaleString();
+            const isPaidSt = (statusText === 'Verified' || statusText === 'Paid');
+            const isProcSt = (statusText === 'Processing' || statusText === 'In Progress');
+            const isRejSt = (statusText === 'Rejected');
+            const statusColor = isPaidSt ? '#059669' : (isRejSt ? '#dc2626' : (isProcSt ? '#2563eb' : '#d97706'));
+            const statusLabel = isPaidSt ? '✓ Paid' : (isRejSt ? '✕ Rejected (Refunded)' : (isProcSt ? '● Processing' : '● Pending'));
+            const dateStr = new Date(data.timestamp).toLocaleString('en-US');
             container.innerHTML += `
                 <div class="uw-history-item">
                     <div class="uw-h-left">
@@ -5085,7 +5089,7 @@ window.loadHistory = async () => {
                         <div>
                             <div class="uw-h-title">${data.title}</div>
                             <div class="uw-h-date">${dateStr}</div>
-                            ${statusText ? `<div style="font-size:11px;font-weight:700;color:${statusColor};margin-top:4px;">${statusText === 'Verified' ? '✓ Paid / Verified' : statusText === 'Rejected' ? '✕ Rejected (refunded)' : '● Pending / In Progress'}</div>` : ''}
+                            ${statusText ? `<div style="font-size:11px;font-weight:700;color:${statusColor};margin-top:4px;">${statusLabel}</div>` : ''}
                         </div>
                     </div>
                     <div class="uw-h-amt ${isEarn ? 'earn' : 'spend'}">
@@ -5388,46 +5392,46 @@ window.openVerificationModal = () => {
 window.applyForVerification = async (type) => {
     const user = auth.currentUser;
     if(!user) {
-        return window.showToast("⚠️ আপনাকে আগে লগিন করতে হবে!");
+        return window.showToast("⚠️ Please log in first!");
     }
     
-    // লোডার চালু করা হলো
+    // Show loader
     document.getElementById('global-loader').classList.remove('hidden');
 
     try {
-        // ফায়ারবেস থেকে সরাসরি ইউজারের লাইভ ডেটা চেক করা হচ্ছে
+        // Fetch live user data directly from Firestore
         const userDocRef = doc(db, "users", user.uid);
         const userSnap = await getDoc(userDocRef);
 
         if(!userSnap.exists()) {
             document.getElementById('global-loader').classList.add('hidden');
-            return window.showToast("⚠️ ইউজার ডেটা পাওয়া যায়নি!");
+            return window.showToast("⚠️ User data not found!");
         }
 
         const uData = userSnap.data();
         const followersCount = uData.followers ? uData.followers.length : 0;
         const postsCount = uData.postCount || 0;
 
-        // এলিজিবিলিটি বা শর্ত চেক
+        // Check verification eligibility
         if(type === 'white' && followersCount < 50) {
             document.getElementById('global-loader').classList.add('hidden');
-            return window.showToast(`⚠️ White Tick এর জন্য ৫০ জন ফলোয়ার প্রয়োজন! (আপনার আছে: ${followersCount})`);
+            return window.showToast(`⚠️ White Tick requires at least 50 followers! (Current: ${followersCount})`);
         }
         if(type === 'blue' && (followersCount < 1000 || postsCount < 100)) {
             document.getElementById('global-loader').classList.add('hidden');
-            return window.showToast(`⚠️ Blue Tick এর জন্য ১০০০ ফলোয়ার এবং ১০০ পোস্ট প্রয়োজন!`);
+            return window.showToast(`⚠️ Blue Tick requires 1,000 followers and 100 posts!`);
         }
 
-        // আগে কোনো রিকোয়েস্ট পেন্ডিং আছে কি না চেক করা
+        // Check if a request is already pending
         const q = query(collection(db, "verification_requests"), where("uid", "==", user.uid), where("status", "==", "pending"));
         const snap = await getDocs(q);
         
         if(!snap.empty) {
             document.getElementById('global-loader').classList.add('hidden');
-            return window.showToast("⏳ আপনার আগের একটি রিকোয়েস্ট পেন্ডিং আছে!");
+            return window.showToast("⏳ You already have a pending verification request!");
         }
 
-        // সব ঠিক থাকলে ডাটাবেসে রিকোয়েস্ট সাবমিট করা
+        // Submit verification request to Firestore
         await addDoc(collection(db, "verification_requests"), {
             uid: user.uid,
             requestedType: type,
@@ -5443,7 +5447,7 @@ window.applyForVerification = async (type) => {
         console.error("Verification Error: ", e);
     }
     
-    // কাজ শেষ হলে লোডার বন্ধ করা
+    // Hide loader
     document.getElementById('global-loader').classList.add('hidden');
 };
      
@@ -5655,7 +5659,7 @@ if('serviceWorker' in navigator){
     if(show){
       wasOffline = true;
       el.classList.add('show');
-      if(st) st.textContent = 'Offline • ইন্টারনেট অন করুন';
+      if(st) st.textContent = 'Offline • Turn on internet';
       // Hide splash if it was stuck while booting offline
       var sp = document.getElementById('splash-screen');
       if(sp && sp.style.display !== 'none'){
@@ -5721,11 +5725,11 @@ if('serviceWorker' in navigator){
     if(btn){ btn.disabled = true; btn.textContent = 'Checking connection...'; }
     if(st) st.textContent = 'Checking network...';
     pingInternet(function(ok){
-      if(btn){ btn.disabled = false; btn.textContent = 'Try Again / পুনরায় চেষ্টা করুন'; }
+      if(btn){ btn.disabled = false; btn.textContent = 'Try Again'; }
       if(ok){
         setOfflineVisible(false);
       }else{
-        if(st) st.textContent = 'Still offline • মোবাইল ডেটা বা Wi-Fi চালু করুন';
+        if(st) st.textContent = 'Still offline • Please enable Mobile Data or Wi-Fi';
       }
     });
   };
@@ -7994,581 +7998,7 @@ if('serviceWorker' in navigator){
 })();
 
 
-// =========================================================================
-// VIBELY ONE-TIME CREATOR MILESTONE MISSIONS
-// Reels (1/10/50/100 -> ₹2/₹30/₹60/₹150)
-// Story Streak (5/10/30 days -> ₹5/₹20/₹50)
-// Posts (10/50/100 -> ₹20/₹50/₹100)
-// Rules: Strictly ONE-TIME per account | 24h Claim Expiry | 5-Day Story Streak Required
-// Exchange Rate: ₹1 = 100 Coins
-// =========================================================================
-(function initVibelyCreatorMilestones() {
-  const EXPIRE_MS = 24 * 60 * 60 * 1000;
-  const REQUIRED_STREAK = 5;
-
-  const CREATOR_MILESTONES = [
-    // Reels
-    { id: 'reel_1',   category: 'reel',  target: 1,   rupees: 2,   coins: 200,   icon: 'fa-clapperboard', titleBn: '১টি রিল পোস্ট করুন',         labelEn: '1 Reel Uploaded' },
-    { id: 'reel_10',  category: 'reel',  target: 10,  rupees: 30,  coins: 3000,  icon: 'fa-clapperboard', titleBn: '১০টি রিল পোস্ট করুন',        labelEn: '10 Reels Uploaded' },
-    { id: 'reel_50',  category: 'reel',  target: 50,  rupees: 60,  coins: 6000,  icon: 'fa-clapperboard', titleBn: '৫০টি রিল পোস্ট করুন',        labelEn: '50 Reels Uploaded' },
-    { id: 'reel_100', category: 'reel',  target: 100, rupees: 150, coins: 15000, icon: 'fa-clapperboard', titleBn: '১০০টি রিল পোস্ট করুন',       labelEn: '100 Reels Uploaded' },
-    // Story Streak
-    { id: 'story_5',  category: 'story', target: 5,   rupees: 5,   coins: 500,   icon: 'fa-fire',         titleBn: '৫ দিন টানা স্টোরি স্ট্রিক',   labelEn: '5-Day Story Streak' },
-    { id: 'story_10', category: 'story', target: 10,  rupees: 20,  coins: 2000,  icon: 'fa-fire',         titleBn: '১০ দিন টানা স্টোরি স্ট্রিক',  labelEn: '10-Day Story Streak' },
-    { id: 'story_30', category: 'story', target: 30,  rupees: 50,  coins: 5000,  icon: 'fa-fire',         titleBn: '১ মাস (৩০ দিন) টানা স্টোরি',  labelEn: '30-Day Story Streak' },
-    // Posts
-    { id: 'post_10',  category: 'post',  target: 10,  rupees: 20,  coins: 2000,  icon: 'fa-image',        titleBn: '১০টি পোস্ট আপলোড করুন',      labelEn: '10 Posts Uploaded' },
-    { id: 'post_50',  category: 'post',  target: 50,  rupees: 50,  coins: 5000,  icon: 'fa-image',        titleBn: '৫০টি পোস্ট আপলোড করুন',      labelEn: '50 Posts Uploaded' },
-    { id: 'post_100', category: 'post',  target: 100, rupees: 100, coins: 10000, icon: 'fa-image',        titleBn: '১০০টি পোস্ট কমপ্লিট করুন',    labelEn: '100 Posts Uploaded' }
-  ];
-
-  const CATEGORY_META = {
-    reel:  { label: '🎬 Reels Missions (রিল মিশন)', unit: 'রিল' },
-    story: { label: '🔥 Story Streak Missions (স্টোরি স্ট্রিক)', unit: 'দিন' },
-    post:  { label: '📸 Post Missions (পোস্ট মিশন)', unit: 'পোস্ট' }
-  };
-
-  let cmState = null;
-  let activeFilter = 'all';
-  let tickerTimer = null;
-  const claimingIds = new Set();
-
-  function getLocalDateKeyOffset(daysOffset = 0, baseMs = Date.now()) {
-    const base = new Date(baseMs);
-    const d = new Date(base.getFullYear(), base.getMonth(), base.getDate() + daysOffset);
-    const y = d.getFullYear();
-    const m = String(d.getMonth() + 1).padStart(2, '0');
-    const day = String(d.getDate()).padStart(2, '0');
-    return `${y}-${m}-${day}`;
-  }
-
-  function createEmptyMilestonesMap() {
-    const map = {};
-    CREATOR_MILESTONES.forEach(def => {
-      map[def.id] = { status: 'locked', completedAt: null, expiresAt: null, claimedAt: null, expiredAt: null };
-    });
-    return map;
-  }
-
-  function createDefaultState() {
-    return {
-      initialized: true,
-      totalPosts: 0,
-      totalReels: 0,
-      storyDates: [],
-      storyStreak: 0,
-      maxStoryStreak: 0,
-      lastStoryDate: '',
-      milestones: createEmptyMilestonesMap(),
-      updatedAt: Date.now()
-    };
-  }
-
-  function normalizeState(raw) {
-    const base = createDefaultState();
-    if (!raw || typeof raw !== 'object') return base;
-    base.initialized = raw.initialized === true;
-    base.totalPosts = Math.max(0, Number(raw.totalPosts || 0));
-    base.totalReels = Math.max(0, Number(raw.totalReels || 0));
-    base.storyDates = Array.isArray(raw.storyDates)
-      ? Array.from(new Set(raw.storyDates.filter(d => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d)))).sort()
-      : [];
-    base.maxStoryStreak = Math.max(0, Number(raw.maxStoryStreak || 0));
-    base.lastStoryDate = typeof raw.lastStoryDate === 'string' ? raw.lastStoryDate : (base.storyDates[base.storyDates.length - 1] || '');
-    const rawMap = (raw.milestones && typeof raw.milestones === 'object') ? raw.milestones : {};
-    CREATOR_MILESTONES.forEach(def => {
-      const m = rawMap[def.id];
-      if (m && typeof m === 'object') {
-        base.milestones[def.id] = {
-          status: ['locked', 'claimable', 'claimed', 'expired'].includes(m.status) ? m.status : 'locked',
-          completedAt: m.completedAt ? Number(m.completedAt) : null,
-          expiresAt: m.expiresAt ? Number(m.expiresAt) : null,
-          claimedAt: m.claimedAt ? Number(m.claimedAt) : null,
-          expiredAt: m.expiredAt ? Number(m.expiredAt) : null
-        };
-      }
-    });
-    base.updatedAt = Number(raw.updatedAt || Date.now());
-    base.storyStreak = computeActiveStreakFromDates(base.storyDates);
-    if (base.storyStreak > base.maxStoryStreak) base.maxStoryStreak = base.storyStreak;
-    return base;
-  }
-
-  function computeActiveStreakFromDates(datesArr, nowMs = Date.now()) {
-    const uniq = new Set((datesArr || []).filter(Boolean));
-    if (!uniq.size) return 0;
-    const todayKey = getLocalDateKeyOffset(0, nowMs);
-    const yesterdayKey = getLocalDateKeyOffset(-1, nowMs);
-    let cursorOffset = null;
-    if (uniq.has(todayKey)) cursorOffset = 0;
-    else if (uniq.has(yesterdayKey)) cursorOffset = -1;
-    else return 0;
-
-    let streak = 0;
-    while (uniq.has(getLocalDateKeyOffset(cursorOffset, nowMs))) {
-      streak++;
-      cursorOffset--;
-      if (streak > 400) break;
-    }
-    return streak;
-  }
-
-  function getProgressForDef(state, def, activeStreak) {
-    if (def.category === 'reel') return Number(state.totalReels || 0);
-    if (def.category === 'post') return Number(state.totalPosts || 0);
-    return Number(activeStreak || 0);
-  }
-
-  function evaluateMilestones(state, nowMs = Date.now()) {
-    const activeStreak = computeActiveStreakFromDates(state.storyDates, nowMs);
-    let changed = false;
-    if (state.storyStreak !== activeStreak) {
-      state.storyStreak = activeStreak;
-      changed = true;
-    }
-    if (activeStreak > (state.maxStoryStreak || 0)) {
-      state.maxStoryStreak = activeStreak;
-      changed = true;
-    }
-    const newlyCompleted = [];
-    const newlyExpired = [];
-
-    CREATOR_MILESTONES.forEach(def => {
-      const m = state.milestones[def.id] || { status: 'locked', completedAt: null, expiresAt: null, claimedAt: null, expiredAt: null };
-      state.milestones[def.id] = m;
-
-      if (m.status === 'claimed' || m.status === 'expired') return;
-
-      if (m.status === 'claimable') {
-        if (m.expiresAt && nowMs >= m.expiresAt) {
-          m.status = 'expired';
-          m.expiredAt = nowMs;
-          changed = true;
-          newlyExpired.push(def);
-        }
-        return;
-      }
-
-      // Locked: check if target reached for the first time
-      const cur = getProgressForDef(state, def, activeStreak);
-      if (cur >= def.target) {
-        m.status = 'claimable';
-        m.completedAt = nowMs;
-        m.expiresAt = nowMs + EXPIRE_MS;
-        changed = true;
-        newlyCompleted.push(def);
-      }
-    });
-
-    if (changed) state.updatedAt = nowMs;
-    return { changed, activeStreak, newlyCompleted, newlyExpired };
-  }
-
-  function formatRemaining(ms) {
-    const rem = Math.max(0, Math.floor(ms / 1000));
-    const h = Math.floor(rem / 3600);
-    const m = Math.floor((rem % 3600) / 60);
-    const s = rem % 60;
-    return `${String(h).padStart(2, '0')}h ${String(m).padStart(2, '0')}m ${String(s).padStart(2, '0')}s`;
-  }
-
-  window.vbUpdateTopMissionDot = () => {
-    const dot = document.getElementById('vb-mission-dot');
-    if (!dot) return;
-    const ready = !!(window._vbWeeklyMissionReady || window._vbCreatorMilestoneReady);
-    dot.classList.toggle('show', ready);
-  };
-
-  function updateMissionReadyFlag(state, activeStreak, nowMs) {
-    const anyReady = activeStreak >= REQUIRED_STREAK && CREATOR_MILESTONES.some(def => {
-      const m = state?.milestones?.[def.id];
-      return m && m.status === 'claimable' && (!m.expiresAt || nowMs < m.expiresAt);
-    });
-    window._vbCreatorMilestoneReady = anyReady;
-    window.vbUpdateTopMissionDot();
-  }
-
-  function renderCreatorMilestonesUI() {
-    const listEl = document.getElementById('vb-cm-list');
-    const bannerEl = document.getElementById('vb-cm-streak-banner');
-    const streakTxt = document.getElementById('vb-cm-streak-text');
-    const streakCnt = document.getElementById('vb-cm-streak-count');
-    const streakDots = document.getElementById('vb-cm-streak-dots');
-    const streakHint = document.getElementById('vb-cm-streak-hint');
-    if (!listEl) return;
-
-    if (!cmState) {
-      listEl.innerHTML = '<div class="spinner" style="margin:18px auto;"></div>';
-      return;
-    }
-
-    const nowMs = Date.now();
-    const activeStreak = computeActiveStreakFromDates(cmState.storyDates, nowMs);
-    const streakUnlocked = activeStreak >= REQUIRED_STREAK;
-    updateMissionReadyFlag(cmState, activeStreak, nowMs);
-
-    // Update 5-Day Story Streak Banner
-    if (bannerEl) {
-      bannerEl.classList.toggle('is-unlocked', streakUnlocked);
-      bannerEl.classList.toggle('is-locked', !streakUnlocked);
-    }
-    if (streakTxt) {
-      streakTxt.innerHTML = streakUnlocked
-        ? `<i class="fa-solid fa-fire"></i> ৫ দিনের স্টোরি স্ট্রিক অ্যাক্টিভ! ক্লাইম আনলকড`
-        : `<i class="fa-solid fa-lock"></i> ৫ দিনের টানা স্টোরি স্ট্রিক প্রয়োজন (${Math.min(activeStreak, REQUIRED_STREAK)} / ${REQUIRED_STREAK})`;
-    }
-    if (streakCnt) streakCnt.textContent = `${activeStreak} দিন`;
-    if (streakDots) {
-      let pipsHtml = '';
-      for (let i = 1; i <= REQUIRED_STREAK; i++) {
-        const done = activeStreak >= i;
-        pipsHtml += `<div class="vb-cm-pip ${done ? 'done' : ''}">${done ? '✓' : 'D' + i}</div>`;
-      }
-      streakDots.innerHTML = pipsHtml;
-    }
-    if (streakHint) {
-      streakHint.textContent = streakUnlocked
-        ? 'আপনার কমপ্লিট হওয়া মিশনগুলো ২৪ ঘণ্টা শেষ হওয়ার আগেই Claim বাটনে ট্যাপ করে টাকা ওয়ালেটে নিন।'
-        : '৫ দিনের টানা স্টোরি স্ট্রিক না থাকলে পোস্ট ও মাইলস্টোন কমপ্লিট করলেও টাকা ক্লাইম করতে পারবেন না।';
-    }
-
-    // Group & render milestones
-    const cats = activeFilter === 'all' ? ['reel', 'story', 'post'] : [activeFilter];
-    let htmlOut = '';
-
-    cats.forEach(cat => {
-      const meta = CATEGORY_META[cat];
-      const defs = CREATOR_MILESTONES.filter(x => x.category === cat);
-      const completedCount = defs.filter(d => cmState.milestones[d.id]?.status === 'claimed').length;
-      htmlOut += `<div class="vb-cm-section-label"><span>${meta.label}</span><span>${completedCount}/${defs.length} Claimed</span></div>`;
-
-      defs.forEach(def => {
-        const m = cmState.milestones[def.id] || { status: 'locked' };
-        const curRaw = getProgressForDef(cmState, def, activeStreak);
-        const curDisp = Math.min(curRaw, def.target);
-        const pct = Math.min(100, Math.round((curDisp / def.target) * 100));
-
-        let cardCls = 'vb-cm-item';
-        let footLeft = '';
-        let actionBtn = '';
-        const remMs = (m.expiresAt || 0) - nowMs;
-
-        if (m.status === 'claimed') {
-          cardCls += ' is-claimed';
-          const dt = m.claimedAt ? new Date(m.claimedAt).toLocaleDateString('en-IN') : '';
-          footLeft = `<span class="vb-cm-countdown" style="color:#059669;"><i class="fa-solid fa-circle-check"></i> একবার নেওয়া হয়েছে${dt ? ' • ' + dt : ''}</span>`;
-          actionBtn = `<button type="button" class="vb-cm-claim-btn claimed" disabled><i class="fa-solid fa-check"></i> Claimed</button>`;
-        } else if (m.status === 'expired' || (m.status === 'claimable' && remMs <= 0)) {
-          cardCls += ' is-expired';
-          footLeft = `<span class="vb-cm-countdown" style="color:#64748b;"><i class="fa-solid fa-hourglass-end"></i> ২৪ ঘণ্টা শেষ • আর নেওয়া যাবে না</span>`;
-          actionBtn = `<button type="button" class="vb-cm-claim-btn expired" disabled><i class="fa-solid fa-ban"></i> Expired</button>`;
-        } else if (m.status === 'claimable') {
-          const isUrgent = remMs < 3 * 3600 * 1000;
-          footLeft = `<span class="vb-cm-countdown ${isUrgent ? 'urgent' : ''}" data-exp-ms="${m.expiresAt}"><i class="fa-solid fa-clock"></i> <span class="vb-cm-timer-txt">${formatRemaining(remMs)}</span> বাকি</span>`;
-          if (streakUnlocked) {
-            cardCls += ' is-ready';
-            const busy = claimingIds.has(def.id);
-            actionBtn = `<button type="button" class="vb-cm-claim-btn ready" ${busy ? 'disabled' : ''} onclick="window.vbClaimCreatorMilestone('${def.id}')"><i class="fa-solid ${busy ? 'fa-spinner fa-spin' : 'fa-gift'}"></i> ${busy ? 'Claiming...' : 'Claim ₹' + def.rupees}</button>`;
-          } else {
-            cardCls += ' is-locked-streak';
-            actionBtn = `<button type="button" class="vb-cm-claim-btn locked-streak" onclick="window.vbClaimCreatorMilestone('${def.id}')"><i class="fa-solid fa-lock"></i> ৫ দিনের স্ট্রিক লাগবে</button>`;
-          }
-        } else {
-          const left = Math.max(0, def.target - curRaw);
-          footLeft = `<span class="vb-cm-countdown" style="color:#7d715c;"><i class="fa-regular fa-flag"></i> আরো ${left} ${meta.unit} বাকি</span>`;
-          actionBtn = `<button type="button" class="vb-cm-claim-btn in-progress" disabled>${pct}%</button>`;
-        }
-
-        htmlOut += `
-          <div class="${cardCls}" data-cm-id="${def.id}">
-            <div class="vb-cm-item-top">
-              <div class="vb-cm-ico ${def.category}"><i class="fa-solid ${def.icon}"></i></div>
-              <div class="vb-cm-info">
-                <div class="vb-cm-name">${def.titleBn}</div>
-                <div class="vb-cm-prog-text">${curDisp} / ${def.target} ${meta.unit} • One-Time</div>
-              </div>
-              <div class="vb-cm-reward">
-                <div class="rs">₹${def.rupees}</div>
-                <div class="cn">${def.coins.toLocaleString()} 🪙</div>
-              </div>
-            </div>
-            <div class="vb-cm-bar"><div class="vb-cm-fill" style="width:${m.status === 'claimed' || m.status === 'claimable' || m.status === 'expired' ? 100 : pct}%"></div></div>
-            <div class="vb-cm-foot">${footLeft}${actionBtn}</div>
-          </div>`;
-      });
-    });
-
-    listEl.innerHTML = htmlOut;
-  }
-
-  function tickCountdownOnly() {
-    if (!cmState) return;
-    const nowMs = Date.now();
-    let anyJustExpired = false;
-    CREATOR_MILESTONES.forEach(def => {
-      const m = cmState.milestones[def.id];
-      if (m && m.status === 'claimable' && m.expiresAt && nowMs >= m.expiresAt) {
-        m.status = 'expired';
-        m.expiredAt = nowMs;
-        anyJustExpired = true;
-      }
-    });
-    if (anyJustExpired) {
-      persistMilestonesState(cmState);
-      renderCreatorMilestonesUI();
-      return;
-    }
-    document.querySelectorAll('#vb-cm-list .vb-cm-countdown[data-exp-ms]').forEach(el => {
-      const exp = Number(el.getAttribute('data-exp-ms') || 0);
-      const rem = exp - nowMs;
-      const tSpan = el.querySelector('.vb-cm-timer-txt');
-      if (tSpan) tSpan.textContent = formatRemaining(rem);
-      el.classList.toggle('urgent', rem < 3 * 3600 * 1000);
-    });
-  }
-
-  window.vbStartMilestoneTicker = () => {
-    if (tickerTimer) clearInterval(tickerTimer);
-    tickerTimer = setInterval(() => {
-      if (document.hidden) return;
-      if (!document.getElementById('ultra-wallet-page')?.classList.contains('show')) return;
-      tickCountdownOnly();
-    }, 1000);
-  };
-
-  window.vbStopMilestoneTicker = () => {
-    if (tickerTimer) { clearInterval(tickerTimer); tickerTimer = null; }
-  };
-
-  window.vbSetMilestoneFilter = (filter, btn) => {
-    activeFilter = filter || 'all';
-    document.querySelectorAll('.vb-cm-filter-btn').forEach(b => b.classList.toggle('active', b === btn));
-    renderCreatorMilestonesUI();
-  };
-
-  async function persistMilestonesState(state) {
-    const user = auth.currentUser;
-    if (!user || !state) return;
-    try {
-      await setDoc(doc(db, 'users', user.uid), { creatorMilestones: state }, { merge: true });
-    } catch (e) {
-      console.warn('Creator milestones save warning:', e);
-    }
-  }
-
-  window.vbLoadCreatorMilestones = async () => {
-    const user = auth.currentUser;
-    if (!user) return;
-    try {
-      const uRef = doc(db, 'users', user.uid);
-      const uSnap = await getDoc(uRef);
-      const uData = uSnap.exists() ? (uSnap.data() || {}) : {};
-      let state = normalizeState(uData.creatorMilestones);
-
-      if (!state.initialized) {
-        // One-time migration from existing posts, reels, stories & weeklyMission story days
-        const [pRes, rRes, sRes] = await Promise.allSettled([
-          getDocs(query(collection(db, 'posts'), where('uid', '==', user.uid))),
-          getDocs(query(collection(db, 'reels'), where('uid', '==', user.uid))),
-          getDocs(query(collection(db, 'stories'), where('uid', '==', user.uid)))
-        ]);
-        const livePosts = pRes.status === 'fulfilled' ? pRes.value.size : Number(uData.postCount || 0);
-        const liveReels = rRes.status === 'fulfilled' ? rRes.value.size : 0;
-        const dateSet = new Set(state.storyDates || []);
-        if (Array.isArray(uData.weeklyMission?.storyDays)) {
-          uData.weeklyMission.storyDays.forEach(d => {
-            if (typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d)) dateSet.add(d);
-          });
-        }
-        if (sRes.status === 'fulfilled') {
-          sRes.value.forEach(sd => {
-            const ts = sd.data()?.timestamp;
-            const ms = ts?.toMillis ? ts.toMillis() : (typeof ts === 'number' ? ts : 0);
-            if (ms > 0) dateSet.add(getLocalDateKeyOffset(0, ms));
-          });
-        }
-        state.totalPosts = Math.max(state.totalPosts, livePosts);
-        state.totalReels = Math.max(state.totalReels, liveReels);
-        state.storyDates = Array.from(dateSet).sort();
-        state.lastStoryDate = state.storyDates[state.storyDates.length - 1] || '';
-        state.initialized = true;
-      }
-
-      const ev = evaluateMilestones(state, Date.now());
-      cmState = state;
-      if (!uData.creatorMilestones?.initialized || ev.changed) {
-        await persistMilestonesState(state);
-      }
-      renderCreatorMilestonesUI();
-    } catch (e) {
-      console.warn('Creator milestones load error:', e);
-      const listEl = document.getElementById('vb-cm-list');
-      if (listEl && !cmState) {
-        listEl.innerHTML = '<p style="text-align:center;color:#ef4444;font-size:12px;padding:16px;">মিশন লোড করা যায়নি। ইন্টারনেট সংযোগ চেক করুন।</p>';
-      }
-    }
-  };
-
-  window.vbRecordCreatorMilestone = async (type) => {
-    const user = auth.currentUser;
-    if (!user || !['post', 'reel', 'story'].includes(type)) return;
-    if (!cmState || !cmState.initialized) {
-      await window.vbLoadCreatorMilestones();
-    }
-    if (!cmState) cmState = createDefaultState();
-
-    const nowMs = Date.now();
-    const todayKey = getLocalDateKeyOffset(0, nowMs);
-
-    if (type === 'post') {
-      cmState.totalPosts = Number(cmState.totalPosts || 0) + 1;
-    } else if (type === 'reel') {
-      cmState.totalReels = Number(cmState.totalReels || 0) + 1;
-    } else if (type === 'story') {
-      const sSet = new Set(cmState.storyDates || []);
-      sSet.add(todayKey);
-      cmState.storyDates = Array.from(sSet).sort().slice(-120);
-      cmState.lastStoryDate = todayKey;
-    }
-
-    const ev = evaluateMilestones(cmState, nowMs);
-    await persistMilestonesState(cmState);
-    renderCreatorMilestonesUI();
-
-    if (ev.newlyCompleted.length > 0) {
-      const first = ev.newlyCompleted[0];
-      if (ev.activeStreak >= REQUIRED_STREAK) {
-        window.showToast(`🎉 মিশন কমপ্লিট (${first.titleBn})! ২৪ ঘণ্টার মধ্যে Wallet থেকে ₹${first.rupees} ক্লাইম করুন!`);
-      } else {
-        window.showToast(`🎯 মিশন কমপ্লিট (${first.titleBn})! ক্লাইম করতে ৫ দিনের স্টোরি স্ট্রিক লাগবে (${ev.activeStreak}/${REQUIRED_STREAK})।`);
-      }
-    } else if (type === 'story' && ev.activeStreak === REQUIRED_STREAK) {
-      window.showToast('🔥 ৫ দিনের টানা স্টোরি স্ট্রিক পূরণ! এখন Wallet-এ গিয়ে মিশনের টাকা ক্লাইম করুন!');
-    }
-  };
-
-  window.vbClaimCreatorMilestone = async (milestoneId) => {
-    const user = auth.currentUser;
-    if (!user || !milestoneId) return;
-    const def = CREATOR_MILESTONES.find(x => x.id === milestoneId);
-    if (!def) return;
-
-    if (!navigator.onLine) {
-      return window.showToast('⚠️ ইন্টারনেট সংযোগ চালু করে ক্লাইম করুন!');
-    }
-    if (claimingIds.has(milestoneId)) return;
-
-    if (cmState) {
-      const localStreak = computeActiveStreakFromDates(cmState.storyDates, Date.now());
-      const lm = cmState.milestones[milestoneId];
-      if (lm?.status === 'claimed') return window.showToast('✅ এই মিশনটি আপনি আগেই একবার ক্লাইম করেছেন!');
-      if (lm?.status === 'expired' || (lm?.expiresAt && Date.now() >= lm.expiresAt)) {
-        return window.showToast('⌛ ২৪ ঘণ্টার সময় শেষ! এই রিওয়ার্ডটি অটোমেটিক চলে গেছে।');
-      }
-      if (localStreak < REQUIRED_STREAK) {
-        return window.showToast(`🔒 টাকা ক্লাইম করতে কমপক্ষে ৫ দিনের টানা স্টোরি স্ট্রিক থাকতে হবে! (বর্তমান স্ট্রিক: ${localStreak}/5 দিন)`);
-      }
-    }
-
-    claimingIds.add(milestoneId);
-    renderCreatorMilestonesUI();
-
-    try {
-      const txResult = await runTransaction(db, async (transaction) => {
-        const userRef = doc(db, 'users', user.uid);
-        const snap = await transaction.get(userRef);
-        if (!snap.exists()) throw new Error('USER_NOT_FOUND');
-
-        const uData = snap.data() || {};
-        const state = normalizeState(uData.creatorMilestones);
-        const nowMs = Date.now();
-        const activeStreak = computeActiveStreakFromDates(state.storyDates, nowMs);
-        state.storyStreak = activeStreak;
-        if (activeStreak > state.maxStoryStreak) state.maxStoryStreak = activeStreak;
-
-        const m = state.milestones[milestoneId];
-        if (!m) throw new Error('INVALID_MILESTONE');
-        if (m.status === 'claimed') throw new Error('ALREADY_CLAIMED');
-        if (m.status === 'expired') throw new Error('EXPIRED');
-
-        const curVal = getProgressForDef(state, def, activeStreak);
-        if (curVal < def.target && m.status !== 'claimable') throw new Error('NOT_COMPLETED');
-
-        if (!m.completedAt) {
-          m.completedAt = nowMs;
-          m.expiresAt = nowMs + EXPIRE_MS;
-          m.status = 'claimable';
-        }
-        if (m.expiresAt && nowMs >= m.expiresAt) {
-          m.status = 'expired';
-          m.expiredAt = nowMs;
-          state.updatedAt = nowMs;
-          transaction.update(userRef, { creatorMilestones: state });
-          return { expired: true, state };
-        }
-        if (activeStreak < REQUIRED_STREAK) {
-          throw new Error('STREAK_REQUIRED:' + activeStreak);
-        }
-
-        // Atomically mark claimed permanently & credit ₹1 = 100 Coins
-        m.status = 'claimed';
-        m.claimedAt = nowMs;
-        state.updatedAt = nowMs;
-        const newBalance = Number(uData.walletBalance || 0) + def.coins;
-
-        transaction.update(userRef, {
-          walletBalance: newBalance,
-          creatorMilestones: state
-        });
-        return { expired: false, newBalance, state, nowMs };
-      });
-
-      cmState = txResult.state;
-      if (txResult.expired) {
-        window.showToast('⌛ ২৪ ঘণ্টার সময় শেষ! এই রিওয়ার্ডটি অটোমেটিক চলে গেছে।');
-      } else {
-        if (typeof window.vbSyncWalletBalance === 'function') {
-          window.vbSyncWalletBalance(txResult.newBalance);
-        }
-        addDoc(collection(db, `users/${user.uid}/transactions`), {
-          title: `Milestone Reward: ${def.labelEn} (₹${def.rupees})`,
-          amount: def.coins,
-          type: 'earn',
-          status: 'Verified',
-          timestamp: txResult.nowMs
-        }).catch(() => {});
-        window.showToast(`🎉 অভিনন্দন! ₹${def.rupees} (${def.coins.toLocaleString()} কয়েন) আপনার ওয়ালেটে যুক্ত হয়েছে!`);
-      }
-    } catch (e) {
-      const msg = String(e?.message || '');
-      if (msg === 'ALREADY_CLAIMED') window.showToast('✅ এই মিশনটি আপনি আগেই একবার ক্লাইম করেছেন!');
-      else if (msg === 'EXPIRED') window.showToast('⌛ ২৪ ঘণ্টার সময় শেষ! এই রিওয়ার্ডটি অটোমেটিক চলে গেছে।');
-      else if (msg.startsWith('STREAK_REQUIRED:')) {
-        const s = msg.split(':')[1] || '0';
-        window.showToast(`🔒 টাকা ক্লাইম করতে কমপক্ষে ৫ দিনের টানা স্টোরি স্ট্রিক থাকতে হবে! (বর্তমান স্ট্রিক: ${s}/5 দিন)`);
-      } else if (msg === 'NOT_COMPLETED') window.showToast('⚠️ আগে এই মিশনটি কমপ্লিট করুন!');
-      else {
-        console.error('Claim milestone error:', e);
-        window.showToast('❌ ক্লাইম করা যায়নি। ইন্টারনেট সংযোগ চেক করে আবার চেষ্টা করুন।');
-      }
-    } finally {
-      claimingIds.delete(milestoneId);
-      renderCreatorMilestonesUI();
-    }
-  };
-
-  onAuthStateChanged(auth, (user) => {
-    if (user) {
-      window.vbLoadCreatorMilestones();
-    } else {
-      cmState = null;
-      window._vbCreatorMilestoneReady = false;
-      window.vbStopMilestoneTicker();
-      window.vbUpdateTopMissionDot();
-    }
-  });
-})();
-
+// (Creator Milestones upgraded & unified in VIBELY V3 MASTER UPDATE MODULE below)
 
 // =========================================================================
 // VIBELY POWERFUL VIDEO CACHE (LRU) & FULL OFFLINE MODE ENGINE
@@ -9009,7 +8439,7 @@ if('serviceWorker' in navigator){
       document.querySelectorAll('.vb-ol-cache-tag').forEach(el => {
         if (!el.textContent.includes('Offline')) el.classList.add('hidden');
       });
-      if (window.showToast) window.showToast('✅ অটো-ক্যাশে পরিষ্কার হয়েছে (অফলাইন সেভ ভিডিও সুরক্ষিত আছে)।');
+      if (window.showToast) window.showToast('✅ Auto-cache cleared (saved offline videos are protected).');
       if (window.vbOffline) window.vbOffline.renderDrawer();
     }
   };
@@ -9034,12 +8464,14 @@ if('serviceWorker' in navigator){
     const count = offlineMetaMap.size;
     const sideBadge = document.getElementById('vb-offline-side-badge');
     if (sideBadge) sideBadge.textContent = String(count);
+    const reelsBadge = document.getElementById('vb-reels-offline-badge');
+    if (reelsBadge) reelsBadge.textContent = String(count);
 
     const screenLbl = document.getElementById('offline-saved-count-label');
-    if (screenLbl) screenLbl.textContent = `${count}টি`;
+    if (screenLbl) screenLbl.textContent = String(count);
 
     const menuLbl = document.getElementById('vb-menu-offline-count');
-    if (menuLbl) menuLbl.textContent = count > 0 ? `${count}টি` : '';
+    if (menuLbl) menuLbl.textContent = count > 0 ? `${count} saved` : '';
 
     syncSideButtonVisibility();
   }
@@ -9064,7 +8496,7 @@ if('serviceWorker' in navigator){
     if (!el) return;
     const online = navigator.onLine;
     el.className = 'vb-od-net-pill ' + (online ? 'is-online' : 'is-offline');
-    el.textContent = online ? '● Online' : '● Offline • বিনা ডেটা মোড';
+    el.textContent = online ? '● Online' : '● Offline • Zero-Data Mode';
   }
 
   function updateButtonsForKey(key) {
@@ -9079,24 +8511,24 @@ if('serviceWorker' in navigator){
         if (isRail) {
           btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i><span>${dl.pct}%</span>`;
         } else {
-          btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i><span>${dl.pct}% সেভ হচ্ছে...</span>`;
+          btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i><span>${dl.pct}% Saving...</span>`;
         }
       } else if (isSaved) {
         btn.classList.add('is-saved');
         if (isRail) {
           btn.innerHTML = `<i class="fa-solid fa-circle-check"></i><span>Saved</span>`;
         } else if (btn.classList.contains('vb-reel-offline-pill')) {
-          btn.innerHTML = `<i class="fa-solid fa-circle-check"></i><span>অফলাইনে সেভড</span>`;
+          btn.innerHTML = `<i class="fa-solid fa-circle-check"></i><span>Saved Offline</span>`;
         } else {
-          btn.innerHTML = `<i class="fa-solid fa-circle-check"></i><span>সেভড (দেখুন)</span>`;
+          btn.innerHTML = `<i class="fa-solid fa-circle-check"></i><span>Saved (Play)</span>`;
         }
       } else {
         if (isRail) {
           btn.innerHTML = `<i class="fa-solid fa-cloud-arrow-down"></i><span>Offline</span>`;
         } else if (btn.classList.contains('vb-reel-offline-pill')) {
-          btn.innerHTML = `<i class="fa-solid fa-cloud-arrow-down"></i><span>অফলাইনে সেভ</span>`;
+          btn.innerHTML = `<i class="fa-solid fa-cloud-arrow-down"></i><span>Save Offline</span>`;
         } else {
-          btn.innerHTML = `<i class="fa-solid fa-cloud-arrow-down"></i><span>অফলাইন</span>`;
+          btn.innerHTML = `<i class="fa-solid fa-cloud-arrow-down"></i><span>Offline</span>`;
         }
       }
     });
@@ -9116,8 +8548,8 @@ if('serviceWorker' in navigator){
       }
       if (hint) {
         hint.textContent = dl
-          ? `ডাউনলোড হচ্ছে (${dl.pct}%)...`
-          : (isSaved ? 'বিনা ডেটাতে দেখতে প্রস্তুত ✓' : 'বিনা ডেটাতে দেখতে সেভ করুন');
+          ? `Downloading (${dl.pct}%)...`
+          : (isSaved ? 'Ready for offline playback ✓' : 'Save to watch without data');
       }
     });
   }
@@ -9162,7 +8594,7 @@ if('serviceWorker' in navigator){
         return;
       }
       if (activeDownloads.has(key)) {
-        if (window.showToast) window.showToast('⏳ ভিডিওটি অফলাইনে সেভ হচ্ছে...');
+        if (window.showToast) window.showToast('⏳ Saving video for offline playback...');
         return;
       }
       let meta = window._vbMediaRegistry[key];
@@ -9182,7 +8614,7 @@ if('serviceWorker' in navigator){
         }
       }
       if (!meta || !meta.mediaUrl) {
-        if (window.showToast) window.showToast('ভিডিও লিংক পাওয়া যায়নি।');
+        if (window.showToast) window.showToast('Video link unavailable.');
         return;
       }
       window.vbOffline.saveVideo(meta);
@@ -9197,7 +8629,7 @@ if('serviceWorker' in navigator){
       const controller = new AbortController();
       activeDownloads.set(key, { pct: 1, controller });
       updateButtonsForKey(key);
-      if (window.showToast) window.showToast('📥 অফলাইনে সেভ হচ্ছে...');
+      if (window.showToast) window.showToast('📥 Saving video offline...');
 
       try {
         let blob = null;
@@ -9277,13 +8709,13 @@ if('serviceWorker' in navigator){
         offlineUrlToKey.set(cUrl, key);
         rememberBlobUrl(cUrl, blob);
 
-        if (window.showToast) window.showToast(`✅ অফলাইনে সেভ হয়েছে (${fmtMB(blob.size)})! বিনা ডেটাতে দেখুন।`);
+        if (window.showToast) window.showToast(`✅ Saved offline (${fmtMB(blob.size)})! Watch without data.`);
       } catch (e) {
         console.error('Offline save failed:', e);
         if (e?.message === 'OFFLINE_NO_CACHE') {
-          if (window.showToast) window.showToast('⚠️ ইন্টারনেট বন্ধ থাকায় নতুন ভিডিও সেভ করা যায়নি।');
+          if (window.showToast) window.showToast('⚠️ Cannot save new videos while offline.');
         } else {
-          if (window.showToast) window.showToast('❌ অফলাইন সেভ হয়নি (CORS বা নেটওয়ার্ক সমস্যা)। Worker-এ CORS হেডার চেক করুন।');
+          if (window.showToast) window.showToast('❌ Offline save failed (CORS or network error). Check Worker CORS headers.');
         }
       } finally {
         activeDownloads.delete(key);
@@ -9309,7 +8741,7 @@ if('serviceWorker' in navigator){
       updateButtonsForKey(key);
       updateOfflineBadges();
       window.vbOffline.renderDrawer();
-      if (window.showToast) window.showToast('🗑️ অফলাইন ভিডিও ডিলিট করা হয়েছে।');
+      if (window.showToast) window.showToast('🗑️ Offline video deleted.');
     },
 
     requestDelete(key) {
@@ -9353,11 +8785,11 @@ if('serviceWorker' in navigator){
 
       const allItems = Array.from(offlineMetaMap.values()).sort((a, b) => Number(b.savedAt || 0) - Number(a.savedAt || 0));
       const savedBytes = allItems.reduce((sum, x) => sum + Number(x.size || 0), 0);
-      if (savedStatEl) savedStatEl.textContent = `${allItems.length} ভিডিও • ${fmtMB(savedBytes)}`;
+      if (savedStatEl) savedStatEl.textContent = `${allItems.length} videos • ${fmtMB(savedBytes)}`;
 
       if (cacheStatEl && window.vbVideoCache) {
         const cs = await window.vbVideoCache.getAutoCacheStats();
-        cacheStatEl.textContent = `${cs.count} ভিডিও • ${fmtMB(cs.bytes)}`;
+        cacheStatEl.textContent = `${cs.count} videos • ${fmtMB(cs.bytes)}`;
       }
 
       const filtered = drawerFilter === 'all' ? allItems : allItems.filter(it => it.mediaType === drawerFilter);
@@ -9369,8 +8801,8 @@ if('serviceWorker' in navigator){
               <polyline points="7 10 12 15 17 10"></polyline>
               <line x1="12" y1="15" x2="12" y2="3"></line>
             </svg>
-            <strong>এখনো কোনো অফলাইন ভিডিও সেভ নেই</strong>
-            <p>হোম ফিড বা রিলস-এ প্রতিটি ভিডিওর নিচে থাকা <b>অফলাইন</b> বাটনে ট্যাপ করলেই সেটি এখানে জমা হবে। পরে ইন্টারনেট ছাড়াই এখান থেকে দেখতে পারবেন।</p>
+            <strong>No Offline Videos Saved Yet</strong>
+            <p>Tap the <b>Offline</b> button on any Reel or Feed Video to save it here and watch anytime without internet.</p>
           </div>`;
         return;
       }
@@ -9397,13 +8829,13 @@ if('serviceWorker' in navigator){
               <div class="vb-od-sub">${fmtMB(it.size)}${dt ? ' • ' + dt : ''}</div>
               ${isConfirm ? `
                 <div class="vb-od-confirm-row">
-                  <span>ডিলিট করবেন?</span>
-                  <button type="button" class="vb-od-del-btn" onclick="window.vbOffline.removeVideo('${safeKey}')">হ্যাঁ</button>
-                  <button type="button" class="vb-od-play-btn" style="background:#e2e8f0;color:#1e293b;" onclick="window.vbOffline.cancelDelete()">না</button>
+                  <span>Delete video?</span>
+                  <button type="button" class="vb-od-del-btn" onclick="window.vbOffline.removeVideo('${safeKey}')">Yes</button>
+                  <button type="button" class="vb-od-play-btn" style="background:#e2e8f0;color:#1e293b;" onclick="window.vbOffline.cancelDelete()">No</button>
                 </div>` : `
                 <div class="vb-od-actions">
-                  <button type="button" class="vb-od-play-btn" onclick="window.vbOffline.playOfflineVideo('${safeKey}')">▶ প্লে করুন</button>
-                  <button type="button" class="vb-od-del-btn" onclick="window.vbOffline.requestDelete('${safeKey}')">ডিলিট</button>
+                  <button type="button" class="vb-od-play-btn" onclick="window.vbOffline.playOfflineVideo('${safeKey}')">▶ Play</button>
+                  <button type="button" class="vb-od-del-btn" onclick="window.vbOffline.requestDelete('${safeKey}')">Delete</button>
                 </div>`}
             </div>
           </div>`;
@@ -9418,7 +8850,7 @@ if('serviceWorker' in navigator){
       const offCache = await caches.open(OFFLINE_CACHE_NAME);
       const hit = await offCache.match(cleanUrl(rec.mediaUrl));
       if (!hit) {
-        if (window.showToast) window.showToast('⚠️ ফাইলটি ক্যাশে পাওয়া যায়নি। পুনরায় সেভ করুন।');
+        if (window.showToast) window.showToast('⚠️ Video file missing from cache. Please save it again.');
         return;
       }
 
@@ -9446,7 +8878,7 @@ if('serviceWorker' in navigator){
       const sz = document.getElementById('vb-op-size');
       if (cr) cr.textContent = rec.creatorName || 'Creator';
       if (cp) cp.textContent = rec.caption || '';
-      if (sz) sz.textContent = `${rec.mediaType === 'reel' ? 'Reel' : 'Video'} • ${fmtMB(rec.size)} • বিনা ডেটাতে চলছে`;
+      if (sz) sz.textContent = `${rec.mediaType === 'reel' ? 'Reel' : 'Video'} • ${fmtMB(rec.size)} • Playing offline`;
 
       player?.classList.add('show');
       if (typeof window.vbSyncNativeLayerLock === 'function') window.vbSyncNativeLayerLock();
@@ -9559,7 +8991,7 @@ if('serviceWorker' in navigator){
         btn.type = 'button';
         btn.className = 'vb-pv-offline-btn';
         btn.setAttribute('data-vb-ol-btn', `post:${post.id}`);
-        btn.innerHTML = '<i class="fa-solid fa-cloud-arrow-down"></i><span>অফলাইন</span>';
+        btn.innerHTML = '<i class="fa-solid fa-cloud-arrow-down"></i><span>Offline</span>';
         btn.onclick = (e) => {
           e.stopPropagation();
           window.vbOffline.handleButtonClick('post', post.id);
@@ -9578,4 +9010,1201 @@ if('serviceWorker' in navigator){
 
   loadOfflineMetadata();
   setInterval(syncSideButtonVisibility, 600);
+})();
+
+
+// =========================================================================
+// VIBELY V3 MASTER UPDATE MODULE
+// Covers All 10 Updates:
+// 1. Instant Milestone Claims (5-day Story Streak claim lock removed)
+// 2. 15-Day Consecutive Story Streak Required for Withdrawals
+// 3. 10% Withdrawal Charge + Platform Transparency & Server Maintenance Notice
+// 4. Full English App UI
+// 5. Reels Top Bar (For You | Following | Offline) & Awkward Side Button Removed
+// 6. Distinct Sponsored Advertisement Cards on Home Page
+// 7. Text-Only Kinetic Splash Animation (Paired with index.html & style.css)
+// 8. Simplified UPI KYC Form (Full Name, UPI ID, Amount Only)
+// 9. Profile Level-Up System (Levels 1-5, 100 pts/level, Progressive Difficulty)
+// 10. Level Withdrawal Limits, Active Unpaid Lock & Real-Time Live Tracking
+// =========================================================================
+(function initVibelyV3MasterUpdates() {
+  const WITHDRAW_REQUIRED_STREAK = 15;
+  const WITHDRAW_FEE_PERCENT = 10;
+  const EXPIRE_MS = 24 * 60 * 60 * 1000;
+
+  // Progressive Level-Up System (100 Points per Level)
+  // Level 1: Easy (1.0 XP/pt -> 100 XP)
+  // Level 2: Normal (2.5 XP/pt -> 250 XP)
+  // Level 3: Hard (6.0 XP/pt -> 600 XP)
+  // Level 4: Very Hard (14.0 XP/pt -> 1,400 XP)
+  // Level 5: Hardest (30.0 XP/pt -> 3,000 XP Mastery)
+  const LEVEL_TIERS = [
+    { level: 1, name: 'Starter', difficulty: 'Easy',      xpPerPoint: 1.0,  xpSpan: 100,  startXp: 0,    minWithdraw: 5,   maxWithdraw: 100,      limitLabel: 'Up to ₹100',   icon: 'fa-seedling', bg: 'linear-gradient(135deg,#9a5b1a,#cd7f32)' },
+    { level: 2, name: 'Rising',  difficulty: 'Normal',    xpPerPoint: 2.5,  xpSpan: 250,  startXp: 100,  minWithdraw: 100, maxWithdraw: 200,      limitLabel: '₹100 – ₹200',  icon: 'fa-bolt',     bg: 'linear-gradient(135deg,#475569,#94a3b8)' },
+    { level: 3, name: 'Creator', difficulty: 'Hard',      xpPerPoint: 6.0,  xpSpan: 600,  startXp: 350,  minWithdraw: 200, maxWithdraw: 500,      limitLabel: '₹200 – ₹500',  icon: 'fa-star',     bg: 'linear-gradient(135deg,#996515,#d4af37)' },
+    { level: 4, name: 'Pro',     difficulty: 'Very Hard', xpPerPoint: 14.0, xpSpan: 1400, startXp: 950,  minWithdraw: 500, maxWithdraw: 1000,     limitLabel: '₹500 – ₹1,000', icon: 'fa-gem',     bg: 'linear-gradient(135deg,#047857,#10b981)' },
+    { level: 5, name: 'Legend',  difficulty: 'Hardest',   xpPerPoint: 30.0, xpSpan: 3000, startXp: 2350, minWithdraw: 5,   maxWithdraw: Infinity, limitLabel: 'Unlimited',    icon: 'fa-crown',    bg: 'linear-gradient(135deg,#5b21b6,#9333ea)' }
+  ];
+
+  const CREATOR_MILESTONES_V3 = [
+    { id: 'reel_1',   category: 'reel',  target: 1,   rupees: 2,   coins: 200,   icon: 'fa-clapperboard', title: 'Upload 1 Reel',          labelEn: '1 Reel Uploaded' },
+    { id: 'reel_10',  category: 'reel',  target: 10,  rupees: 30,  coins: 3000,  icon: 'fa-clapperboard', title: 'Upload 10 Reels',        labelEn: '10 Reels Uploaded' },
+    { id: 'reel_50',  category: 'reel',  target: 50,  rupees: 60,  coins: 6000,  icon: 'fa-clapperboard', title: 'Upload 50 Reels',        labelEn: '50 Reels Uploaded' },
+    { id: 'reel_100', category: 'reel',  target: 100, rupees: 150, coins: 15000, icon: 'fa-clapperboard', title: 'Upload 100 Reels',       labelEn: '100 Reels Uploaded' },
+    { id: 'story_5',  category: 'story', target: 5,   rupees: 5,   coins: 500,   icon: 'fa-fire',         title: '5-Day Story Streak',     labelEn: '5-Day Story Streak' },
+    { id: 'story_10', category: 'story', target: 10,  rupees: 20,  coins: 2000,  icon: 'fa-fire',         title: '10-Day Story Streak',    labelEn: '10-Day Story Streak' },
+    { id: 'story_30', category: 'story', target: 30,  rupees: 50,  coins: 5000,  icon: 'fa-fire',         title: '30-Day Story Streak',    labelEn: '30-Day Story Streak' },
+    { id: 'post_10',  category: 'post',  target: 10,  rupees: 20,  coins: 2000,  icon: 'fa-image',        title: 'Upload 10 Posts',        labelEn: '10 Posts Uploaded' },
+    { id: 'post_50',  category: 'post',  target: 50,  rupees: 50,  coins: 5000,  icon: 'fa-image',        title: 'Upload 50 Posts',        labelEn: '50 Posts Uploaded' },
+    { id: 'post_100', category: 'post',  target: 100, rupees: 100, coins: 10000, icon: 'fa-image',        title: 'Upload 100 Posts',       labelEn: '100 Posts Uploaded' }
+  ];
+
+  const CATEGORY_META_EN = {
+    reel:  { label: '🎬 Reels Missions', unit: 'reels' },
+    story: { label: '🔥 Story Streak Missions', unit: 'days' },
+    post:  { label: '📸 Post Missions', unit: 'posts' }
+  };
+
+  const esc = (s) => String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  /* =========================================================
+     UPDATE 6: UNMISTAKABLE SPONSORED AD CARDS ON HOME PAGE
+     ========================================================= */
+  function extractHost(url) {
+    try { return new URL(url).hostname.replace(/^www\./, ''); }
+    catch (e) { return 'Sponsored Link'; }
+  }
+
+  function vbBuildDistinctAdCardHTML(ad) {
+    const host = extractHost(ad.targetUrl || '');
+    return `
+      <article class="vb-ad-card" aria-label="Advertisement">
+        <div class="vb-ad-top-banner">
+          <div class="vb-ad-top-left">
+            <span class="vb-ad-tag-box">AD</span>
+            <i class="fa-solid fa-bullhorn"></i>
+            <span>Sponsored Advertisement</span>
+          </div>
+          <span class="vb-ad-domain-pill">${esc(host)}</span>
+        </div>
+        <div class="vb-ad-media-wrap">
+          <span class="vb-ad-sponsored-pill">Promoted Ad</span>
+          <img src="${esc(ad.imageUrl)}" alt="Sponsored Advertisement" loading="lazy">
+        </div>
+        <div class="vb-ad-meta">
+          <div class="vb-ad-meta-row">
+            <div class="vb-ad-text-col">
+              <div class="vb-ad-title">${esc(ad.title || 'Sponsored Offer')}</div>
+              <div class="vb-ad-disclaimer"><i class="fa-solid fa-up-right-from-square"></i> External sponsored promotion</div>
+            </div>
+            <a class="vb-ad-cta" href="${esc(ad.targetUrl)}" target="_blank" rel="noopener noreferrer">${esc(ad.buttonText || 'Learn More')} <i class="fa-solid fa-arrow-up-right-from-square" style="margin-left:6px;"></i></a>
+          </div>
+        </div>
+      </article>`;
+  }
+
+  window.vbFillAllAdSlots = () => {
+    const ads = Array.isArray(window.vbAllAds) ? window.vbAllAds : [];
+    const topHost = document.getElementById('vibely-home-ads');
+    const infeedSlots = document.querySelectorAll('#home-feed .vb-infeed-ad-slot');
+    if (!ads.length) {
+      if (topHost) topHost.innerHTML = '';
+      infeedSlots.forEach(s => { s.innerHTML = ''; });
+      return;
+    }
+    const shuffle = (arr) => {
+      const a = [...arr];
+      for (let i = a.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [a[i], a[j]] = [a[j], a[i]];
+      }
+      return a;
+    };
+    let deck = shuffle(ads), idx = 0, lastId = null;
+    const pick = () => {
+      if (idx >= deck.length) {
+        deck = shuffle(ads);
+        if (deck.length > 1 && deck[0].id === lastId) [deck[0], deck[1]] = [deck[1], deck[0]];
+        idx = 0;
+      }
+      const item = deck[idx++];
+      lastId = item.id;
+      return item;
+    };
+    if (topHost) topHost.innerHTML = vbBuildDistinctAdCardHTML(pick());
+    infeedSlots.forEach(slot => { slot.innerHTML = vbBuildDistinctAdCardHTML(pick()); });
+  };
+
+  /* =========================================================
+     UPDATE 5: REELS TOP BAR — FOR YOU | FOLLOWING | OFFLINE
+     ========================================================= */
+  window.vbReelsActiveTab = 'foryou';
+
+  window.vbSwitchReelsTab = (tab) => {
+    window.vbReelsActiveTab = (tab === 'following') ? 'following' : 'foryou';
+    document.getElementById('reels-tab-foryou')?.classList.toggle('active', window.vbReelsActiveTab === 'foryou');
+    document.getElementById('reels-tab-following')?.classList.toggle('active', window.vbReelsActiveTab === 'following');
+    window.loadReels(null);
+  };
+
+  window.vbOpenOfflineFromReels = () => {
+    if (typeof window.vbStopAllMedia === 'function') window.vbStopAllMedia(null);
+    if (window.vbOffline && typeof window.vbOffline.openDrawer === 'function') {
+      window.vbOffline.openDrawer();
+    } else {
+      window.showToast('Offline library is loading...');
+    }
+  };
+
+  const _origLoadReelsV3 = window.loadReels;
+  window.loadReels = async (targetReelId = null) => {
+    if (targetReelId) {
+      window.vbReelsActiveTab = 'foryou';
+      document.getElementById('reels-tab-foryou')?.classList.add('active');
+      document.getElementById('reels-tab-following')?.classList.remove('active');
+    }
+    if (window.vbReelsActiveTab === 'following') {
+      const container = document.getElementById('reels-feed-container');
+      const me = (window.allUsers || []).find(u => (u.uid || u.id) === auth.currentUser?.uid);
+      const followingIds = Array.isArray(me?.following) ? me.following : [];
+      if (!window.allReelsGlobal || window.allReelsGlobal.length === 0) {
+        const snap = await getDocs(query(collection(db, 'reels')));
+        window.allReelsGlobal = [];
+        snap.forEach(d => window.allReelsGlobal.push({ id: d.id, ...d.data() }));
+      }
+      const followedReels = (window.allReelsGlobal || []).filter(r => followingIds.includes(r.uid));
+      if (!followedReels.length && container) {
+        if (typeof window.vbStopAllMedia === 'function') window.vbStopAllMedia(null);
+        container.innerHTML = `
+          <div class="vb-reels-empty-state">
+            <i class="fa-solid fa-user-group"></i>
+            <h3>No Following Reels Yet</h3>
+            <p>Follow creators to see their latest Reels right here in your Following feed.</p>
+            <button type="button" onclick="window.vbSwitchReelsTab('foryou')">Explore For You Reels</button>
+          </div>`;
+        return;
+      }
+      const backup = window.allReelsGlobal;
+      window.allReelsGlobal = followedReels;
+      try { await _origLoadReelsV3(targetReelId); }
+      finally { window.allReelsGlobal = backup; }
+      return;
+    }
+    await _origLoadReelsV3(targetReelId);
+  };
+
+  /* =========================================================
+     UPDATE 9: PROFILE LEVEL-UP SYSTEM (LEVELS 1-5, 100 PTS/LVL)
+     ========================================================= */
+  let myLastKnownLevel = null;
+
+  function computeLevelFromXp(rawXp) {
+    const xp = Math.max(0, Math.floor(Number(rawXp || 0)));
+    let tier = LEVEL_TIERS[0];
+    for (let i = LEVEL_TIERS.length - 1; i >= 0; i--) {
+      if (xp >= LEVEL_TIERS[i].startXp) { tier = LEVEL_TIERS[i]; break; }
+    }
+    const xpIntoLevel = Math.max(0, xp - tier.startXp);
+    const points = Math.min(100, Math.floor(xpIntoLevel / tier.xpPerPoint));
+    const isMaxMastery = tier.level === 5 && points >= 100;
+    const nextTier = LEVEL_TIERS.find(t => t.level === tier.level + 1) || null;
+    const xpNeededForNext = nextTier ? Math.max(0, nextTier.startXp - xp) : Math.max(0, (tier.startXp + tier.xpSpan) - xp);
+    return {
+      ...tier,
+      totalXp: xp,
+      points,
+      pointsOutOf: 100,
+      isMaxMastery,
+      nextTier,
+      xpNeededForNext
+    };
+  }
+
+  function computeBaselineContentXp(uid, userDoc) {
+    const posts = (window.allPosts || []).filter(p => p.uid === uid);
+    const reels = (window.allReelsGlobal || []).filter(r => r.uid === uid);
+    const postCount = Math.max(posts.length, Number(userDoc?.postCount || 0));
+    const reelCount = reels.length;
+    let likesReceived = 0, commentsReceived = 0;
+    posts.forEach(p => {
+      likesReceived += Array.isArray(p.likes) ? p.likes.length : 0;
+      commentsReceived += Array.isArray(p.comments) ? p.comments.length : 0;
+    });
+    reels.forEach(r => {
+      likesReceived += Array.isArray(r.likes) ? r.likes.length : 0;
+      commentsReceived += Array.isArray(r.comments) ? r.comments.length : 0;
+    });
+    const followersCount = Array.isArray(userDoc?.followers) ? userDoc.followers.length : 0;
+    const storyDaysCount = Array.isArray(userDoc?.creatorMilestones?.storyDates) ? userDoc.creatorMilestones.storyDates.length : 0;
+    return (postCount * 15) + (reelCount * 20) + (storyDaysCount * 10) + (likesReceived * 3) + (commentsReceived * 5) + (followersCount * 4);
+  }
+
+  window.vbGetUserLevelInfo = (uid, userDocOverride = null) => {
+    const targetUid = uid || auth.currentUser?.uid;
+    const uDoc = userDocOverride || (window.allUsers || []).find(u => (u.uid || u.id) === targetUid) || {};
+    const baselineXp = computeBaselineContentXp(targetUid, uDoc);
+    const activityXp = Math.max(0, Number(uDoc?.levelProfile?.activityXp || 0));
+    const storedPeakXp = Math.max(0, Number(uDoc?.levelProfile?.totalXp || 0));
+    const totalXp = Math.max(storedPeakXp, baselineXp + activityXp);
+    return computeLevelFromXp(totalXp);
+  };
+
+  window.vbAwardActivityXp = async (deltaXp, actionName = 'Activity') => {
+    const user = auth.currentUser;
+    if (!user || !deltaXp || deltaXp <= 0) return;
+    const uObj = (window.allUsers || []).find(u => (u.uid || u.id) === user.uid);
+    const prevInfo = window.vbGetUserLevelInfo(user.uid, uObj);
+    const prevActivity = Number(uObj?.levelProfile?.activityXp || 0);
+    const nextActivity = prevActivity + deltaXp;
+    const baseline = computeBaselineContentXp(user.uid, uObj);
+    const nextTotalXp = Math.max(prevInfo.totalXp + deltaXp, baseline + nextActivity);
+    const nextInfo = computeLevelFromXp(nextTotalXp);
+
+    const levelProfile = {
+      level: nextInfo.level,
+      points: nextInfo.points,
+      activityXp: nextActivity,
+      totalXp: nextTotalXp,
+      updatedAt: Date.now()
+    };
+    if (uObj) uObj.levelProfile = levelProfile;
+
+    if (myLastKnownLevel !== null && nextInfo.level > myLastKnownLevel) {
+      window.showToast(`🎉 Level Up! You reached Level ${nextInfo.level} (${nextInfo.name}) — Withdraw Limit: ${nextInfo.limitLabel}!`);
+    }
+    myLastKnownLevel = nextInfo.level;
+
+    try {
+      await setDoc(doc(db, 'users', user.uid), { levelProfile }, { merge: true });
+    } catch (e) {}
+    window.vbRenderProfileLevelUI();
+    window.vbRefreshWalletEligibilityUI();
+  };
+
+  window.vbRenderProfileLevelUI = () => {
+    const viewedUid = window.currentProfileViewUid || window.globalProfileUid || auth.currentUser?.uid;
+    if (!viewedUid) return;
+    const info = window.vbGetUserLevelInfo(viewedUid);
+    const sig = `${viewedUid}:${info.level}:${info.points}:${info.totalXp}`;
+
+    // 1. Level Badge next to #profile-name
+    const nameEl = document.getElementById('profile-name');
+    if (nameEl) {
+      let pill = nameEl.querySelector('.vb-level-pill');
+      if (!pill || pill.dataset.lvlSig !== sig) {
+        if (!pill) {
+          pill = document.createElement('span');
+          nameEl.appendChild(pill);
+        }
+        pill.dataset.lvlSig = sig;
+        pill.className = `vb-level-pill lvl-${info.level}`;
+        pill.innerHTML = `<i class="fa-solid ${info.icon}"></i> LVL ${info.level}`;
+        pill.title = `Level ${info.level} ${info.name} (${info.points}/100 Points)`;
+      }
+    }
+
+    // 2. Detailed Level Progress Card on Profile
+    const card = document.getElementById('vb-profile-level-card');
+    if (card && card.dataset.lvlSig !== sig) {
+      card.dataset.lvlSig = sig;
+      const nextText = info.nextTier
+        ? `${100 - info.points} pts to Level ${info.nextTier.level} (${info.nextTier.name})`
+        : (info.isMaxMastery ? 'Max Level Mastery Achieved!' : `${100 - info.points} pts to Legend Mastery`);
+      card.innerHTML = `
+        <div class="vb-lvl-top">
+          <div class="vb-lvl-emblem" style="background:${info.bg};">
+            <i class="fa-solid ${info.icon}"></i>
+            <span>LVL ${info.level}</span>
+          </div>
+          <div class="vb-lvl-head-info">
+            <div class="vb-lvl-title-row">
+              <span class="vb-lvl-name">Level ${info.level} • ${info.name}</span>
+              <span class="vb-lvl-diff-tag">${info.difficulty}</span>
+            </div>
+            <div class="vb-lvl-limit-line"><i class="fa-solid fa-wallet" style="color:#c59b27;margin-right:4px;"></i> Withdraw Limit: <b>${info.limitLabel}</b></div>
+          </div>
+          <div class="vb-lvl-pts-box">
+            <div class="vb-lvl-pts-num">${info.points} / 100</div>
+            <div class="vb-lvl-pts-lbl">Points</div>
+          </div>
+        </div>
+        <div class="vb-lvl-bar">
+          <div class="vb-lvl-fill" style="width:${info.points}%;background:${info.bg};"></div>
+        </div>
+        <div class="vb-lvl-foot">
+          <span><i class="fa-solid fa-chart-simple" style="color:#c59b27;"></i> ${nextText}</span>
+          <span>Earn via Posts, Reels, Stories, Likes &amp; Comments</span>
+        </div>`;
+    }
+  };
+
+  // Hook engagement actions to award Activity XP
+  if (typeof window.togglePostLike === 'function' && !window._vbV3XpPostLike) {
+    window._vbV3XpPostLike = true;
+    const orig = window.togglePostLike;
+    window.togglePostLike = async (postId, ownerUid, isCurrentlyLiked) => {
+      await orig(postId, ownerUid, isCurrentlyLiked);
+      if (!isCurrentlyLiked) window.vbAwardActivityXp(2, 'Post Like');
+    };
+  }
+  if (typeof window.toggleReelLike === 'function' && !window._vbV3XpReelLike) {
+    window._vbV3XpReelLike = true;
+    const orig = window.toggleReelLike;
+    window.toggleReelLike = (reelId, btn) => {
+      const wasLiked = btn?.querySelector('i')?.classList.contains('fa-solid');
+      orig(reelId, btn);
+      if (!wasLiked) window.vbAwardActivityXp(2, 'Reel Like');
+    };
+  }
+  if (typeof window.vbSubmitPostComment === 'function' && !window._vbV3XpPostCmt) {
+    window._vbV3XpPostCmt = true;
+    const orig = window.vbSubmitPostComment;
+    window.vbSubmitPostComment = async () => {
+      const hasTxt = !!document.getElementById('new-comment-text')?.value?.trim();
+      await orig();
+      if (hasTxt) window.vbAwardActivityXp(4, 'Post Comment');
+    };
+  }
+  if (typeof window.vbSubmitReelComment === 'function' && !window._vbV3XpReelCmt) {
+    window._vbV3XpReelCmt = true;
+    const orig = window.vbSubmitReelComment;
+    window.vbSubmitReelComment = async () => {
+      const hasTxt = !!document.getElementById('new-reel-comment-text')?.value?.trim();
+      await orig();
+      if (hasTxt) window.vbAwardActivityXp(4, 'Reel Comment');
+    };
+    window.postReelComment = window.vbSubmitReelComment;
+  }
+  if (typeof window.addGolpoCoins === 'function' && !window._vbV3XpCoins) {
+    window._vbV3XpCoins = true;
+    const orig = window.addGolpoCoins;
+    window.addGolpoCoins = async (amount, reason, bypass) => {
+      const ok = await orig(amount, reason, bypass);
+      if (ok && (reason === 'Activity Reward' || reason === 'Daily Login')) {
+        window.vbAwardActivityXp(5, reason);
+      }
+      return ok;
+    };
+  }
+
+  /* =========================================================
+     UPDATE 1: CREATOR MILESTONES WITHOUT 5-DAY STREAK LOCK (ENGLISH)
+     ========================================================= */
+  let cmStateV3 = null;
+  let cmFilterV3 = 'all';
+  let cmTickerV3 = null;
+  const cmClaimingV3 = new Set();
+
+  function dateKeyOffset(daysOffset = 0, baseMs = Date.now()) {
+    const b = new Date(baseMs);
+    const d = new Date(b.getFullYear(), b.getMonth(), b.getDate() + daysOffset);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+
+  function calcStreak(datesArr, nowMs = Date.now()) {
+    const uniq = new Set((datesArr || []).filter(Boolean));
+    if (!uniq.size) return 0;
+    let cursor = uniq.has(dateKeyOffset(0, nowMs)) ? 0 : (uniq.has(dateKeyOffset(-1, nowMs)) ? -1 : null);
+    if (cursor === null) return 0;
+    let streak = 0;
+    while (uniq.has(dateKeyOffset(cursor, nowMs)) && streak < 400) { streak++; cursor--; }
+    return streak;
+  }
+
+  function defaultCmState() {
+    const milestones = {};
+    CREATOR_MILESTONES_V3.forEach(d => {
+      milestones[d.id] = { status: 'locked', completedAt: null, expiresAt: null, claimedAt: null, expiredAt: null };
+    });
+    return { initialized: true, totalPosts: 0, totalReels: 0, storyDates: [], storyStreak: 0, maxStoryStreak: 0, lastStoryDate: '', milestones, updatedAt: Date.now() };
+  }
+
+  function normalizeCm(raw) {
+    const base = defaultCmState();
+    if (!raw || typeof raw !== 'object') return base;
+    base.initialized = raw.initialized === true;
+    base.totalPosts = Math.max(0, Number(raw.totalPosts || 0));
+    base.totalReels = Math.max(0, Number(raw.totalReels || 0));
+    base.storyDates = Array.isArray(raw.storyDates)
+      ? Array.from(new Set(raw.storyDates.filter(d => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d)))).sort()
+      : [];
+    base.maxStoryStreak = Math.max(0, Number(raw.maxStoryStreak || 0));
+    base.lastStoryDate = typeof raw.lastStoryDate === 'string' ? raw.lastStoryDate : (base.storyDates[base.storyDates.length - 1] || '');
+    const rawMap = (raw.milestones && typeof raw.milestones === 'object') ? raw.milestones : {};
+    CREATOR_MILESTONES_V3.forEach(def => {
+      const m = rawMap[def.id];
+      if (m && typeof m === 'object') {
+        base.milestones[def.id] = {
+          status: ['locked', 'claimable', 'claimed', 'expired'].includes(m.status) ? m.status : 'locked',
+          completedAt: m.completedAt ? Number(m.completedAt) : null,
+          expiresAt: m.expiresAt ? Number(m.expiresAt) : null,
+          claimedAt: m.claimedAt ? Number(m.claimedAt) : null,
+          expiredAt: m.expiredAt ? Number(m.expiredAt) : null
+        };
+      }
+    });
+    base.storyStreak = calcStreak(base.storyDates);
+    if (base.storyStreak > base.maxStoryStreak) base.maxStoryStreak = base.storyStreak;
+    return base;
+  }
+
+  function getProgressV3(state, def, activeStreak) {
+    if (def.category === 'reel') return Number(state.totalReels || 0);
+    if (def.category === 'post') return Number(state.totalPosts || 0);
+    return Number(activeStreak || 0);
+  }
+
+  function evalMilestonesV3(state, nowMs = Date.now()) {
+    const activeStreak = calcStreak(state.storyDates, nowMs);
+    let changed = false;
+    if (state.storyStreak !== activeStreak) { state.storyStreak = activeStreak; changed = true; }
+    if (activeStreak > state.maxStoryStreak) { state.maxStoryStreak = activeStreak; changed = true; }
+    const newlyCompleted = [];
+    CREATOR_MILESTONES_V3.forEach(def => {
+      const m = state.milestones[def.id] || { status: 'locked', completedAt: null, expiresAt: null, claimedAt: null, expiredAt: null };
+      state.milestones[def.id] = m;
+      if (m.status === 'claimed' || m.status === 'expired') return;
+      if (m.status === 'claimable') {
+        if (m.expiresAt && nowMs >= m.expiresAt) { m.status = 'expired'; m.expiredAt = nowMs; changed = true; }
+        return;
+      }
+      if (getProgressV3(state, def, activeStreak) >= def.target) {
+        m.status = 'claimable';
+        m.completedAt = nowMs;
+        m.expiresAt = nowMs + EXPIRE_MS;
+        changed = true;
+        newlyCompleted.push(def);
+      }
+    });
+    if (changed) state.updatedAt = nowMs;
+    return { changed, activeStreak, newlyCompleted };
+  }
+
+  function fmtRem(ms) {
+    const r = Math.max(0, Math.floor(ms / 1000));
+    const h = Math.floor(r / 3600), m = Math.floor((r % 3600) / 60), s = r % 60;
+    return `${String(h).padStart(2, '0')}h ${String(m).padStart(2, '0')}m ${String(s).padStart(2, '0')}s`;
+  }
+
+  window.vbUpdateTopMissionDot = () => {
+    const dot = document.getElementById('vb-mission-dot');
+    if (!dot) return;
+    const ready = !!(window._vbWeeklyMissionReady || window._vbCreatorMilestoneReady);
+    dot.classList.toggle('show', ready);
+  };
+
+  window.vbGetCurrentStoryStreak = () => {
+    if (cmStateV3) return calcStreak(cmStateV3.storyDates, Date.now());
+    const u = (window.allUsers || []).find(x => (x.uid || x.id) === auth.currentUser?.uid);
+    return calcStreak(u?.creatorMilestones?.storyDates || [], Date.now());
+  };
+
+  function renderMilestonesV3() {
+    const listEl = document.getElementById('vb-cm-list');
+    if (!listEl) return;
+    if (!cmStateV3) { listEl.innerHTML = '<div class="spinner" style="margin:18px auto;"></div>'; return; }
+    const nowMs = Date.now();
+    const activeStreak = calcStreak(cmStateV3.storyDates, nowMs);
+
+    const anyReady = CREATOR_MILESTONES_V3.some(def => {
+      const m = cmStateV3.milestones[def.id];
+      return m && m.status === 'claimable' && (!m.expiresAt || nowMs < m.expiresAt);
+    });
+    window._vbCreatorMilestoneReady = anyReady;
+    window.vbUpdateTopMissionDot();
+    window.vbRefreshWalletEligibilityUI();
+
+    const cats = cmFilterV3 === 'all' ? ['reel', 'story', 'post'] : [cmFilterV3];
+    let htmlOut = '';
+    cats.forEach(cat => {
+      const meta = CATEGORY_META_EN[cat];
+      const defs = CREATOR_MILESTONES_V3.filter(x => x.category === cat);
+      const claimedCount = defs.filter(d => cmStateV3.milestones[d.id]?.status === 'claimed').length;
+      htmlOut += `<div class="vb-cm-section-label"><span>${meta.label}</span><span>${claimedCount}/${defs.length} Claimed</span></div>`;
+
+      defs.forEach(def => {
+        const m = cmStateV3.milestones[def.id] || { status: 'locked' };
+        const curRaw = getProgressV3(cmStateV3, def, activeStreak);
+        const curDisp = Math.min(curRaw, def.target);
+        const pct = Math.min(100, Math.round((curDisp / def.target) * 100));
+        const remMs = (m.expiresAt || 0) - nowMs;
+
+        let cardCls = 'vb-cm-item', footLeft = '', actionBtn = '';
+        if (m.status === 'claimed') {
+          cardCls += ' is-claimed';
+          const dt = m.claimedAt ? new Date(m.claimedAt).toLocaleDateString('en-US') : '';
+          footLeft = `<span class="vb-cm-countdown" style="color:#059669;"><i class="fa-solid fa-circle-check"></i> Claimed once${dt ? ' • ' + dt : ''}</span>`;
+          actionBtn = `<button type="button" class="vb-cm-claim-btn claimed" disabled><i class="fa-solid fa-check"></i> Claimed</button>`;
+        } else if (m.status === 'expired' || (m.status === 'claimable' && remMs <= 0)) {
+          cardCls += ' is-expired';
+          footLeft = `<span class="vb-cm-countdown" style="color:#64748b;"><i class="fa-solid fa-hourglass-end"></i> 24h expired • No longer available</span>`;
+          actionBtn = `<button type="button" class="vb-cm-claim-btn expired" disabled><i class="fa-solid fa-ban"></i> Expired</button>`;
+        } else if (m.status === 'claimable') {
+          cardCls += ' is-ready';
+          const isUrgent = remMs < 3 * 3600 * 1000;
+          const busy = cmClaimingV3.has(def.id);
+          footLeft = `<span class="vb-cm-countdown ${isUrgent ? 'urgent' : ''}" data-exp-ms="${m.expiresAt}"><i class="fa-solid fa-clock"></i> <span class="vb-cm-timer-txt">${fmtRem(remMs)}</span> left</span>`;
+          actionBtn = `<button type="button" class="vb-cm-claim-btn ready" ${busy ? 'disabled' : ''} onclick="window.vbClaimCreatorMilestone('${def.id}')"><i class="fa-solid ${busy ? 'fa-spinner fa-spin' : 'fa-gift'}"></i> ${busy ? 'Claiming...' : 'Claim ₹' + def.rupees}</button>`;
+        } else {
+          const left = Math.max(0, def.target - curRaw);
+          footLeft = `<span class="vb-cm-countdown" style="color:#7d715c;"><i class="fa-regular fa-flag"></i> ${left} more ${meta.unit} needed</span>`;
+          actionBtn = `<button type="button" class="vb-cm-claim-btn in-progress" disabled>${pct}%</button>`;
+        }
+
+        htmlOut += `
+          <div class="${cardCls}" data-cm-id="${def.id}">
+            <div class="vb-cm-item-top">
+              <div class="vb-cm-ico ${def.category}"><i class="fa-solid ${def.icon}"></i></div>
+              <div class="vb-cm-info">
+                <div class="vb-cm-name">${def.title}</div>
+                <div class="vb-cm-prog-text">${curDisp} / ${def.target} ${meta.unit} • One-Time</div>
+              </div>
+              <div class="vb-cm-reward">
+                <div class="rs">₹${def.rupees}</div>
+                <div class="cn">${def.coins.toLocaleString()} 🪙</div>
+              </div>
+            </div>
+            <div class="vb-cm-bar"><div class="vb-cm-fill" style="width:${m.status !== 'locked' ? 100 : pct}%"></div></div>
+            <div class="vb-cm-foot">${footLeft}${actionBtn}</div>
+          </div>`;
+      });
+    });
+    listEl.innerHTML = htmlOut;
+  }
+
+  window.vbSetMilestoneFilter = (f, btn) => {
+    cmFilterV3 = f || 'all';
+    document.querySelectorAll('.vb-cm-filter-btn').forEach(b => b.classList.toggle('active', b === btn));
+    renderMilestonesV3();
+  };
+
+  window.vbStartMilestoneTicker = () => {
+    if (cmTickerV3) clearInterval(cmTickerV3);
+    cmTickerV3 = setInterval(() => {
+      if (document.hidden || !cmStateV3) return;
+      if (!document.getElementById('ultra-wallet-page')?.classList.contains('show')) return;
+      const nowMs = Date.now();
+      let expiredNow = false;
+      CREATOR_MILESTONES_V3.forEach(def => {
+        const m = cmStateV3.milestones[def.id];
+        if (m && m.status === 'claimable' && m.expiresAt && nowMs >= m.expiresAt) {
+          m.status = 'expired'; m.expiredAt = nowMs; expiredNow = true;
+        }
+      });
+      if (expiredNow) {
+        if (auth.currentUser) setDoc(doc(db, 'users', auth.currentUser.uid), { creatorMilestones: cmStateV3 }, { merge: true }).catch(() => {});
+        renderMilestonesV3();
+        return;
+      }
+      document.querySelectorAll('#vb-cm-list .vb-cm-countdown[data-exp-ms]').forEach(el => {
+        const rem = Number(el.getAttribute('data-exp-ms') || 0) - nowMs;
+        const sp = el.querySelector('.vb-cm-timer-txt');
+        if (sp) sp.textContent = fmtRem(rem);
+        el.classList.toggle('urgent', rem < 3 * 3600 * 1000);
+      });
+    }, 1000);
+  };
+  window.vbStopMilestoneTicker = () => { if (cmTickerV3) { clearInterval(cmTickerV3); cmTickerV3 = null; } };
+
+  window.vbLoadCreatorMilestones = async () => {
+    const user = auth.currentUser;
+    if (!user) return;
+    try {
+      const uSnap = await getDoc(doc(db, 'users', user.uid));
+      const uData = uSnap.exists() ? (uSnap.data() || {}) : {};
+      const state = normalizeCm(uData.creatorMilestones);
+      if (!state.initialized) {
+        const [pRes, rRes, sRes] = await Promise.allSettled([
+          getDocs(query(collection(db, 'posts'), where('uid', '==', user.uid))),
+          getDocs(query(collection(db, 'reels'), where('uid', '==', user.uid))),
+          getDocs(query(collection(db, 'stories'), where('uid', '==', user.uid)))
+        ]);
+        state.totalPosts = Math.max(state.totalPosts, pRes.status === 'fulfilled' ? pRes.value.size : Number(uData.postCount || 0));
+        state.totalReels = Math.max(state.totalReels, rRes.status === 'fulfilled' ? rRes.value.size : 0);
+        const dateSet = new Set(state.storyDates || []);
+        (uData.weeklyMission?.storyDays || []).forEach(d => { if (/^\d{4}-\d{2}-\d{2}$/.test(d)) dateSet.add(d); });
+        if (sRes.status === 'fulfilled') {
+          sRes.value.forEach(sd => {
+            const ts = sd.data()?.timestamp;
+            const ms = ts?.toMillis ? ts.toMillis() : (typeof ts === 'number' ? ts : 0);
+            if (ms > 0) dateSet.add(dateKeyOffset(0, ms));
+          });
+        }
+        state.storyDates = Array.from(dateSet).sort();
+        state.lastStoryDate = state.storyDates[state.storyDates.length - 1] || '';
+        state.initialized = true;
+      }
+      const ev = evalMilestonesV3(state, Date.now());
+      cmStateV3 = state;
+      if (!uData.creatorMilestones?.initialized || ev.changed) {
+        await setDoc(doc(db, 'users', user.uid), { creatorMilestones: state }, { merge: true }).catch(() => {});
+      }
+      renderMilestonesV3();
+    } catch (e) {
+      const listEl = document.getElementById('vb-cm-list');
+      if (listEl && !cmStateV3) listEl.innerHTML = '<p style="text-align:center;color:#ef4444;font-size:12px;padding:16px;">Could not load missions. Check your connection.</p>';
+    }
+  };
+
+  window.vbRecordCreatorMilestone = async (type) => {
+    const user = auth.currentUser;
+    if (!user || !['post', 'reel', 'story'].includes(type)) return;
+    if (!cmStateV3 || !cmStateV3.initialized) await window.vbLoadCreatorMilestones();
+    if (!cmStateV3) cmStateV3 = defaultCmState();
+    const nowMs = Date.now();
+    const todayKey = dateKeyOffset(0, nowMs);
+    if (type === 'post') { cmStateV3.totalPosts += 1; window.vbAwardActivityXp(15, 'Post Upload'); }
+    else if (type === 'reel') { cmStateV3.totalReels += 1; window.vbAwardActivityXp(20, 'Reel Upload'); }
+    else if (type === 'story') {
+      const sSet = new Set(cmStateV3.storyDates || []);
+      sSet.add(todayKey);
+      cmStateV3.storyDates = Array.from(sSet).sort().slice(-120);
+      cmStateV3.lastStoryDate = todayKey;
+      window.vbAwardActivityXp(10, 'Story Upload');
+    }
+    const ev = evalMilestonesV3(cmStateV3, nowMs);
+    await setDoc(doc(db, 'users', user.uid), { creatorMilestones: cmStateV3 }, { merge: true }).catch(() => {});
+    renderMilestonesV3();
+    if (ev.newlyCompleted.length > 0) {
+      const first = ev.newlyCompleted[0];
+      window.showToast(`🎉 Mission Complete (${first.title})! Open Wallet within 24h to claim ₹${first.rupees}!`);
+    }
+  };
+
+  window.vbClaimCreatorMilestone = async (milestoneId) => {
+    const user = auth.currentUser;
+    if (!user || !milestoneId) return;
+    const def = CREATOR_MILESTONES_V3.find(x => x.id === milestoneId);
+    if (!def) return;
+    if (!navigator.onLine) return window.showToast('Please connect to the internet to claim rewards.');
+    if (cmClaimingV3.has(milestoneId)) return;
+
+    cmClaimingV3.add(milestoneId);
+    renderMilestonesV3();
+    try {
+      const txResult = await runTransaction(db, async (transaction) => {
+        const userRef = doc(db, 'users', user.uid);
+        const snap = await transaction.get(userRef);
+        if (!snap.exists()) throw new Error('USER_NOT_FOUND');
+        const uData = snap.data() || {};
+        const state = normalizeCm(uData.creatorMilestones);
+        const nowMs = Date.now();
+        const activeStreak = calcStreak(state.storyDates, nowMs);
+        state.storyStreak = activeStreak;
+        const m = state.milestones[milestoneId];
+        if (!m) throw new Error('INVALID_MILESTONE');
+        if (m.status === 'claimed') throw new Error('ALREADY_CLAIMED');
+        if (m.status === 'expired') throw new Error('EXPIRED');
+        if (getProgressV3(state, def, activeStreak) < def.target && m.status !== 'claimable') throw new Error('NOT_COMPLETED');
+        if (!m.completedAt) { m.completedAt = nowMs; m.expiresAt = nowMs + EXPIRE_MS; m.status = 'claimable'; }
+        if (m.expiresAt && nowMs >= m.expiresAt) {
+          m.status = 'expired'; m.expiredAt = nowMs; state.updatedAt = nowMs;
+          transaction.update(userRef, { creatorMilestones: state });
+          return { expired: true, state };
+        }
+        // Instant claim — no 5-day story streak gate required!
+        m.status = 'claimed'; m.claimedAt = nowMs; state.updatedAt = nowMs;
+        const newBalance = Number(uData.walletBalance || 0) + def.coins;
+        transaction.update(userRef, { walletBalance: newBalance, creatorMilestones: state });
+        return { expired: false, newBalance, state, nowMs };
+      });
+
+      cmStateV3 = txResult.state;
+      if (txResult.expired) {
+        window.showToast('⌛ 24-hour claim window expired for this reward.');
+      } else {
+        if (typeof window.vbSyncWalletBalance === 'function') window.vbSyncWalletBalance(txResult.newBalance);
+        addDoc(collection(db, `users/${user.uid}/transactions`), {
+          title: `Milestone Reward: ${def.labelEn} (₹${def.rupees})`,
+          amount: def.coins, type: 'earn', status: 'Paid', timestamp: txResult.nowMs
+        }).catch(() => {});
+        window.showToast(`🎉 Claimed ₹${def.rupees} (${def.coins.toLocaleString()} Coins) to your Wallet!`);
+      }
+    } catch (e) {
+      const msg = String(e?.message || '');
+      if (msg === 'ALREADY_CLAIMED') window.showToast('You have already claimed this one-time reward.');
+      else if (msg === 'EXPIRED') window.showToast('⌛ 24-hour claim window expired.');
+      else if (msg === 'NOT_COMPLETED') window.showToast('Complete this milestone first to claim.');
+      else window.showToast('Could not claim reward. Please try again.');
+    } finally {
+      cmClaimingV3.delete(milestoneId);
+      renderMilestonesV3();
+    }
+  };
+
+  /* =========================================================
+     UPDATES 2, 3, 8 & 10: WITHDRAWAL RULES, 15-DAY STREAK,
+     10% CHARGE, UPI-ONLY KYC, LEVEL LIMITS & LIVE TRACKING
+     ========================================================= */
+  let myWithdrawRequests = [];
+  let withdrawLiveUnsub = null;
+
+  function normalizeWithdrawStatus(raw) {
+    const s = String(raw || 'Pending');
+    if (s === 'Verified' || s === 'Paid') return 'Paid';
+    if (s === 'Processing' || s === 'In Progress') return 'Processing';
+    if (s === 'Rejected') return 'Rejected';
+    return 'Pending';
+  }
+
+  function hasActiveUnpaidWithdrawal() {
+    return myWithdrawRequests.some(r => {
+      const st = normalizeWithdrawStatus(r.status);
+      return st === 'Pending' || st === 'Processing';
+    });
+  }
+
+  function buildLiveWithdrawalCardHTML(req) {
+    const st = normalizeWithdrawStatus(req.status);
+    const gross = Number(req.grossAmountINR ?? req.amountINR ?? (Number(req.amountCoins || 0) / 100));
+    const fee = req.feeINR !== undefined ? Number(req.feeINR) : Number((gross * WITHDRAW_FEE_PERCENT / 100).toFixed(2));
+    const net = req.netAmountINR !== undefined ? Number(req.netAmountINR) : Number((gross - fee).toFixed(2));
+    const upi = req.upiId || req.phone || 'N/A';
+    const dt = req.timestamp ? new Date(req.timestamp).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+
+    const chipCls = st.toLowerCase();
+    const chipLabel = st === 'Paid' ? '<i class="fa-solid fa-circle-check"></i> Paid'
+      : st === 'Processing' ? '<i class="fa-solid fa-spinner fa-spin"></i> Processing'
+      : st === 'Rejected' ? '<i class="fa-solid fa-circle-xmark"></i> Rejected'
+      : '<i class="fa-solid fa-clock"></i> Pending';
+
+    const s1 = st === 'Pending' ? 'current' : 'done';
+    const s2 = st === 'Processing' ? 'current is-proc' : (st === 'Paid' ? 'done' : '');
+    const s3 = st === 'Paid' ? 'done' : '';
+
+    const stepperHtml = st === 'Rejected'
+      ? `<div class="vb-wd-rejected-note"><i class="fa-solid fa-rotate-left"></i> Request was rejected. ${Number(req.amountCoins || 0).toLocaleString()} Coins have been refunded to your wallet.</div>`
+      : `
+        <div class="vb-wd-stepper">
+          <div class="vb-wd-step ${s1}">
+            <div class="vb-wd-step-circle">${s1 === 'done' ? '<i class="fa-solid fa-check"></i>' : '1'}</div>
+            <div class="vb-wd-step-lbl">Pending</div>
+          </div>
+          <div class="vb-wd-step ${s2}">
+            <div class="vb-wd-step-circle">${s2 === 'done' ? '<i class="fa-solid fa-check"></i>' : (st === 'Processing' ? '<i class="fa-solid fa-gear fa-spin"></i>' : '2')}</div>
+            <div class="vb-wd-step-lbl">Processing</div>
+          </div>
+          <div class="vb-wd-step ${s3}">
+            <div class="vb-wd-step-circle">${s3 === 'done' ? '<i class="fa-solid fa-check"></i>' : '3'}</div>
+            <div class="vb-wd-step-lbl">Paid</div>
+          </div>
+        </div>`;
+
+    return `
+      <div class="vb-wd-track-card status-${chipCls}">
+        <div class="vb-wd-track-head">
+          <div>
+            <div class="vb-wd-track-amt">₹${net.toFixed(2)} <small style="font-size:11.5px;font-weight:700;color:#64748b;">Net Payout</small></div>
+            <div class="vb-wd-track-sub">${st === 'Pending' || st === 'Processing' ? '<span class="vb-live-pulse-dot" style="margin-right:5px;"></span>Live Tracking • ' : ''}${esc(dt)}</div>
+          </div>
+          <span class="vb-wd-status-chip ${chipCls}">${chipLabel}</span>
+        </div>
+        ${stepperHtml}
+        <div class="vb-wd-track-grid">
+          <div><span>UPI ID</span><strong>${esc(upi)}</strong></div>
+          <div><span>Account Holder</span><strong>${esc(req.fullName || 'User')}</strong></div>
+          <div><span>Requested (Gross)</span><strong>₹${gross.toFixed(2)} (${Number(req.amountCoins || 0).toLocaleString()} 🪙)</strong></div>
+          <div><span>10% Server &amp; Transparency Fee</span><strong style="color:#dc2626;">-₹${fee.toFixed(2)}</strong></div>
+        </div>
+      </div>`;
+  }
+
+  window.vbRenderLiveWithdrawalTracking = () => {
+    const liveBox = document.getElementById('vb-live-withdraw-tracker');
+    const histBox = document.getElementById('vb-history-withdrawals-container');
+    const activeReq = myWithdrawRequests.find(r => ['Pending', 'Processing'].includes(normalizeWithdrawStatus(r.status)));
+
+    if (liveBox) {
+      if (activeReq) {
+        liveBox.classList.remove('hidden');
+        liveBox.innerHTML = buildLiveWithdrawalCardHTML(activeReq);
+      } else {
+        liveBox.classList.add('hidden');
+        liveBox.innerHTML = '';
+      }
+    }
+
+    if (histBox) {
+      if (!myWithdrawRequests.length) {
+        histBox.innerHTML = '<div style="text-align:center;padding:18px;background:#fff;border-radius:16px;border:1px dashed rgba(212,175,55,.4);color:#8892a6;font-size:12.5px;">No withdrawal requests yet.</div>';
+      } else {
+        histBox.innerHTML = myWithdrawRequests.slice(0, 15).map(buildLiveWithdrawalCardHTML).join('');
+      }
+    }
+
+    window.vbRefreshWalletEligibilityUI();
+  };
+
+  window.vbRefreshWalletEligibilityUI = () => {
+    const streak = window.vbGetCurrentStoryStreak();
+    const lvl = window.vbGetUserLevelInfo(auth.currentUser?.uid);
+    const unlocked = streak >= WITHDRAW_REQUIRED_STREAK;
+    const activeLock = hasActiveUnpaidWithdrawal();
+
+    const badge = document.getElementById('vb-wd-streak-badge');
+    const fill = document.getElementById('vb-wd-streak-fill');
+    const sub = document.getElementById('vb-wd-streak-sub');
+    const lvlEl = document.getElementById('vb-wd-level-badge');
+    const mainBtn = document.getElementById('vb-main-withdraw-btn');
+
+    if (badge) {
+      badge.className = `vb-wd-streak-badge ${unlocked ? 'unlocked' : 'locked'}`;
+      badge.textContent = unlocked ? `${streak} Days • Unlocked ✓` : `${streak} / ${WITHDRAW_REQUIRED_STREAK} Days`;
+    }
+    if (fill) fill.style.width = `${Math.min(100, Math.round((streak / WITHDRAW_REQUIRED_STREAK) * 100))}%`;
+    if (sub) {
+      sub.textContent = unlocked
+        ? 'Your 15-day Story Streak is active! You are eligible to withdraw.'
+        : `Complete ${Math.max(0, WITHDRAW_REQUIRED_STREAK - streak)} more consecutive story day(s) to unlock withdrawals.`;
+    }
+    if (lvlEl) {
+      lvlEl.innerHTML = `<i class="fa-solid ${lvl.icon}"></i> Level ${lvl.level} (${lvl.name}) • Limit: <b>${lvl.limitLabel}</b>`;
+    }
+    if (mainBtn) {
+      mainBtn.classList.toggle('is-locked', activeLock || !unlocked);
+      if (activeLock) {
+        mainBtn.innerHTML = '<i class="fa-solid fa-clock"></i> Withdrawal Active • Track Live';
+      } else if (!unlocked) {
+        mainBtn.innerHTML = `<i class="fa-solid fa-lock"></i> Need 15-Day Story Streak (${streak}/15)`;
+      } else {
+        mainBtn.innerHTML = 'Withdraw via UPI <i class="fa-solid fa-arrow-right"></i>';
+      }
+    }
+  };
+
+  window.vbUpdateWithdrawFeePreview = () => {
+    const amtInput = document.getElementById('withdraw-amount');
+    const raw = parseFloat(amtInput?.value || '0');
+    const gross = (isFinite(raw) && raw > 0) ? raw : 0;
+    const fee = Number((gross * WITHDRAW_FEE_PERCENT / 100).toFixed(2));
+    const net = Math.max(0, Number((gross - fee).toFixed(2)));
+    const gEl = document.getElementById('vb-wd-calc-gross');
+    const fEl = document.getElementById('vb-wd-calc-fee');
+    const nEl = document.getElementById('vb-wd-calc-net');
+    if (gEl) gEl.textContent = `₹${gross.toFixed(2)}`;
+    if (fEl) fEl.textContent = `-₹${fee.toFixed(2)}`;
+    if (nEl) nEl.textContent = `₹${net.toFixed(2)}`;
+  };
+
+  async function getFreshWalletCoins(uid) {
+    const snap = await getDoc(doc(db, 'users', uid));
+    return snap.exists() ? Number(snap.data()?.walletBalance || 0) : 0;
+  }
+
+  window.requestWithdraw = async () => {
+    const user = auth.currentUser;
+    if (!user) return;
+
+    if (hasActiveUnpaidWithdrawal()) {
+      window.showToast('You already have an active withdrawal. Please wait until it is marked Paid.');
+      document.getElementById('vb-live-withdraw-tracker')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
+
+    const streak = window.vbGetCurrentStoryStreak();
+    if (streak < WITHDRAW_REQUIRED_STREAK) {
+      window.showToast(`At least a 15-day consecutive Story Streak is required to withdraw (Current: ${streak}/15 days).`);
+      return;
+    }
+
+    const lvl = window.vbGetUserLevelInfo(user.uid);
+    const coins = await getFreshWalletCoins(user.uid);
+    if (typeof window.vbSyncWalletBalance === 'function') window.vbSyncWalletBalance(coins);
+    const availINR = Math.floor((coins / 100) * 100) / 100;
+
+    if (availINR < lvl.minWithdraw) {
+      window.showToast(`Level ${lvl.level} minimum withdrawal is ₹${lvl.minWithdraw}. Your available balance is ₹${availINR.toFixed(2)}.`);
+      return;
+    }
+
+    try {
+      const qSnap = await getDocs(query(collection(db, 'withdraw_requests'), where('uid', '==', user.uid)));
+      const hasUnpaid = qSnap.docs.some(d => ['Pending', 'Processing', 'In Progress'].includes(d.data()?.status || 'Pending'));
+      if (hasUnpaid) {
+        window.showToast('An unpaid withdrawal is already in progress. Wait until it is Paid.');
+        return;
+      }
+    } catch (e) {}
+
+    const maxAllowed = lvl.maxWithdraw === Infinity ? availINR : Math.min(availINR, lvl.maxWithdraw);
+    const pill = document.getElementById('vb-withdraw-limit-pill');
+    const amtInput = document.getElementById('withdraw-amount');
+    const hint = document.getElementById('vb-withdraw-amount-hint');
+
+    if (pill) {
+      pill.innerHTML = `<i class="fa-solid ${lvl.icon}"></i> <b>Level ${lvl.level} (${lvl.name})</b> • Allowed Range: <b>${lvl.limitLabel}</b><br>Available Balance: <b>₹${availINR.toFixed(2)}</b> (${coins.toLocaleString()} Coins)`;
+    }
+    if (amtInput) {
+      amtInput.min = String(lvl.minWithdraw);
+      amtInput.max = String(Math.floor(maxAllowed));
+      amtInput.value = String(Math.floor(maxAllowed));
+    }
+    if (hint) {
+      hint.textContent = lvl.maxWithdraw === Infinity
+        ? `Enter ₹${lvl.minWithdraw} or more (up to ₹${Math.floor(availINR)} available).`
+        : `Enter between ₹${lvl.minWithdraw} and ₹${Math.floor(maxAllowed)} (Level ${lvl.level} limit).`;
+    }
+    window.vbUpdateWithdrawFeePreview();
+    document.getElementById('withdraw-kyc-modal')?.classList.remove('hidden');
+  };
+
+  function bindV3WithdrawForm() {
+    const oldForm = document.getElementById('withdraw-kyc-form');
+    if (!oldForm || oldForm.dataset.vbV3Bound === '1') return;
+    const newForm = oldForm.cloneNode(true);
+    newForm.dataset.vbV3Bound = '1';
+    oldForm.parentNode.replaceChild(newForm, oldForm);
+
+    newForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const user = auth.currentUser;
+      if (!user) return;
+
+      const fullName = document.getElementById('withdraw-fullname')?.value.trim() || '';
+      const upiId = document.getElementById('withdraw-upi')?.value.trim() || '';
+      const amountINR = parseFloat(document.getElementById('withdraw-amount')?.value || '0');
+
+      if (!fullName) return window.showToast('Please enter your full name.');
+      if (!upiId || !upiId.includes('@') || upiId.length < 5) return window.showToast('Please enter a valid UPI ID (e.g. name@upi).');
+      if (!isFinite(amountINR) || amountINR <= 0) return window.showToast('Please enter a valid withdrawal amount.');
+
+      const streak = window.vbGetCurrentStoryStreak();
+      if (streak < WITHDRAW_REQUIRED_STREAK) {
+        return window.showToast(`15-day Story Streak required to withdraw (${streak}/15 days).`);
+      }
+
+      const lvl = window.vbGetUserLevelInfo(user.uid);
+      if (amountINR < lvl.minWithdraw) {
+        return window.showToast(`Level ${lvl.level} minimum withdrawal is ₹${lvl.minWithdraw}.`);
+      }
+      if (lvl.maxWithdraw !== Infinity && amountINR > lvl.maxWithdraw) {
+        return window.showToast(`Level ${lvl.level} maximum withdrawal is ₹${lvl.maxWithdraw} per request.`);
+      }
+
+      const submitBtn = newForm.querySelector('button[type="submit"]');
+      if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = 'Submitting...'; }
+
+      try {
+        const existingSnap = await getDocs(query(collection(db, 'withdraw_requests'), where('uid', '==', user.uid)));
+        const activeExists = existingSnap.docs.some(d => ['Pending', 'Processing', 'In Progress'].includes(d.data()?.status || 'Pending'));
+        if (activeExists) throw new Error('ACTIVE_REQUEST');
+
+        const freshCoins = await getFreshWalletCoins(user.uid);
+        const requestedCoins = Math.round(amountINR * 100);
+        if (requestedCoins > freshCoins) throw new Error('INSUFFICIENT_BALANCE');
+
+        const feeINR = Number((amountINR * WITHDRAW_FEE_PERCENT / 100).toFixed(2));
+        const netAmountINR = Number((amountINR - feeINR).toFixed(2));
+        const nowMs = Date.now();
+
+        const txRef = await addDoc(collection(db, `users/${user.uid}/transactions`), {
+          title: `UPI Withdrawal (Net ₹${netAmountINR.toFixed(2)} after 10% fee)`,
+          amount: requestedCoins,
+          type: 'spend',
+          status: 'Pending',
+          upiId,
+          grossAmountINR: amountINR.toFixed(2),
+          feeINR: feeINR.toFixed(2),
+          netAmountINR: netAmountINR.toFixed(2),
+          timestamp: nowMs
+        });
+
+        await addDoc(collection(db, 'withdraw_requests'), {
+          uid: user.uid,
+          fullName,
+          upiId,
+          userLevel: lvl.level,
+          amountCoins: requestedCoins,
+          grossAmountINR: amountINR.toFixed(2),
+          feePercent: WITHDRAW_FEE_PERCENT,
+          feeINR: feeINR.toFixed(2),
+          netAmountINR: netAmountINR.toFixed(2),
+          amountINR: netAmountINR.toFixed(2),
+          feeReason: 'Platform transparency & server maintenance costs',
+          status: 'Pending',
+          transactionId: txRef.id,
+          timestamp: nowMs,
+          updatedAt: nowMs
+        });
+
+        const newWallet = Math.max(0, freshCoins - requestedCoins);
+        await updateDoc(doc(db, 'users', user.uid), { walletBalance: newWallet });
+        if (typeof window.vbSyncWalletBalance === 'function') window.vbSyncWalletBalance(newWallet);
+
+        document.getElementById('withdraw-kyc-modal')?.classList.add('hidden');
+        document.getElementById('withdraw-success-modal')?.classList.remove('hidden');
+        newForm.reset();
+        window.switchUwTab('history');
+        setTimeout(() => document.getElementById('withdraw-success-modal')?.classList.add('hidden'), 3000);
+        window.showToast('✅ Withdrawal request submitted! Track status live in Wallet.');
+      } catch (err) {
+        if (err.message === 'ACTIVE_REQUEST') window.showToast('You already have an unpaid withdrawal. Wait until it is Paid.');
+        else if (err.message === 'INSUFFICIENT_BALANCE') window.showToast('Insufficient wallet balance for this amount.');
+        else { console.error(err); window.showToast('Failed to submit withdrawal. Please try again.'); }
+      } finally {
+        if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = 'Submit Withdrawal Request'; }
+      }
+    });
+  }
+
+  function startLiveWithdrawalListener(user) {
+    if (withdrawLiveUnsub) { withdrawLiveUnsub(); withdrawLiveUnsub = null; }
+    myWithdrawRequests = [];
+    if (!user) return;
+    withdrawLiveUnsub = onSnapshot(query(collection(db, 'withdraw_requests'), where('uid', '==', user.uid)), (snap) => {
+      myWithdrawRequests = snap.docs
+        .map(d => ({ id: d.id, ...d.data() }))
+        .sort((a, b) => Number(b.timestamp || 0) - Number(a.timestamp || 0));
+      window.vbRenderLiveWithdrawalTracking();
+    }, (err) => console.warn('Withdrawal live listener warning:', err));
+  }
+
+  window.copyUpiText = async (upi) => {
+    try { await navigator.clipboard.writeText(upi); window.showToast(`📋 Copied UPI: ${upi}`); }
+    catch (e) { window.showToast(upi); }
+  };
+
+  window.loadAdminWithdrawals = async () => {
+    const container = document.getElementById('admin-withdrawals-list');
+    if (!container) return;
+    container.innerHTML = '<div class="spinner" style="margin:20px auto;"></div>';
+    try {
+      const snap = await getDocs(query(collection(db, 'withdraw_requests'), orderBy('timestamp', 'desc')));
+      container.innerHTML = '';
+      if (snap.empty) {
+        container.innerHTML = '<p style="text-align:center;color:#8892a6;padding:20px;">No withdrawal requests.</p>';
+        return;
+      }
+      snap.forEach(docSnap => {
+        const data = docSnap.data();
+        const st = normalizeWithdrawStatus(data.status);
+        const gross = Number(data.grossAmountINR ?? data.amountINR ?? (Number(data.amountCoins || 0) / 100));
+        const fee = data.feeINR !== undefined ? Number(data.feeINR) : Number((gross * WITHDRAW_FEE_PERCENT / 100).toFixed(2));
+        const net = data.netAmountINR !== undefined ? Number(data.netAmountINR) : Number((gross - fee).toFixed(2));
+        const upi = data.upiId || data.phone || 'N/A';
+        const dt = data.timestamp ? new Date(data.timestamp).toLocaleString('en-US') : '';
+
+        const card = document.createElement('div');
+        card.className = `vb-wd-track-card status-${st.toLowerCase()}`;
+        card.innerHTML = `
+          <div class="vb-wd-track-head">
+            <div>
+              <div style="font-weight:800;font-size:15px;color:#0f172a;">${esc(data.fullName || 'Unknown User')} <span class="vb-level-pill lvl-${data.userLevel || 1}">LVL ${data.userLevel || 1}</span></div>
+              <div style="font-size:12px;color:#475569;margin-top:4px;display:flex;align-items:center;gap:6px;">
+                <span>UPI: <b>${esc(upi)}</b></span>
+                <button type="button" onclick="window.copyUpiText('${esc(upi).replace(/'/g, "\\'")}')" style="border:1px solid #cbd5e1;background:#f8fafc;border-radius:6px;padding:2px 7px;font-size:10.5px;cursor:pointer;">Copy</button>
+              </div>
+              <div style="font-size:11px;color:#64748b;margin-top:3px;">${esc(dt)}</div>
+            </div>
+            <span class="vb-wd-status-chip ${st.toLowerCase()}">${st}</span>
+          </div>
+          <div class="vb-wd-track-grid" style="margin-bottom:10px;">
+            <div><span>Gross Requested</span><strong>₹${gross.toFixed(2)} (${Number(data.amountCoins || 0).toLocaleString()} 🪙)</strong></div>
+            <div><span>10% Charge</span><strong style="color:#dc2626;">-₹${fee.toFixed(2)}</strong></div>
+            <div><span>Net Payable to UPI</span><strong style="color:#059669;font-size:14px;">₹${net.toFixed(2)}</strong></div>
+            <div><span>Status</span><strong>${st}</strong></div>
+          </div>
+          <div class="vb-admin-wd-actions" style="display:flex;gap:8px;flex-wrap:wrap;"></div>`;
+
+        const act = card.querySelector('.vb-admin-wd-actions');
+        if (st === 'Pending') {
+          const procBtn = document.createElement('button');
+          procBtn.className = 'action-btn';
+          procBtn.style.cssText = 'flex:1;background:#2563eb !important;color:#fff !important;border:0 !important;';
+          procBtn.textContent = 'Mark Processing';
+          procBtn.onclick = () => window.resolveWithdrawal(docSnap.id, data, 'Processing');
+          act.appendChild(procBtn);
+        }
+        if (st === 'Pending' || st === 'Processing') {
+          const paidBtn = document.createElement('button');
+          paidBtn.className = 'action-btn';
+          paidBtn.style.cssText = 'flex:1;background:#059669 !important;color:#fff !important;border:0 !important;';
+          paidBtn.textContent = 'Mark Paid';
+          paidBtn.onclick = () => window.resolveWithdrawal(docSnap.id, data, 'Paid');
+
+          const rejBtn = document.createElement('button');
+          rejBtn.className = 'action-btn';
+          rejBtn.style.cssText = 'flex:1;background:#dc2626 !important;color:#fff !important;border:0 !important;';
+          rejBtn.textContent = 'Reject & Refund';
+          rejBtn.onclick = () => window.resolveWithdrawal(docSnap.id, data, 'Rejected');
+
+          act.append(paidBtn, rejBtn);
+        }
+        container.appendChild(card);
+      });
+    } catch (e) {
+      console.error(e);
+      container.innerHTML = '<p style="text-align:center;color:#ef4444;">Failed to load withdrawal requests.</p>';
+    }
+  };
+
+  window.resolveWithdrawal = async (requestId, data, newStatus) => {
+    try {
+      const requestRef = doc(db, 'withdraw_requests', requestId);
+      const fresh = await getDoc(requestRef);
+      const curSt = normalizeWithdrawStatus(fresh.data()?.status);
+      if (!fresh.exists() || curSt === 'Paid' || curSt === 'Rejected') {
+        window.showToast('This request is already finalized.');
+        return window.loadAdminWithdrawals();
+      }
+      await updateDoc(requestRef, { status: newStatus, updatedAt: Date.now(), ...(newStatus === 'Paid' || newStatus === 'Rejected' ? { resolvedAt: Date.now() } : {}) });
+      if (data.transactionId) {
+        await updateDoc(doc(db, `users/${data.uid}/transactions`, data.transactionId), { status: newStatus }).catch(() => {});
+      }
+      if (newStatus === 'Rejected') {
+        const userRef = doc(db, 'users', data.uid);
+        const userSnap = await getDoc(userRef);
+        if (userSnap.exists()) {
+          const refundCoins = Number(data.amountCoins || 0);
+          await updateDoc(userRef, { walletBalance: Number(userSnap.data().walletBalance || 0) + refundCoins });
+          await addDoc(collection(db, `users/${data.uid}/transactions`), {
+            title: 'Withdrawal Refund', amount: refundCoins, type: 'earn', status: 'Rejected', timestamp: Date.now()
+          });
+        }
+      }
+      window.showToast(
+        newStatus === 'Processing' ? 'Status updated to Processing (Live).'
+        : newStatus === 'Paid' ? 'Withdrawal marked as Paid!'
+        : 'Withdrawal rejected and coins refunded.'
+      );
+      window.loadAdminWithdrawals();
+    } catch (e) {
+      console.error(e);
+      window.showToast('Could not update withdrawal status.');
+    }
+  };
+
+  // Boot & Profile Sync
+  bindV3WithdrawForm();
+  let _lvlRaf = null;
+  new MutationObserver(() => {
+    if (_lvlRaf) return;
+    _lvlRaf = requestAnimationFrame(() => {
+      _lvlRaf = null;
+      if (document.getElementById('profile-page')?.classList.contains('active')) {
+        window.vbRenderProfileLevelUI();
+      }
+    });
+  }).observe(document.body, { childList: true, subtree: true });
+
+  onAuthStateChanged(auth, (user) => {
+    if (user) {
+      window.vbLoadCreatorMilestones();
+      startLiveWithdrawalListener(user);
+      setTimeout(() => {
+        const info = window.vbGetUserLevelInfo(user.uid);
+        myLastKnownLevel = info.level;
+        window.vbRenderProfileLevelUI();
+        window.vbRefreshWalletEligibilityUI();
+        if (window.vbAllAds && window.vbAllAds.length) window.vbFillAllAdSlots();
+      }, 900);
+    } else {
+      cmStateV3 = null;
+      myLastKnownLevel = null;
+      window._vbCreatorMilestoneReady = false;
+      window.vbStopMilestoneTicker();
+      window.vbUpdateTopMissionDot();
+      startLiveWithdrawalListener(null);
+    }
+  });
 })();

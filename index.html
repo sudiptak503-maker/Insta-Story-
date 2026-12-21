@@ -15,15 +15,11 @@
   <div class="splash-particles">
     <span></span><span></span><span></span><span></span><span></span><span></span>
   </div>
-  <div class="splash-center">
-    <div class="splash-emblem-wrap">
-      <div class="splash-ring-outer"></div>
-      <div class="splash-ring-inner"></div>
-      <div class="splash-emblem">
-        <span class="splash-v">V</span>
-      </div>
+  <div class="splash-center splash-text-only">
+    <div class="splash-wordmark" aria-label="Vibely">
+      <span style="--i:0">V</span><span style="--i:1">i</span><span style="--i:2">b</span><span style="--i:3">e</span><span style="--i:4">l</span><span style="--i:5">y</span>
     </div>
-    <div class="splash-logo">Vibely</div>
+    <div class="splash-underline"></div>
     <div class="splash-tagline">CONNECT • CREATE • SHINE</div>
     <div class="splash-loader-track"><div class="splash-loader-bar"></div></div>
   </div>
@@ -47,20 +43,19 @@
       </div>
     </div>
     <div id="offline-title" class="offline-title">No Internet Connection</div>
-    <p class="offline-msg-bn">আপনার ইন্টারনেট সংযোগ বন্ধ রয়েছে। Vibely ব্যবহার করতে অনুগ্রহ করে আপনার মোবাইল ডেটা বা Wi-Fi অন করুন।</p>
-    <p class="offline-msg-en">Please turn on Mobile Data or Wi-Fi to continue using Vibely.</p>
+    <p class="offline-msg-en">Your internet connection is turned off. Please enable Mobile Data or Wi-Fi to continue using Vibely.</p>
     <div id="offline-status-pill" class="offline-status-pill">
       <span class="offline-dot"></span>
-      <span id="offline-status-text">Offline • ইন্টারনেট অন করুন</span>
+      <span id="offline-status-text">Offline • Turn on internet</span>
     </div>
-    <button type="button" id="offline-retry-btn" class="offline-retry-btn" onclick="window.vbRetryConnection()">Try Again / পুনরায় চেষ্টা করুন</button>
+    <button type="button" id="offline-retry-btn" class="offline-retry-btn" onclick="window.vbRetryConnection()">Try Again</button>
     <button type="button" id="offline-open-library-btn" class="offline-mode-btn" onclick="if(window.vbOffline){window.vbOffline.openDrawer();}else{alert('Offline library is loading, please try again.');}">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
         <polyline points="7 10 12 15 17 10"></polyline>
         <line x1="12" y1="15" x2="12" y2="3"></line>
       </svg>
-      <span>অফলাইন ভিডিও দেখুন (<span id="offline-saved-count-label">0</span>)</span>
+      <span>Watch Offline Videos (<span id="offline-saved-count-label">0</span>)</span>
     </button>
   </div>
 </div>
@@ -75,13 +70,13 @@
       </div>
     </div>
     <h2 id="shutdown-screen-title">App Temporarily Closed</h2>
-    <p id="shutdown-screen-message">অ্যাপটি বর্তমানে রক্ষণাবেক্ষণ (Maintenance) কাজের জন্য সাময়িকভাবে বন্ধ রয়েছে। খুব শীঘ্রই আবার চালু হবে। সাথে থাকার জন্য ধন্যবাদ!</p>
+    <p id="shutdown-screen-message">The app is temporarily closed for scheduled maintenance. We will be back online shortly. Thank you for your patience!</p>
     <div class="shutdown-status-pill">
       <span class="offline-dot"></span>
       <span>Maintenance Mode • App Shutdown Active</span>
     </div>
     <button type="button" id="shutdown-check-btn" class="shutdown-primary-btn" onclick="window.vbCheckShutdownStatus()">
-      <i class="fa-solid fa-rotate"></i> Check Again / পুনরায় চেক করুন
+      <i class="fa-solid fa-rotate"></i> Check Again
     </button>
     <button type="button" id="shutdown-admin-login-btn" class="shutdown-ghost-btn" onclick="window.vbOpenAdminLoginFromShutdown()">
       <i class="fa-solid fa-shield-halved"></i> Admin Login
@@ -147,11 +142,19 @@
 
 <!-- REELS -->
 <div id="reels-page" class="page" style="height:100vh;overflow:hidden;background:#0a0a15;position:relative;">
-<div class="top-bar reels-topbar" style="position:absolute;top:0;left:0;z-index:1000;width:100%;min-height:64px;box-sizing:border-box;display:flex;align-items:center;gap:14px;padding:10px 16px;background:rgba(10,10,21,.94);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:none;box-shadow:0 4px 18px rgba(0,0,0,.22);">
-<button type="button" aria-label="Back to Home" title="Back to Home" onclick="navigateTo('home')" style="flex:0 0 42px;width:42px;height:42px;display:flex;align-items:center;justify-content:center;border:1px solid rgba(255,255,255,.24);border-radius:50%;background:rgba(255,255,255,.12);color:#fff;font-size:20px;cursor:pointer;">
+<div class="top-bar reels-topbar vb-reels-nav-topbar">
+<button type="button" class="vb-reels-back-btn" aria-label="Back to Home" title="Back to Home" onclick="navigateTo('home')">
 <i class="fa-solid fa-arrow-left"></i>
 </button>
-<h2 style="margin:0;color:#fff;font-size:20px;font-weight:700;text-shadow:none;flex:1;">Reels</h2>
+<div class="vb-reels-tab-group" role="tablist" aria-label="Reels Feed">
+  <button type="button" id="reels-tab-foryou" class="vb-reels-tab active" onclick="window.vbSwitchReelsTab('foryou')">For You</button>
+  <button type="button" id="reels-tab-following" class="vb-reels-tab" onclick="window.vbSwitchReelsTab('following')">Following</button>
+</div>
+<button type="button" id="reels-tab-offline" class="vb-reels-offline-tab" aria-label="Offline Videos" title="Offline Videos" onclick="window.vbOpenOfflineFromReels()">
+  <i class="fa-solid fa-cloud-arrow-down"></i>
+  <span>Offline</span>
+  <span id="vb-reels-offline-badge" class="vb-reels-offline-badge">0</span>
+</button>
 </div>
 <div id="reels-feed-container"></div>
 </div>
@@ -241,6 +244,7 @@
 <button class="action-btn" onclick="window.openEditProfile()">Edit Profile</button>
 <button id="adminPanelBtn" class="action-btn" style="background:#ef4444;color:#fff;display:none;" onclick="navigateTo('admin-panel')"><i class="fa-solid fa-shield-halved"></i> Admin Panel</button>
 </div>
+<div id="vb-profile-level-card" class="vb-level-card"></div>
 <div id="profile-highlights-bar" class="vb-highlights-bar hidden"></div>
 <div class="profile-tabs" id="custom-profile-tabs">
 <div class="profile-tab active" id="tab-posts" onclick="window.switchProfileTab('posts')"><i class="fa-solid fa-table-cells"></i></div>
@@ -256,7 +260,7 @@
 <div class="modal-title">Menu</div>
 <button class="modal-option-btn" onclick="window.vbOpenCloseFriendsModal()"><i class="fa-solid fa-star" style="width:22px;color:#22c55e;"></i> Close Friends (Green Story)</button>
 <button class="modal-option-btn" onclick="window.vbToggleDarkMode(); closeModals();"><i class="fa-solid fa-circle-half-stroke" style="width:22px;color:#c59b27;"></i> Switch Dark / Light Mode</button>
-<button class="modal-option-btn" onclick="closeModals(); if(window.vbOffline) window.vbOffline.openDrawer();"><i class="fa-solid fa-cloud-arrow-down" style="width:22px;color:#10b981;"></i> Offline Videos / অফলাইন মোড <span id="vb-menu-offline-count" style="margin-left:auto;font-size:11px;font-weight:700;color:#10b981;"></span></button>
+<button class="modal-option-btn" onclick="closeModals(); if(window.vbOffline) window.vbOffline.openDrawer();"><i class="fa-solid fa-cloud-arrow-down" style="width:22px;color:#10b981;"></i> Offline Videos <span id="vb-menu-offline-count" style="margin-left:auto;font-size:11px;font-weight:700;color:#10b981;"></span></button>
 <button class="modal-option-btn" onclick="window.openBlockedUsers()"><i class="fa-solid fa-user-slash" style="width:22px;color:#ef4444;"></i> Blocked Users / Unblock</button>
 <button class="modal-option-btn" onclick="openAboutApp()"><i class="fa-solid fa-circle-info" style="width:22px;color:#c59b27;"></i> About Vibely</button>
 <button class="modal-option-btn" onclick="openPrivacyPolicy()"><i class="fa-solid fa-shield-halved" style="width:22px;color:#c59b27;"></i> Privacy Policy</button>
@@ -549,15 +553,15 @@
       <i id="vb-shutdown-status-icon" class="fa-solid fa-circle-check" style="font-size:28px;color:#059669;"></i>
     </div>
     <button type="button" id="vb-shutdown-toggle-btn" class="vb-shutdown-toggle-btn turn-off" onclick="window.vbToggleAppShutdown()">
-      <i class="fa-solid fa-power-off"></i> Shutdown App Now (অ্যাপ বন্ধ করুন)
+      <i class="fa-solid fa-power-off"></i> Shutdown App Now
     </button>
     <p style="font-size:12px;color:#64748b;line-height:1.5;margin-bottom:14px;">
-      Shutdown চালু করলে সাধারণ ইউজাররা অ্যাপ ব্যবহার করতে পারবেন না এবং নিচের নোটিশটি দেখতে পাবেন। অ্যাডমিন অ্যাকাউন্ট থেকে আপনি স্বাভাবিকভাবেই অ্যাপ ও অ্যাডমিন প্যানেল ব্যবহার করতে পারবেন।
+      When Shutdown is active, regular users will see the maintenance notice below and cannot use the app. Admin accounts retain full access to the app and Admin Panel.
     </p>
     <label for="vb-shutdown-title-input">Shutdown Title</label>
     <input type="text" id="vb-shutdown-title-input" maxlength="80" placeholder="App Temporarily Closed">
-    <label for="vb-shutdown-msg-input">Shutdown Notice Message (ইউজাররা যা দেখতে পাবে)</label>
-    <textarea id="vb-shutdown-msg-input" rows="4" style="width:100%;padding:12px;border:1px solid #e5e7f3;border-radius:10px;margin:6px 0 10px;font-family:'Poppins',sans-serif;font-size:13px;" placeholder="অ্যাপটি সাময়িকভাবে বন্ধ রয়েছে..."></textarea>
+    <label for="vb-shutdown-msg-input">Shutdown Notice Message (Visible to Users)</label>
+    <textarea id="vb-shutdown-msg-input" rows="4" style="width:100%;padding:12px;border:1px solid #e5e7f3;border-radius:10px;margin:6px 0 10px;font-family:'Poppins',sans-serif;font-size:13px;" placeholder="The app is temporarily under maintenance..."></textarea>
     <div style="font-size:11.5px;font-weight:700;color:#7d715c;margin-bottom:4px;">Quick Presets:</div>
     <div class="vb-preset-row">
       <button type="button" class="vb-preset-chip" onclick="window.vbApplyShutdownPreset('maintenance')">🔧 Maintenance</button>
@@ -812,14 +816,36 @@
 
 <!-- KYC / withdrawal request modal -->
 <div id="withdraw-kyc-modal" class="modal-overlay center hidden" style="z-index:2147482000;">
-  <div class="modal-content" style="border-radius:24px;max-width:390px;text-align:left;">
-    <div class="modal-title"><i class="fa-solid fa-shield-halved" style="color:#c59b27;"></i> Verify to Withdraw</div>
-    <p style="font-size:12px;color:#64748b;margin-bottom:16px;line-height:1.5;">Enter your details so our team can review your withdrawal request.</p>
+  <div class="modal-content" style="border-radius:24px;max-width:400px;text-align:left;">
+    <div class="modal-title" style="display:flex;justify-content:space-between;align-items:center;">
+      <span><i class="fa-solid fa-shield-halved" style="color:#c59b27;margin-right:6px;"></i> Withdraw via UPI</span>
+      <i class="fas fa-times" style="cursor:pointer;color:#8892a6;font-size:18px;" onclick="document.getElementById('withdraw-kyc-modal').classList.add('hidden')"></i>
+    </div>
+    <div id="vb-withdraw-limit-pill" class="vb-wd-limit-pill">Loading your level withdrawal limit...</div>
     <form id="withdraw-kyc-form">
-      <div class="edit-field"><label for="withdraw-fullname">Full name</label><input id="withdraw-fullname" name="fullname" autocomplete="name" required maxlength="100" placeholder="Enter your full name"></div>
-      <div class="edit-field"><label for="withdraw-phone">Phone number</label><input id="withdraw-phone" name="phone" type="tel" autocomplete="tel" required maxlength="20" placeholder="Your phone number"></div>
-      <div class="edit-field"><label for="withdraw-whatsapp">WhatsApp number</label><input id="withdraw-whatsapp" name="whatsapp" type="tel" required maxlength="20" placeholder="Your WhatsApp number"></div>
-      <button class="publish-btn" type="submit">Submit KYC & Request</button>
+      <div class="edit-field">
+        <label for="withdraw-fullname">Full Name</label>
+        <input id="withdraw-fullname" name="fullname" autocomplete="name" required maxlength="100" placeholder="Enter your full name">
+      </div>
+      <div class="edit-field">
+        <label for="withdraw-upi">UPI ID</label>
+        <input id="withdraw-upi" name="upi" required maxlength="100" placeholder="example@upi">
+      </div>
+      <div class="edit-field">
+        <label for="withdraw-amount">Amount (₹)</label>
+        <input id="withdraw-amount" name="amount" type="number" step="1" min="5" required placeholder="Enter amount in INR" oninput="window.vbUpdateWithdrawFeePreview && window.vbUpdateWithdrawFeePreview()">
+        <div id="vb-withdraw-amount-hint" style="font-size:11px;color:#7d715c;margin-top:5px;"></div>
+      </div>
+      <div class="vb-wd-fee-card">
+        <div class="vb-wd-fee-notice">
+          <i class="fa-solid fa-circle-info"></i>
+          <span>A <b>10% withdrawal fee</b> is charged to maintain platform transparency and support increasing server maintenance costs.</span>
+        </div>
+        <div class="vb-wd-fee-row"><span>Requested Amount</span><strong id="vb-wd-calc-gross">₹0.00</strong></div>
+        <div class="vb-wd-fee-row fee"><span>Withdrawal Charge (10%)</span><strong id="vb-wd-calc-fee">-₹0.00</strong></div>
+        <div class="vb-wd-fee-row net"><span>Net Payable to UPI</span><strong id="vb-wd-calc-net">₹0.00</strong></div>
+      </div>
+      <button class="publish-btn" type="submit">Submit Withdrawal Request</button>
       <button class="action-btn" type="button" style="width:100%;margin-top:10px;" onclick="document.getElementById('withdraw-kyc-modal').classList.add('hidden')">Cancel</button>
     </form>
   </div>
@@ -885,6 +911,26 @@
                     <div class="val">1K 🪙 = ₹10</div>
                 </div>
             </div>
+
+            <!-- LIVE ACTIVE WITHDRAWAL TRACKER (Auto-shown when a request exists) -->
+            <div id="vb-live-withdraw-tracker" class="hidden"></div>
+
+            <!-- WITHDRAWAL ELIGIBILITY CARD (15-Day Streak + Level Limit + 10% Fee) -->
+            <div id="vb-withdraw-eligibility-card" class="vb-wd-elig-card">
+                <div class="vb-wd-elig-head">
+                    <div>
+                        <div class="vb-wd-elig-title"><i class="fa-solid fa-fire" style="color:#f59e0b;"></i> Withdrawal Eligibility</div>
+                        <div class="vb-wd-elig-sub" id="vb-wd-streak-sub">Maintain a 15-day consecutive Story Streak to unlock withdrawals</div>
+                    </div>
+                    <span id="vb-wd-streak-badge" class="vb-wd-streak-badge locked">0 / 15 Days</span>
+                </div>
+                <div class="vb-wd-streak-bar"><div id="vb-wd-streak-fill" class="vb-wd-streak-fill" style="width:0%"></div></div>
+                <div class="vb-wd-elig-meta">
+                    <span id="vb-wd-level-badge"><i class="fa-solid fa-layer-group"></i> Level 1 • Limit: Up to ₹100</span>
+                    <span><i class="fa-solid fa-percent"></i> 10% Platform &amp; Server Fee</span>
+                </div>
+            </div>
+
             <div id="vb-daily-bonus-card" style="background:#fff;border:1px solid #f0e2b6;border-radius:18px;padding:16px;margin:16px 0;box-shadow:0 8px 24px rgba(70,55,160,.07)">
                 <div style="display:flex;justify-content:space-between;align-items:center;gap:10px">
                     <div><div style="font-size:15px;font-weight:800;color:#27234f">Daily Creator Bonus</div><div style="font-size:12px;color:#7b7895;margin-top:4px">Upload 1 post + 1 reel + 1 story</div></div>
@@ -897,21 +943,11 @@
             <div id="vb-onetime-missions-card" class="vb-cm-card">
                 <div class="vb-cm-head">
                     <div>
-                        <div class="vb-cm-badge"><i class="fa-solid fa-crown"></i> ONE-TIME ONLY • একবারের জন্য</div>
+                        <div class="vb-cm-badge"><i class="fa-solid fa-crown"></i> ONE-TIME MISSIONS</div>
                         <div class="vb-cm-title">Creator Milestone Missions</div>
-                        <div class="vb-cm-sub">কমপ্লিট হওয়ার ২৪ ঘণ্টার মধ্যে ক্লাইম করুন</div>
+                        <div class="vb-cm-sub">Claim instantly within 24 hours of completion</div>
                     </div>
                     <div class="vb-cm-total-pill">Up to <b>₹487</b></div>
-                </div>
-
-                <!-- 5-Day Story Streak Requirement Banner -->
-                <div id="vb-cm-streak-banner" class="vb-cm-streak-banner is-locked">
-                    <div class="vb-cm-streak-top">
-                        <span id="vb-cm-streak-text"><i class="fa-solid fa-lock"></i> ৫ দিনের টানা স্টোরি স্ট্রিক প্রয়োজন (0 / 5 দিন)</span>
-                        <b id="vb-cm-streak-count">0 দিন</b>
-                    </div>
-                    <div id="vb-cm-streak-dots" class="vb-cm-streak-pips"></div>
-                    <div id="vb-cm-streak-hint" class="vb-cm-streak-hint">৫ দিনের টানা স্টোরি স্ট্রিক না থাকলে পোস্ট ও মাইলস্টোন কমপ্লিট করলেও টাকা ক্লাইম করা যাবে না।</div>
                 </div>
 
                 <!-- Category Filter Pills -->
@@ -929,7 +965,7 @@
 
                 <div class="vb-cm-rule-note">
                     <i class="fa-solid fa-circle-info"></i>
-                    <span>প্রতিটি মিশন একটি অ্যাকাউন্টে <b>শুধুমাত্র একবার</b> নেওয়া যাবে। কমপ্লিট হওয়ার <b>২৪ ঘণ্টার মধ্যে</b> ক্লাইম না করলে অটোমেটিক চলে যাবে। (₹1 = 100 কয়েন)</span>
+                    <span>Each milestone can be claimed <b>once per account</b> immediately upon completion. Rewards must be claimed within <b>24 hours</b> or they expire automatically. (₹1 = 100 Coins)</span>
                 </div>
             </div>
 
@@ -947,7 +983,7 @@
                 <!-- Mission 1: 7 Daily Stories -->
                 <div class="vb-wm-task">
                     <div class="vb-wm-task-top">
-                        <span><i class="fa-solid fa-circle-notch" style="color:#d4af37;"></i> 1. Daily Story (প্রতিদিন ১টি করে ৭ দিন)</span>
+                        <span><i class="fa-solid fa-circle-notch" style="color:#d4af37;"></i> 1. Daily Story (1 story per day for 7 days)</span>
                         <b id="vb-wm-story-count">0 / 7</b>
                     </div>
                     <div class="vb-wm-bar"><div class="vb-wm-fill" id="vb-wm-story-bar" style="width:0%"></div></div>
@@ -957,7 +993,7 @@
                 <!-- Mission 2: 3 Posts in 7 Days -->
                 <div class="vb-wm-task">
                     <div class="vb-wm-task-top">
-                        <span><i class="fa-solid fa-image" style="color:#3b82f6;"></i> 2. Weekly Posts (৭ দিনে অন্তত ৩টি পোস্ট)</span>
+                        <span><i class="fa-solid fa-image" style="color:#3b82f6;"></i> 2. Weekly Posts (At least 3 posts in 7 days)</span>
                         <b id="vb-wm-post-count">0 / 3</b>
                     </div>
                     <div class="vb-wm-bar"><div class="vb-wm-fill" id="vb-wm-post-bar" style="width:0%"></div></div>
@@ -966,7 +1002,7 @@
                 <!-- Mission 3: 2 Reels in 1 Week -->
                 <div class="vb-wm-task">
                     <div class="vb-wm-task-top">
-                        <span><i class="fa-solid fa-clapperboard" style="color:#ec4899;"></i> 3. Weekly Reels (১ সপ্তাহে অন্তত ২টি রিল)</span>
+                        <span><i class="fa-solid fa-clapperboard" style="color:#ec4899;"></i> 3. Weekly Reels (At least 2 reels in 1 week)</span>
                         <b id="vb-wm-reel-count">0 / 2</b>
                     </div>
                     <div class="vb-wm-bar"><div class="vb-wm-fill" id="vb-wm-reel-bar" style="width:0%"></div></div>
@@ -980,7 +1016,11 @@
 
         <!-- HISTORY TAB -->
         <div id="uw-tab-history" class="uw-tab-content">
-            <h3 style="font-size:16px; margin-bottom:16px; color:#0f172a; font-weight:800;">Recent Transactions</h3>
+            <h3 style="font-size:16px; margin-bottom:12px; color:#0f172a; font-weight:800; display:flex; align-items:center; gap:8px;">
+              <span class="vb-live-pulse-dot"></span> Live Withdrawal Tracking
+            </h3>
+            <div id="vb-history-withdrawals-container" style="margin-bottom:20px;"></div>
+            <h3 style="font-size:16px; margin-bottom:14px; color:#0f172a; font-weight:800;">Recent Transactions</h3>
             <div id="history-list-container">
                 <div class="spinner" style="margin:20px auto;"></div>
             </div>
@@ -1009,14 +1049,21 @@
                     <i class="fa-solid fa-crown"></i>
                     <div>
                         <h5>One-Time Milestone Missions</h5>
-                        <p>Reels (1/10/50/100 → ₹2/₹30/₹60/₹150), Story Streak (5/10/30 days → ₹5/₹20/₹50), and Posts (10/50/100 → ₹20/₹50/₹100) can be claimed <b>only once per account</b> (₹1 = 100 Coins). Rewards must be claimed within <b>24 hours</b> of completion or they expire automatically. An active <b>5-day consecutive Story Streak</b> is required to claim any milestone reward.</p>
+                        <p>Reels (1/10/50/100 → ₹2/₹30/₹60/₹150), Story Streak (5/10/30 days → ₹5/₹20/₹50), and Posts (10/50/100 → ₹20/₹50/₹100) can be claimed <b>once per account</b> (₹1 = 100 Coins) immediately upon completion. Rewards must be claimed within <b>24 hours</b> or they expire automatically.</p>
                     </div>
                 </div>
                 <div class="uw-policy-item">
-                    <i class="fa-solid fa-building-columns"></i>
+                    <i class="fa-solid fa-fire"></i>
                     <div>
-                        <h5>KYC & Withdrawal</h5>
-                        <p>Real-money withdrawals require mandatory identity verification. The minimum withdrawal limit is 500 Coins (₹5). One withdrawal can remain pending at a time.</p>
+                        <h5>15-Day Story Streak &amp; 10% Withdrawal Charge</h5>
+                        <p>Withdrawals require an active <b>15-day consecutive Story Streak</b>. A <b>10% withdrawal charge</b> applies to every withdrawal to maintain platform transparency and support growing server maintenance costs.</p>
+                    </div>
+                </div>
+                <div class="uw-policy-item">
+                    <i class="fa-solid fa-layer-group"></i>
+                    <div>
+                        <h5>Level-Based Withdrawal Limits &amp; Active Lock</h5>
+                        <p><b>Level 1:</b> Up to ₹100 • <b>Level 2:</b> ₹100 – ₹200 • <b>Level 3:</b> ₹200 – ₹500 • <b>Level 4:</b> ₹500 – ₹1,000 • <b>Level 5:</b> Unlimited. Only <b>one withdrawal</b> can be active at a time until it is marked <b>Paid</b>.</p>
                     </div>
                 </div>
                 <div class="uw-policy-item">
@@ -1032,8 +1079,8 @@
 
     <!-- Fixed Bottom Action (Only visible on Dashboard) -->
     <div class="uw-bottom-action" id="uw-withdraw-box">
-        <button class="btn-ultra-withdraw" onclick="window.requestWithdraw()">
-            Verify to Withdraw <i class="fa-solid fa-arrow-right"></i>
+        <button id="vb-main-withdraw-btn" class="btn-ultra-withdraw" onclick="window.requestWithdraw()">
+            Withdraw via UPI <i class="fa-solid fa-arrow-right"></i>
         </button>
     </div>
 
@@ -1205,17 +1252,6 @@
   <div id="vb-live-notif-txt" style="font-size:12.5px;line-height:1.3;">New activity</div>
 </div>
 
-<!-- DOCKED SIDE OFFLINE MODE BUTTON (Always handy on the left edge) -->
-<button type="button" id="vb-offline-side-btn" class="vb-offline-side-btn hidden" aria-label="Open Offline Mode" title="Offline Videos / অফলাইন মোড" onclick="window.vbOffline && window.vbOffline.openDrawer()">
-  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-    <polyline points="7 10 12 15 17 10"></polyline>
-    <line x1="12" y1="15" x2="12" y2="3"></line>
-  </svg>
-  <span class="vb-offline-side-label">অফলাইন</span>
-  <span id="vb-offline-side-badge" class="vb-offline-side-badge">0</span>
-</button>
-
 <!-- FULL-SCREEN OFFLINE MODE LIBRARY DRAWER (100% Offline-Ready, Inline SVGs) -->
 <div id="vb-offline-drawer" role="dialog" aria-modal="true" aria-labelledby="vb-offline-drawer-title">
   <div class="vb-od-header">
@@ -1226,7 +1262,7 @@
       </svg>
     </button>
     <div class="vb-od-title-wrap">
-      <div id="vb-offline-drawer-title" class="vb-od-title">Offline Mode • অফলাইন ভিডিও</div>
+      <div id="vb-offline-drawer-title" class="vb-od-title">Offline Videos</div>
       <div id="vb-od-net-status" class="vb-od-net-pill is-online">● Online</div>
     </div>
     <button type="button" class="vb-od-icon-btn" aria-label="Refresh Offline Library" onclick="window.vbOffline && window.vbOffline.renderDrawer()">
@@ -1241,21 +1277,21 @@
     <!-- Storage & Auto-Cache Dashboard -->
     <div class="vb-od-stats-card">
       <div class="vb-od-stat-col">
-        <span class="lbl">সেভ করা অফলাইন ভিডিও</span>
-        <strong id="vb-od-saved-stat">0 ভিডিও • 0 MB</strong>
-        <small>অটো-ডিলিট হবে না</small>
+        <span class="lbl">Saved Offline Videos</span>
+        <strong id="vb-od-saved-stat">0 videos • 0 MB</strong>
+        <small>Protected from auto-delete</small>
       </div>
       <div class="vb-od-stat-divider"></div>
       <div class="vb-od-stat-col">
-        <span class="lbl">স্মার্ট অটো-ক্যাশে (ল্যাগ-ফ্রি)</span>
-        <strong id="vb-od-cache-stat">0 ভিডিও • 0 MB</strong>
+        <span class="lbl">Smart Auto-Cache (Lag-Free)</span>
+        <strong id="vb-od-cache-stat">0 videos • 0 MB</strong>
         <button type="button" class="vb-od-clear-cache-btn" onclick="window.vbVideoCache && window.vbVideoCache.clearAutoCache()">Clear Cache</button>
       </div>
     </div>
 
     <!-- Filter Chips -->
     <div class="vb-od-filter-row" role="tablist">
-      <button type="button" class="vb-od-filter-btn active" data-odf="all" onclick="window.vbOffline && window.vbOffline.setFilter('all',this)">সব (All)</button>
+      <button type="button" class="vb-od-filter-btn active" data-odf="all" onclick="window.vbOffline && window.vbOffline.setFilter('all',this)">All</button>
       <button type="button" class="vb-od-filter-btn" data-odf="reel" onclick="window.vbOffline && window.vbOffline.setFilter('reel',this)">Reels</button>
       <button type="button" class="vb-od-filter-btn" data-odf="post" onclick="window.vbOffline && window.vbOffline.setFilter('post',this)">Videos</button>
     </div>
@@ -1278,7 +1314,7 @@
       <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
         <polyline points="20 6 9 17 4 12"></polyline>
       </svg>
-      অফলাইন প্লে • 0 KB ডেটা
+      Offline Playback • 0 KB Data
     </span>
     <button type="button" class="vb-op-circle-btn" id="vb-op-mute-btn" aria-label="Toggle Mute" onclick="window.vbOffline && window.vbOffline.togglePlayerMute()">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
@@ -1300,9 +1336,9 @@
       <div id="vb-op-size" class="vb-op-size"></div>
     </div>
     <div class="vb-op-controls">
-      <button type="button" class="vb-op-nav-btn" onclick="window.vbOffline && window.vbOffline.playPrev()">← আগেরটি</button>
-      <button type="button" class="vb-op-del-btn" onclick="window.vbOffline && window.vbOffline.deleteCurrentPlaying()">ডিলিট</button>
-      <button type="button" class="vb-op-nav-btn primary" onclick="window.vbOffline && window.vbOffline.playNext()">পরেরটি →</button>
+      <button type="button" class="vb-op-nav-btn" onclick="window.vbOffline && window.vbOffline.playPrev()">← Previous</button>
+      <button type="button" class="vb-op-del-btn" onclick="window.vbOffline && window.vbOffline.deleteCurrentPlaying()">Delete</button>
+      <button type="button" class="vb-op-nav-btn primary" onclick="window.vbOffline && window.vbOffline.playNext()">Next →</button>
     </div>
   </div>
 </div>
