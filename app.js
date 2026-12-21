@@ -2417,7 +2417,7 @@ async function handlePostStoryPublish(file){
         if(postDateStr===todayStr) todaysPostCount++;
       }
     });
-    if(todaysPostCount>=3){
+    if(todaysPostCount >= (3 + (window.vbExtraPostsToday || 0))){
       showToast(`⚠️ You can upload up to 3 posts per day!`);
       document.getElementById('preview-modal').classList.add('hidden');
       clearUploadComposerUI();
@@ -10205,6 +10205,335 @@ if('serviceWorker' in navigator){
       window.vbStopMilestoneTicker();
       window.vbUpdateTopMissionDot();
       startLiveWithdrawalListener(null);
+    }
+  });
+})();
+// =========================================================================
+// VIBELY UNITY ADS INTEGRATION MODULE (4 PLACEMENTS)
+// 1) 20 Rewarded Ads -> 1 Instant Withdraw (Alternative to 15-day Streak)
+// 2) Daily 3 Posts Limit -> 1 Rewarded Ad = +1 Extra Post (Unlimited)
+// 3) Plus (+) Icon -> 2-3 Interstitial Ads per session
+// 4) Floating Earning Widget -> Interstitial Ad on tap
+// =========================================================================
+(function initVibelyUnityAdsModule() {
+  const WITHDRAW_ADS_TARGET = 20;
+  const PLUS_SESSION_MAX_ADS = 3;          // অ্যাপ সেশনে প্লাস বাটনে সর্বোচ্চ ৩ বার অ্যাড
+  const PLUS_TRIGGER_CLICKS = [1, 3, 5];   // ১ম, ৩য় ও ৫ম ক্লিকে অ্যাড দেখাবে
+  const FLOATING_BTN_COOLDOWN_SEC = 20;    // স্প্যাম থেকে বাঁচাতে ২০ সেকেন্ড বিরতি (প্রতি ক্লিকে চাইলে 0 দিন)
+
+  let plusClickCount = 0;
+  let plusAdCount = 0;
+  let lastFloatingAdTime = 0;
+  let pendingPlusAction = null;
+  let pendingWalletAction = null;
+
+  let withdrawAdState = { count: 0, unlocked: false };
+  window.vbExtraPostsToday = 0;
+
+  function todayKey() {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+
+  function hasNativeAds() {
+    return !!(window.AndroidAds && typeof window.AndroidAds.showRewarded === 'function');
+  }
+
+  function countMyPostsToday() {
+    if (!currentUser) return 0;
+    const todayStr = new Date().toDateString();
+    let cnt = 0;
+    (window.allPosts || allPosts || []).forEach(p => {
+      if (p.uid === currentUser.uid && p.timestamp) {
+        const pStr = p.timestamp.toMillis
+          ? new Date(p.timestamp.toMillis()).toDateString()
+          : new Date(p.timestamp).toDateString();
+        if (pStr === todayStr) cnt++;
+      }
+    });
+    return cnt;
+  }
+
+  // ---- Firestore + LocalStorage Sync ----
+  async function loadUserAdStates(user) {
+    if (!user) return;
+    const wdLsKey = `vb_wd_ads_${user.uid}`;
+    const postLsKey = `vb_extra_posts_${user.uid}_${todayKey()}`;
+    try {
+      const cachedWd = JSON.parse(localStorage.getItem(wdLsKey) || 'null');
+      if (cachedWd) withdrawAdState = { count: Number(cachedWd.count || 0), unlocked: !!cachedWd.unlocked };
+      window.vbExtraPostsToday = Number(localStorage.getItem(postLsKey) || 0);
+    } catch (e) {}
+
+    try {
+      const snap = await getDoc(doc(db, 'users', user.uid));
+      if (snap.exists()) {
+        const d = snap.data() || {};
+        if (d.unityWithdrawAds) {
+          withdrawAdState = {
+            count: Math.max(withdrawAdState.count, Number(d.unityWithdrawAds.count || 0)),
+            unlocked: !!d.unityWithdrawAds.unlocked
+          };
+        }
+        if (d.unityExtraPosts && d.unityExtraPosts.date === todayKey()) {
+          window.vbExtraPostsToday = Math.max(window.vbExtraPostsToday, Number(d.unityExtraPosts.extra || 0));
+        }
+      }
+    } catch (e) {}
+    renderWithdrawAdCard();
+  }
+
+  async function saveWithdrawAdState() {
+    const user = auth.currentUser;
+    if (!user) return;
+    try { localStorage.setItem(`vb_wd_ads_${user.uid}`, JSON.stringify(withdrawAdState)); } catch (e) {}
+    try {
+      await setDoc(doc(db, 'users', user.uid), {
+        unityWithdrawAds: { ...withdrawAdState, updatedAt: Date.now() }
+      }, { merge: true });
+    } catch (e) {}
+    renderWithdrawAdCard();
+  }
+
+  async function saveExtraPostSlots() {
+    const user = auth.currentUser;
+    if (!user) return;
+    const tk = todayKey();
+    try { localStorage.setItem(`vb_extra_posts_${user.uid}_${tk}`, String(window.vbExtraPostsToday)); } catch (e) {}
+    try {
+      await setDoc(doc(db, 'users', user.uid), {
+        unityExtraPosts: { date: tk, extra: window.vbExtraPostsToday, updatedAt: Date.now() }
+      }, { merge: true });
+    } catch (e) {}
+  }
+
+  // ---- 1. WITHDRAWAL 20-AD ALTERNATIVE CARD ----
+  function renderWithdrawAdCard() {
+    const host = document.getElementById('vb-withdraw-eligibility-card');
+    if (!host) return;
+    let box = document.getElementById('vb-unity-withdraw-alt');
+    if (!box) {
+      box = document.createElement('div');
+      box.id = 'vb-unity-withdraw-alt';
+      box.style.cssText = 'margin-top:12px;padding-top:12px;border-top:1px dashed rgba(212,175,55,.45);';
+      host.appendChild(box);
+    }
+
+    const cnt = Math.min(WITHDRAW_ADS_TARGET, Number(withdrawAdState.count || 0));
+    const pct = Math.round((cnt / WITHDRAW_ADS_TARGET) * 100);
+    const unlocked = !!withdrawAdState.unlocked || cnt >= WITHDRAW_ADS_TARGET;
+
+    box.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;">
+        <div style="font-size:12px;font-weight:800;color:#996515;">
+          <i class="fa-solid fa-play-circle"></i> OR: Instant Withdraw via Ads
+        </div>
+        <span style="font-size:11px;font-weight:800;padding:3px 9px;border-radius:999px;background:${unlocked ? '#ecfdf5' : '#fdf7e3'};color:${unlocked ? '#059669' : '#996515'};border:1px solid ${unlocked ? '#a7f3d0' : 'rgba(212,175,55,.5)'};">
+          ${unlocked ? '✓ 1 Withdraw Ready' : `${cnt} / ${WITHDRAW_ADS_TARGET} Ads`}
+        </span>
+      </div>
+      <div style="width:100%;height:7px;border-radius:99px;background:#efe6cc;overflow:hidden;margin-bottom:9px;">
+        <div style="height:100%;width:${unlocked ? 100 : pct}%;background:linear-gradient(90deg,#c59b27,#10b981);transition:width .3s ease;"></div>
+      </div>
+      ${unlocked
+        ? `<button type="button" onclick="window.vbUseAdUnlockedWithdraw()" style="width:100%;padding:10px 12px;border:none;border-radius:12px;background:linear-gradient(135deg,#10b981,#059669);color:#fff;font-size:12.5px;font-weight:800;cursor:pointer;">
+             <i class="fa-solid fa-unlock-keyhole"></i> Withdraw Now (20 Ads Completed!)
+           </button>`
+        : `<button type="button" onclick="window.vbWatchWithdrawAd()" style="width:100%;padding:10px 12px;border:none;border-radius:12px;background:linear-gradient(125deg,#a67c00,#d4af37,#f6dc7a);color:#1f1606;font-size:12.5px;font-weight:800;cursor:pointer;">
+             <i class="fa-solid fa-film"></i> Watch Ad to Unlock Instant Withdraw (${cnt}/${WITHDRAW_ADS_TARGET})
+           </button>`
+      }
+    `;
+  }
+
+  window.vbWatchWithdrawAd = () => {
+    if (withdrawAdState.unlocked) {
+      window.vbUseAdUnlockedWithdraw();
+      return;
+    }
+    if (!hasNativeAds()) {
+      window.showToast('Ads work inside the Vibely Android App.');
+      return;
+    }
+    window.showToast('Loading video ad...');
+    window.AndroidAds.showRewarded('withdraw_unlock');
+  };
+
+  window.vbUseAdUnlockedWithdraw = async () => {
+    const user = auth.currentUser;
+    if (!user) return;
+    if (!withdrawAdState.unlocked) {
+      window.showToast(`Watch ${WITHDRAW_ADS_TARGET - withdrawAdState.count} more ads to unlock.`);
+      return;
+    }
+    try {
+      const uSnap = await getDoc(doc(db, 'users', user.uid));
+      const bal = Number(uSnap.exists() ? uSnap.data().walletBalance || 0 : 0);
+      if (bal < 500) {
+        window.showToast('Minimum withdrawal is 500 Coins (₹5).');
+        return;
+      }
+      const activeQ = query(collection(db, 'withdraw_requests'), where('uid', '==', user.uid), where('status', 'in', ['Pending', 'Processing', 'In Progress']));
+      const activeSnap = await getDocs(activeQ);
+      if (!activeSnap.empty) {
+        window.showToast('You already have an active withdrawal request.');
+        return;
+      }
+      window.vbBypassStreakForWithdraw = true;
+      document.getElementById('withdraw-kyc-modal')?.classList.remove('hidden');
+      if (typeof window.vbUpdateWithdrawFeePreview === 'function') window.vbUpdateWithdrawFeePreview();
+    } catch (e) {
+      window.showToast('Could not open withdrawal form. Try again.');
+    }
+  };
+
+  if (typeof window.requestWithdraw === 'function') {
+    const origRequestWithdraw = window.requestWithdraw;
+    window.requestWithdraw = async () => {
+      if (withdrawAdState.unlocked) {
+        return window.vbUseAdUnlockedWithdraw();
+      }
+      return origRequestWithdraw();
+    };
+  }
+
+  const wdSuccessModal = document.getElementById('withdraw-success-modal');
+  if (wdSuccessModal) {
+    new MutationObserver(() => {
+      if (!wdSuccessModal.classList.contains('hidden') && withdrawAdState.unlocked) {
+        withdrawAdState = { count: 0, unlocked: false };
+        window.vbBypassStreakForWithdraw = false;
+        saveWithdrawAdState();
+      }
+    }).observe(wdSuccessModal, { attributes: true, attributeFilter: ['class'] });
+  }
+
+  // ---- 2. EXTRA POST UNLOCK (+1 PER REWARDED AD, CONTINUOUS) ----
+  const origTriggerFileSelect = window.triggerFileSelect;
+  window.vbPromptExtraPostAd = () => {
+    const used = countMyPostsToday();
+    const limitNow = 3 + (window.vbExtraPostsToday || 0);
+    window.openProConfirm(
+      `Today's ${limitNow} post limit reached (${used}/${limitNow}). Watch 1 short ad to unlock +1 extra post?`,
+      () => {
+        if (!hasNativeAds()) {
+          window.showToast('Ads work inside the Vibely Android App.');
+          return;
+        }
+        window.showToast('Loading video ad...');
+        window.AndroidAds.showRewarded('extra_post');
+      }
+    );
+  };
+
+  if (typeof origTriggerFileSelect === 'function') {
+    window.triggerFileSelect = (t) => {
+      if (t === 'post') {
+        const limitNow = 3 + (window.vbExtraPostsToday || 0);
+        if (countMyPostsToday() >= limitNow) {
+          document.getElementById('upload-menu-modal')?.classList.add('hidden');
+          window.vbPromptExtraPostAd();
+          return;
+        }
+      }
+      return origTriggerFileSelect(t);
+    };
+  }
+
+  // ---- 3. PLUS (+) ICON: 2-3 INTERSTITIAL ADS PER SESSION ----
+  if (typeof window.openUploadMenu === 'function') {
+    const origOpenUploadMenu = window.openUploadMenu;
+    window.openUploadMenu = () => {
+      plusClickCount++;
+      const shouldShow =
+        hasNativeAds() &&
+        plusAdCount < PLUS_SESSION_MAX_ADS &&
+        PLUS_TRIGGER_CLICKS.includes(plusClickCount);
+
+      if (shouldShow) {
+        plusAdCount++;
+        pendingPlusAction = () => origOpenUploadMenu();
+        window.AndroidAds.showInterstitial('plus_menu');
+        return;
+      }
+      origOpenUploadMenu();
+    };
+  }
+
+  // ---- 4. FLOATING EARNING WIDGET: INTERSTITIAL AD ON CLICK ----
+  const floatBtn = document.getElementById('premium-earning-widget');
+  if (floatBtn) {
+    floatBtn.removeAttribute('onclick');
+    floatBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      const now = Date.now();
+      const cooldownOk = (now - lastFloatingAdTime) >= (FLOATING_BTN_COOLDOWN_SEC * 1000);
+      if (hasNativeAds() && cooldownOk) {
+        lastFloatingAdTime = now;
+        pendingWalletAction = () => window.openUltraWallet && window.openUltraWallet();
+        window.AndroidAds.showInterstitial('floating_wallet');
+      } else if (typeof window.openUltraWallet === 'function') {
+        window.openUltraWallet();
+      }
+    });
+  }
+
+  if (typeof window.openUltraWallet === 'function') {
+    const origOpenWallet = window.openUltraWallet;
+    window.openUltraWallet = () => {
+      origOpenWallet();
+      setTimeout(renderWithdrawAdCard, 120);
+    };
+  }
+
+  // ---- CENTRAL CALLBACK FROM SKETCHWARE PRO (UNITY ADS) ----
+  window.onUnityAdResult = async (adType, reason, status) => {
+    if (adType === 'rewarded') {
+      if (status === 'completed') {
+        if (reason === 'withdraw_unlock') {
+          withdrawAdState.count = Math.min(WITHDRAW_ADS_TARGET, (withdrawAdState.count || 0) + 1);
+          if (withdrawAdState.count >= WITHDRAW_ADS_TARGET) {
+            withdrawAdState.unlocked = true;
+            window.showToast('🎉 20/20 Ads Completed! 1 Instant Withdraw Unlocked!');
+          } else {
+            window.showToast(`✅ Ad ${withdrawAdState.count}/${WITHDRAW_ADS_TARGET} completed!`);
+          }
+          await saveWithdrawAdState();
+        } else if (reason === 'extra_post') {
+          window.vbExtraPostsToday = (window.vbExtraPostsToday || 0) + 1;
+          await saveExtraPostSlots();
+          window.showToast(`🎉 +1 Extra Post unlocked! (Today's limit: ${3 + window.vbExtraPostsToday})`);
+          if (typeof origTriggerFileSelect === 'function') {
+            setTimeout(() => origTriggerFileSelect('post'), 350);
+          }
+        }
+      } else if (status === 'skipped') {
+        window.showToast('⚠️ Watch the full ad to get the reward.');
+      } else {
+        window.showToast('⏳ Ad is still loading. Please tap again in a few seconds.');
+      }
+      return;
+    }
+
+    if (adType === 'interstitial') {
+      if (reason === 'plus_menu' && typeof pendingPlusAction === 'function') {
+        const fn = pendingPlusAction;
+        pendingPlusAction = null;
+        fn();
+      } else if (reason === 'floating_wallet' && typeof pendingWalletAction === 'function') {
+        const fn = pendingWalletAction;
+        pendingWalletAction = null;
+        fn();
+      }
+    }
+  };
+
+  onAuthStateChanged(auth, (user) => {
+    if (user) {
+      loadUserAdStates(user);
+    } else {
+      withdrawAdState = { count: 0, unlocked: false };
+      window.vbExtraPostsToday = 0;
     }
   });
 })();
