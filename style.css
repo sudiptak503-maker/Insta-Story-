@@ -4368,3 +4368,134 @@ body.vb-dark-mode .uw-info-btn.active{
     transition-duration:.01ms !important;
   }
 }
+
+
+/* =========================================================
+   VIBELY V1.02 — FOLLOW BACK, VIDEO PREVIEW CONTROLS & AUDIO PAGINATION
+   ========================================================= */
+
+/* 1. Follow Back Button (Profile, Followers List & Notifications) */
+.vb-follow-back-btn{
+  background:var(--gold-gradient) !important;
+  color:#1f1606 !important;
+  border:1px solid rgba(212,175,55,.72) !important;
+  font-weight:700 !important;
+}
+.vb-f-list-btn{
+  flex:0 0 auto;
+  padding:7px 14px;
+  border-radius:999px;
+  border:1px solid rgba(212,175,55,.55);
+  background:var(--gold-gradient);
+  color:#1f1606;
+  font-size:11.5px;
+  font-weight:700;
+  cursor:pointer;
+  white-space:nowrap;
+  transition:transform .12s ease, opacity .15s ease;
+}
+.vb-f-list-btn:active{ transform:scale(.96); }
+.vb-f-list-btn.following{
+  background:#f3f4f6;
+  color:#374151;
+  border-color:#d1d5db;
+}
+.vb-f-list-btn.follow-back,
+.vb-notif-fbtn.follow-back{
+  background:linear-gradient(135deg,#f6dc7a,#d4af37);
+  color:#1f1606;
+  border:1px solid rgba(184,134,11,.6);
+  font-weight:800;
+}
+body.vb-dark-mode .vb-f-list-btn.following{
+  background:#2a2214 !important;
+  color:#f2df9b !important;
+  border-color:rgba(212,175,55,.35) !important;
+}
+
+/* 2. Upload Preview Studio — Active Video Stage & Play/Pause/Mute Controls */
+.vb-preview-vid-stage{
+  position:relative;
+  width:100%;
+  height:100%;
+  min-height:220px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  background:#060504;
+  border-radius:14px;
+  overflow:hidden;
+}
+.vb-preview-vid-stage video{
+  width:100% !important;
+  height:100% !important;
+  min-height:220px !important;
+  max-height:100% !important;
+  object-fit:contain !important;
+  display:block !important;
+  background:#060504 !important;
+}
+.vb-preview-vid-controls{
+  position:absolute;
+  top:12px;
+  right:12px;
+  z-index:8;
+  display:flex;
+  align-items:center;
+  gap:8px;
+}
+.vb-pv-ctl-btn{
+  width:38px;
+  height:38px;
+  border-radius:50%;
+  border:1px solid rgba(246,220,122,.58);
+  background:rgba(14,11,7,.72);
+  color:#f8e391;
+  font-size:14px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  cursor:pointer;
+  backdrop-filter:blur(6px);
+  -webkit-backdrop-filter:blur(6px);
+}
+.vb-pv-ctl-btn:active{ transform:scale(.92); }
+
+/* 3. Audio Library — 10-by-10 Load More & Refresh Footer */
+.vb-music-loader{
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:10px;
+  padding:14px 8px 18px;
+  flex-wrap:wrap;
+}
+.vb-music-more-btn,
+.vb-music-refresh-btn{
+  border-radius:999px;
+  padding:8px 16px;
+  font-size:12px;
+  font-weight:700;
+  cursor:pointer;
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+  transition:transform .12s ease;
+}
+.vb-music-more-btn{
+  border:1px solid rgba(184,134,11,.55);
+  background:var(--gold-gradient);
+  color:#1f1606;
+}
+.vb-music-refresh-btn{
+  border:1px solid rgba(212,175,55,.45);
+  background:rgba(212,175,55,.12);
+  color:#8f6809;
+}
+.vb-music-more-btn:active,
+.vb-music-refresh-btn:active{ transform:scale(.96); }
+body.vb-dark-mode .vb-music-refresh-btn{
+  background:#241c10 !important;
+  color:#f6dc7a !important;
+  border-color:rgba(246,220,122,.4) !important;
+}

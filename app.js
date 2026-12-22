@@ -443,6 +443,7 @@ onAuthStateChanged(auth,async(user)=>{
       currentUser=null;
       if(window.usersRealtimeUnsub){ window.usersRealtimeUnsub(); window.usersRealtimeUnsub=null; }
       if(chatUnsub){ chatUnsub(); chatUnsub=null; }
+      if(typeof window._vbStopHistoryListener === 'function') window._vbStopHistoryListener();
       if(_vbStoriesRefreshTimer){ clearInterval(_vbStoriesRefreshTimer); _vbStoriesRefreshTimer=null; }
       _vbOwnDocCache = { uid: null, data: null, ts: 0, inflight: null };
       allPosts=[]; window.allPosts=allPosts; lastVisiblePost=null; hasMorePosts=true; isLoadingPosts=false;
@@ -506,7 +507,7 @@ async function loadPostsPagination(appendOnly = false){
   if(appendOnly) vbShowHomeBottomLoader(true);
   try{
     const newlyAddedPosts = [];
-    const maxPages = 2; // Fetch 10 first; at most 1 extra batch if most of the 10 were already liked
+    const maxPages = 5; // Fetch 10 first; scan up to 5 batches (50 posts) if 20+ consecutive posts were liked
     for(let attempt = 0; attempt < maxPages && hasMorePosts; attempt++){
       let postQuery = lastVisiblePost
         ? query(collection(db, "posts"), orderBy("timestamp", "desc"), startAfter(lastVisiblePost), limit(POST_PAGE_SIZE))
@@ -651,6 +652,7 @@ window.vbLoadMoreReelsBatch = async () => {
       ? query(collection(db, "reels"), startAfter(window._vbLastVisibleReel), limit(REEL_PAGE_SIZE))
       : query(collection(db, "reels"), orderBy("timestamp", "desc"), startAfter(window._vbLastVisibleReel), limit(REEL_PAGE_SIZE));
     const snap = await getDocs(qReels);
+    window._vbLastReelsNetError = 0;
     if(snap.empty){
       window._vbHasMoreReels = false;
       return [];
@@ -668,8 +670,8 @@ window.vbLoadMoreReelsBatch = async () => {
     });
     return added;
   }catch(e){
-    console.warn("Load more reels skipped:", e);
-    window._vbHasMoreReels = false;
+    console.warn("Load more reels skipped (will retry on next swipe/online):", e);
+    window._vbLastReelsNetError = Date.now();
     return [];
   }finally{
     window._vbIsLoadingReels = false;
@@ -678,7 +680,7 @@ window.vbLoadMoreReelsBatch = async () => {
 
 window.vbRefreshUsersDirectory = async (force = false) => {
   const CACHE_KEY = 'vb_users_dir_cache_v1';
-  const CACHE_TTL_MS = 5 * 60 * 1000; // 5 min cache saves 100+ reads per reopen!
+  const CACHE_TTL_MS = 60 * 1000; // 60s cache keeps follow/active state fresh while saving reads
   try{
     if(!force){
       const raw = localStorage.getItem(CACHE_KEY);
@@ -785,7 +787,14 @@ function loadAllData(){
       if(myData.isBlocked){
         showToast("Your account has been blocked by Admin.");
         signOut(auth).catch(()=>{});
+        return;
       }
+      if(typeof window.vbSyncWalletFromUserDoc === 'function') window.vbSyncWalletFromUserDoc(myData);
+      if(typeof window.vbHydrateSavedFromUserDoc === 'function') window.vbHydrateSavedFromUserDoc(myData);
+      if(typeof window.vbRenderNotifications === 'function' && document.getElementById('notifications-page')?.classList.contains('active')){
+        window.vbRenderNotifications();
+      }
+      if(typeof window.vbRefreshProfileFollowBtn === 'function') window.vbRefreshProfileFollowBtn();
     }, (err) => console.warn("Own user listener:", err));
   }
 
@@ -1453,8 +1462,11 @@ async function loadProfile(){
   const uid=currentProfileViewUid||currentUser.uid;
   let u=allUsers.find(usr=>(usr.uid||usr.id)===uid || usr.id===uid);
   if(!u){
-    if(uid===currentUser.uid) u={name:"My Profile",bio:"Available",avatar:"https://picsum.photos/200",followers:[],following:[]};
-    else return;
+    if(uid===currentUser.uid) u={uid:currentUser.uid,id:currentUser.uid,name:"My Profile",bio:"Available",avatar:"https://picsum.photos/200",followers:[],following:[]};
+    else {
+      u = await window.vbEnsureUserLoaded(uid);
+      if(!u || !u.uid) return;
+    }
   }
   document.getElementById("profile-top-name").innerText=u.name||"Profile";
   document.getElementById("profile-name").innerText=(u.name||"User");
@@ -1472,8 +1484,12 @@ async function loadProfile(){
     ab.style.display='flex';
     menuIcon.style.display='block';
   }else{
-    const isFol=(u.followers||[]).includes(currentUser.uid) || (allUsers.find(me=>(me.uid||me.id)===currentUser.uid)?.following||[]).includes(uid);
-    ac.innerHTML=`<button class="action-btn ${isFol?'':'primary'}" id="profile-follow-btn" onclick="toggleFollow('${uid}',${isFol})">${isFol?'Following':'Follow'}</button>
+    const _meObj = allUsers.find(me=>(me.uid||me.id)===currentUser.uid) || {};
+    const isFol = (u.followers||[]).includes(currentUser.uid) || (_meObj.following||[]).includes(uid);
+    const followsMe = (_meObj.followers||[]).includes(uid) || (u.following||[]).includes(currentUser.uid);
+    const fLabel = isFol ? 'Following' : (followsMe ? 'Follow Back' : 'Follow');
+    const fCls = isFol ? 'action-btn' : (followsMe ? 'action-btn primary vb-follow-back-btn' : 'action-btn primary');
+    ac.innerHTML=`<button class="${fCls}" id="profile-follow-btn" onclick="toggleFollow('${uid}',${isFol})">${fLabel}</button>
     <button class="action-btn" onclick="openChat('${uid}')">Message</button>
     <button class="action-btn" id="profile-block-btn" style="flex:0 0 44px;background:#fff1f2;border-color:#fecdd3;color:#e11d48;" aria-label="Block user" title="Block user" onclick="window.toggleBlockUser('${uid}')"><i class="fa-solid fa-ban"></i></button>
     <button class="action-btn" style="flex:0 0 44px;background:#fef2f2;border-color:#fee2e2;color:#ef4444;" onclick="openReportModal('user','${uid}','${uid}')"><i class="fa-solid fa-flag"></i></button>`;
@@ -1653,85 +1669,168 @@ window.confirmDeleteAccount = async () => {
 // ==========================================
 // FOLLOW & LIKE
 // ==========================================
-window.toggleFollow = async (targetUid,isFollowing) => {
-  if(!currentUser || !targetUid || targetUid===currentUser.uid) return;
-  const targetUser=allUsers.find(u=>(u.uid||u.id)===targetUid || u.id===targetUid);
-  const myUser=allUsers.find(u=>(u.uid||u.id)===currentUser.uid || u.id===currentUser.uid);
-  if(!targetUser){ showToast('Could not find this user. Please reopen the profile.'); return; }
-  const targetDocId=targetUser.id || targetUser.uid || targetUid;
-  const myDocId=myUser?.id || currentUser.uid;
-  const btn=document.getElementById('profile-follow-btn');
-  if(btn && currentProfileViewUid===targetUid) btn.disabled=true;
+const _vbFollowLocks = new Set();
+window.vbRefreshProfileFollowBtn = () => {
+  if(!currentUser || !currentProfileViewUid || currentProfileViewUid === currentUser.uid) return;
+  const btn = document.getElementById('profile-follow-btn');
+  if(!btn) return;
+  const me = allUsers.find(u => (u.uid || u.id) === currentUser.uid) || {};
+  const target = allUsers.find(u => (u.uid || u.id) === currentProfileViewUid) || {};
+  const isFol = (Array.isArray(me.following) && me.following.includes(currentProfileViewUid)) ||
+    (Array.isArray(target.followers) && target.followers.includes(currentUser.uid));
+  const followsMe = (Array.isArray(me.followers) && me.followers.includes(currentProfileViewUid)) ||
+    (Array.isArray(target.following) && target.following.includes(currentUser.uid));
+  btn.innerText = isFol ? 'Following' : (followsMe ? 'Follow Back' : 'Follow');
+  btn.classList.toggle('primary', !isFol);
+  btn.classList.toggle('vb-follow-back-btn', !isFol && followsMe);
+  btn.setAttribute('onclick', `toggleFollow('${currentProfileViewUid}',${isFol})`);
+};
+
+window.toggleFollow = async (targetUid, isFollowing) => {
+  if(!currentUser || !targetUid || targetUid === currentUser.uid) return;
+  if(_vbFollowLocks.has(targetUid)) return;
+  _vbFollowLocks.add(targetUid);
+  const btn = document.getElementById('profile-follow-btn');
+  if(btn && currentProfileViewUid === targetUid) btn.disabled = true;
   try{
-    const targetRef=doc(db,'users',targetDocId);
-    const myRef=doc(db,'users',myDocId);
-    // Read the latest state from Firestore so a stale button label cannot reverse the action.
-    const [targetSnap,mySnap]=await Promise.all([getDoc(targetRef),getDoc(myRef)]);
+    const targetUser = await window.vbEnsureUserLoaded(targetUid);
+    const myUser = allUsers.find(u => (u.uid || u.id) === currentUser.uid);
+    const targetDocId = (targetUser && (targetUser.id || targetUser.uid)) || targetUid;
+    const myDocId = (myUser && myUser.id) || currentUser.uid;
+    const targetRef = doc(db, 'users', targetDocId);
+    const myRef = doc(db, 'users', myDocId);
+
+    // Fetch latest Firestore state so stale buttons never reverse Follow/Unfollow
+    const [targetSnap, mySnap] = await Promise.all([getDoc(targetRef), getDoc(myRef)]);
     if(!targetSnap.exists() || !mySnap.exists()) throw new Error('User document missing');
-    const targetData=targetSnap.data()||{};
-    const myData=mySnap.data()||{};
-    const currentlyFollowing=(Array.isArray(targetData.followers) && targetData.followers.includes(currentUser.uid)) ||
+    const targetData = targetSnap.data() || {};
+    const myData = mySnap.data() || {};
+    const currentlyFollowing = (Array.isArray(targetData.followers) && targetData.followers.includes(currentUser.uid)) ||
       (Array.isArray(myData.following) && myData.following.includes(targetUid));
+    const followsMe = (Array.isArray(myData.followers) && myData.followers.includes(targetUid)) ||
+      (Array.isArray(targetData.following) && targetData.following.includes(currentUser.uid));
+
     if(currentlyFollowing){
       await Promise.all([
-        updateDoc(targetRef,{followers:arrayRemove(currentUser.uid)}),
-        updateDoc(myRef,{following:arrayRemove(targetUid)})
+        updateDoc(targetRef, { followers: arrayRemove(currentUser.uid) }),
+        updateDoc(myRef, { following: arrayRemove(targetUid) })
       ]);
     }else{
       await Promise.all([
-        updateDoc(targetRef,{followers:arrayUnion(currentUser.uid)}),
-        updateDoc(myRef,{following:arrayUnion(targetUid)})
+        updateDoc(targetRef, { followers: arrayUnion(currentUser.uid) }),
+        updateDoc(myRef, { following: arrayUnion(targetUid) })
       ]);
-      try{ await sendNotification(targetUid,'follow'); }catch(notificationError){ console.warn('Follow saved, but notification could not be sent:',notificationError); }
+      try{ await sendNotification(targetUid, 'follow'); }catch(notificationError){ console.warn('Follow saved, notification error:', notificationError); }
     }
-    const updatedIsFollowing=!currentlyFollowing;
-    // Update local state immediately; Firestore listeners then reconcile other clients.
-    const localTarget=allUsers.find(u=>u.id===targetDocId);
-    const localMe=allUsers.find(u=>u.id===myDocId);
-    if(localTarget){ localTarget.followers=Array.isArray(localTarget.followers)?localTarget.followers:[]; localTarget.followers=updatedIsFollowing?[...new Set([...localTarget.followers,currentUser.uid])]:localTarget.followers.filter(x=>x!==currentUser.uid); }
-    if(localMe){ localMe.following=Array.isArray(localMe.following)?localMe.following:[]; localMe.following=updatedIsFollowing?[...new Set([...localMe.following,targetUid])]:localMe.following.filter(x=>x!==targetUid); }
-    if(btn && currentProfileViewUid===targetUid){
-      btn.innerText=updatedIsFollowing?'Following':'Follow';
-      btn.classList.toggle('primary',!updatedIsFollowing);
-      btn.setAttribute('onclick',`toggleFollow('${targetUid}',${updatedIsFollowing})`);
-      btn.disabled=false;
+
+    const updatedIsFollowing = !currentlyFollowing;
+    let localTarget = allUsers.find(u => (u.uid || u.id) === targetDocId);
+    if(!localTarget){ localTarget = { id: targetDocId, uid: targetDocId, ...targetData }; allUsers.push(localTarget); window.allUsers = allUsers; }
+    let localMe = allUsers.find(u => (u.uid || u.id) === myDocId);
+    if(!localMe){ localMe = { id: myDocId, uid: myDocId, ...myData }; allUsers.push(localMe); window.allUsers = allUsers; }
+
+    localTarget.followers = Array.isArray(targetData.followers) ? [...targetData.followers] : [];
+    localTarget.followers = updatedIsFollowing
+      ? [...new Set([...localTarget.followers, currentUser.uid])]
+      : localTarget.followers.filter(x => x !== currentUser.uid);
+
+    localMe.following = Array.isArray(myData.following) ? [...myData.following] : [];
+    localMe.following = updatedIsFollowing
+      ? [...new Set([...localMe.following, targetUid])]
+      : localMe.following.filter(x => x !== targetUid);
+
+    if(btn && currentProfileViewUid === targetUid){
+      btn.innerText = updatedIsFollowing ? 'Following' : (followsMe ? 'Follow Back' : 'Follow');
+      btn.classList.toggle('primary', !updatedIsFollowing);
+      btn.classList.toggle('vb-follow-back-btn', !updatedIsFollowing && followsMe);
+      btn.setAttribute('onclick', `toggleFollow('${targetUid}',${updatedIsFollowing})`);
     }
-    const stat=document.getElementById('stat-followers');
-    if(stat && currentProfileViewUid===targetUid) stat.innerText=(localTarget?.followers||targetData.followers||[]).length;
-    const followingStat=document.getElementById('stat-following');
-    if(followingStat && currentProfileViewUid===currentUser.uid) followingStat.innerText=(localMe?.following||myData.following||[]).length;
+    const stat = document.getElementById('stat-followers');
+    if(stat && currentProfileViewUid === targetUid) stat.innerText = localTarget.followers.length;
+    const followingStat = document.getElementById('stat-following');
+    if(followingStat && currentProfileViewUid === currentUser.uid) followingStat.innerText = localMe.following.length;
+
+    // Sync any Follow / Follow Back buttons visible in notifications & followers modal
+    document.querySelectorAll(`[data-vb-follow-uid="${targetUid}"]`).forEach(el => {
+      el.textContent = updatedIsFollowing ? 'Following' : (followsMe ? 'Follow Back' : 'Follow');
+      el.classList.toggle('following', updatedIsFollowing);
+      el.classList.toggle('follow-back', !updatedIsFollowing && followsMe);
+    });
+    if(typeof window.vbRenderNotifications === 'function' && document.getElementById('notifications-page')?.classList.contains('active')){
+      window.vbRenderNotifications();
+    }
   }catch(err){
-    console.error('Follow update failed:',err);
-    showToast(err?.code==='permission-denied'?'Follow was blocked by Firestore security rules.':'Follow update failed. Check connection and Firestore permissions.');
+    console.error('Follow update failed:', err);
+    showToast(err?.code === 'permission-denied' ? 'Follow blocked by Firestore rules.' : 'Follow failed. Check internet and retry.');
   }finally{
-    if(btn && currentProfileViewUid===targetUid) btn.disabled=false;
+    _vbFollowLocks.delete(targetUid);
+    if(btn && currentProfileViewUid === targetUid) btn.disabled = false;
   }
 };
 
-window.togglePostLike = async (postId,postOwnerUid,isCurrentlyLiked) => {
-  const post=allPosts.find(p=>p.id===postId);
-  if(post){
-    if(!post.likes) post.likes=[];
-    if(isCurrentlyLiked) post.likes=post.likes.filter(uid=>uid!==currentUser.uid);
-    else if(!post.likes.includes(currentUser.uid)) post.likes.push(currentUser.uid);
-  }
-  const actionDiv=document.getElementById(`action-div-${postId}`);
-  if(actionDiv){
-    const heartIcon=actionDiv.querySelector('.fa-heart');
-    if(heartIcon){
-      heartIcon.className=isCurrentlyLiked?'fa-regular fa-heart':'fa-solid fa-heart liked';
-      heartIcon.style.color=isCurrentlyLiked?'':'#ef4444';
-      heartIcon.setAttribute('onclick',`togglePostLike('${postId}','${postOwnerUid}',${!isCurrentlyLiked})`);
+const _vbPostLikeLocks = new Set();
+window.togglePostLike = async (postId, postOwnerUid, isCurrentlyLikedArg) => {
+  if(!currentUser || !postId) return;
+  if(_vbPostLikeLocks.has(postId)) return;
+  const post = allPosts.find(p => p.id === postId);
+  const wasLiked = post
+    ? (Array.isArray(post.likes) && post.likes.includes(currentUser.uid))
+    : !!isCurrentlyLikedArg;
+  const nowLiked = !wasLiked;
+
+  const paintPostHeart = (liked) => {
+    const actionDiv = document.getElementById(`action-div-${postId}`);
+    if(actionDiv){
+      const heartIcon = actionDiv.querySelector('.fa-heart');
+      if(heartIcon){
+        heartIcon.className = liked ? 'fa-solid fa-heart liked' : 'fa-regular fa-heart';
+        heartIcon.style.color = liked ? '#ef4444' : '';
+        heartIcon.setAttribute('onclick', `togglePostLike('${postId}','${postOwnerUid}',${liked})`);
+      }
     }
+    const pvHeart = document.getElementById('pv-heart-icon');
+    if(pvHeart && pvHeart.getAttribute('onclick')?.includes(`'${postId}'`)){
+      pvHeart.className = liked ? 'fa-solid fa-heart liked' : 'fa-regular fa-heart';
+      pvHeart.style.color = liked ? '#ef4444' : '';
+    }
+    const likesCountDiv = document.getElementById(`likes-count-${postId}`);
+    if(likesCountDiv && post) likesCountDiv.innerText = `${(post.likes || []).length} likes`;
+    const pvLikes = document.getElementById('pv-likes');
+    if(pvLikes && post && document.getElementById('pv-heart-icon')?.getAttribute('onclick')?.includes(`'${postId}'`)){
+      pvLikes.innerText = `${(post.likes || []).length} likes`;
+    }
+  };
+
+  if(post){
+    if(!Array.isArray(post.likes)) post.likes = [];
+    post.likes = nowLiked
+      ? [...new Set([...post.likes, currentUser.uid])]
+      : post.likes.filter(uid => uid !== currentUser.uid);
   }
-  const likesCountDiv=document.getElementById(`likes-count-${postId}`);
-  if(likesCountDiv && post) likesCountDiv.innerText=`${post.likes.length} likes`;
-  const pr=doc(db,"posts",postId);
-  if(isCurrentlyLiked){
-    await updateDoc(pr,{likes:arrayRemove(currentUser.uid)});
-  }else{
-    await updateDoc(pr,{likes:arrayUnion(currentUser.uid)});
-    sendNotification(postOwnerUid,'like',postId);
+  paintPostHeart(nowLiked);
+  _vbPostLikeLocks.add(postId);
+
+  try{
+    const pr = doc(db, "posts", postId);
+    if(nowLiked){
+      await updateDoc(pr, { likes: arrayUnion(currentUser.uid) });
+      sendNotification(postOwnerUid, 'like', postId);
+    }else{
+      await updateDoc(pr, { likes: arrayRemove(currentUser.uid) });
+    }
+    return nowLiked;
+  }catch(err){
+    console.error('Post like save failed:', err);
+    if(post){
+      post.likes = wasLiked
+        ? [...new Set([...post.likes, currentUser.uid])]
+        : post.likes.filter(uid => uid !== currentUser.uid);
+    }
+    paintPostHeart(wasLiked);
+    showToast('Could not save like. Check internet and retry.');
+    return wasLiked;
+  }finally{
+    _vbPostLikeLocks.delete(postId);
   }
 };
 
@@ -1823,23 +1922,44 @@ window.openFollowList = (type) => {
   document.getElementById('follow-list-modal').classList.remove('hidden');
 };
 
-function renderSimpleUserList(arr,contId){
-  const c=document.getElementById(contId);
-  c.innerHTML='';
-  if(!arr||arr.length===0){
-    c.innerHTML='<p style="padding:20px;color:#8892a6;text-align:center;">Nothing to show.</p>';
+async function renderSimpleUserList(arr, contId){
+  const c = document.getElementById(contId);
+  if(!c) return;
+  c.innerHTML = '';
+  const uniqueIds = [...new Set((arr || []).filter(Boolean))];
+  if(uniqueIds.length === 0){
+    c.innerHTML = '<p style="padding:20px;color:#8892a6;text-align:center;">Nothing to show.</p>';
     return;
   }
-  arr.forEach(uid=>{
-    const u=allUsers.find(usr=>usr.uid===uid);
-    if(u){
-      const d=document.createElement('div');
-      d.className='follow-list-item';
-      d.onclick=()=>{ closeModals(null);viewProfile(uid); };
-      d.innerHTML=`<img src="${vbSafeUrl(u.avatar,'https://picsum.photos/100')}"><span style="font-weight:500;">${vbEsc(u.name)}</span>`;
-      c.appendChild(d);
+  const me = allUsers.find(usr => (usr.uid || usr.id) === currentUser?.uid) || {};
+  const myFollowing = Array.isArray(me.following) ? me.following : [];
+  const myFollowers = Array.isArray(me.followers) ? me.followers : [];
+
+  for(const uid of uniqueIds){
+    let u = allUsers.find(usr => (usr.uid || usr.id) === uid);
+    if(!u && window.vbEnsureUserLoaded){
+      u = await window.vbEnsureUserLoaded(uid);
     }
-  });
+    if(!u) continue;
+    const isMe = uid === currentUser?.uid;
+    const isFol = myFollowing.includes(uid) || (Array.isArray(u.followers) && u.followers.includes(currentUser?.uid));
+    const followsMe = myFollowers.includes(uid) || (Array.isArray(u.following) && u.following.includes(currentUser?.uid));
+    const btnText = isFol ? 'Following' : (followsMe ? 'Follow Back' : 'Follow');
+    const btnCls = isFol ? 'vb-f-list-btn following' : (followsMe ? 'vb-f-list-btn follow-back' : 'vb-f-list-btn');
+
+    const d = document.createElement('div');
+    d.className = 'follow-list-item';
+    d.style.cssText = 'display:flex;align-items:center;gap:10px;';
+    d.onclick = () => { closeModals(null); viewProfile(uid); };
+    d.innerHTML = `
+      <img src="${vbSafeUrl(u.avatar, 'https://picsum.photos/100')}">
+      <div style="flex:1;min-width:0;display:flex;flex-direction:column;">
+        <span style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${vbEsc(u.name || 'User')}</span>
+        ${followsMe && !isMe ? `<small style="font-size:10.5px;color:#b8860b;font-weight:600;">Follows you</small>` : ''}
+      </div>
+      ${!isMe ? `<button type="button" class="${btnCls}" data-vb-follow-uid="${vbEsc(uid)}" onclick="event.stopPropagation();window.toggleFollow('${vbEsc(uid)}',${isFol})">${btnText}</button>` : ''}`;
+    c.appendChild(d);
+  }
 }
 
 // ==========================================
@@ -1995,29 +2115,70 @@ window.showPreviewModal = () => {
   window._vbPrevObjectUrl = u;
   const pc=document.getElementById('preview-container');
   const escFn = (s) => String(s||'').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  if(isVid){
-    pc.innerHTML=`<video id="preview-media-video" class="vb-no-buf" src="${u}" controls playsinline webkit-playsinline preload="auto" style="width:100%;min-height:180px;max-height:40vh;object-fit:contain;background:#000;display:block;"></video>`;
-    const pv = document.getElementById('preview-media-video');
-    if(pv){
-      pv.addEventListener('loadedmetadata', ()=>{
-        try{ if(pv.currentTime === 0 && pv.paused && pv.duration > 0.1) pv.currentTime = 0.05; }catch(e){}
-      }, { once: true });
-      pv.addEventListener('error', ()=>{
-        pc.innerHTML=`<div class="vb-preview-fallback"><i class="fa-solid fa-film"></i><strong>Video Ready</strong><span>${escFn(selFile.name || 'Selected video')} (${formatFileSize(selFile.size)})</span><small style="color:#b9a77e;">Preview unavailable on this device codec, but you can still Publish.</small></div>`;
-      }, { once: true });
-      try{ pv.load(); }catch(e){}
-    }
-  }else{
-    pc.innerHTML=`<img id="preview-media-img" src="${u}" style="cursor:pointer;" onclick="openMusicModal()" title="Tap to add audio"><button type="button" class="preview-crop-btn" onclick="event.stopPropagation();window.openPostPhotoCropper()"><i class="fa-solid fa-crop-simple"></i> Crop</button><button type="button" id="preview-audio-tap-badge" class="preview-audio-tap-badge" onclick="event.stopPropagation();openMusicModal()"><i class="fas fa-music"></i> Tap photo to add audio</button>`;
-    updatePreviewAudioBadge();
-  }
   document.getElementById('upload-caption').style.display=(window.upType==='post'||window.upType==='reel')?'block':'none';
   window.vbStoryCloseFriendsOnly = false;
   const cfCb = document.getElementById('vb-story-cf-checkbox');
   if(cfCb) cfCb.checked = false;
   document.getElementById('vb-story-cf-toggle-wrap')?.classList.toggle('hidden', window.upType !== 'story');
   if(typeof window.vbInitPreviewPhotoFilters === 'function') window.vbInitPreviewPhotoFilters(!isVid);
-  document.getElementById('preview-modal').classList.remove('hidden');
+  // Reveal modal FIRST so Android WebView activates hardware video surface before load()/play()!
+  const pModal = document.getElementById('preview-modal');
+  pModal.classList.remove('hidden');
+  if(typeof window.vbSyncNativeLayerLock === 'function') window.vbSyncNativeLayerLock();
+
+  if(isVid){
+    pc.innerHTML=`
+      <div class="vb-preview-vid-stage">
+        <video id="preview-media-video" class="vb-no-buf" playsinline webkit-playsinline autoplay loop preload="auto" muted controls></video>
+        <div class="vb-preview-vid-controls">
+          <button type="button" id="vb-pv-play-btn" class="vb-pv-ctl-btn" aria-label="Play or pause preview"><i class="fa-solid fa-pause"></i></button>
+          <button type="button" id="vb-pv-mute-btn" class="vb-pv-ctl-btn" aria-label="Mute or unmute preview"><i class="fa-solid fa-volume-xmark"></i></button>
+        </div>
+      </div>`;
+    const pv = document.getElementById('preview-media-video');
+    const playBtn = document.getElementById('vb-pv-play-btn');
+    const muteBtn = document.getElementById('vb-pv-mute-btn');
+    if(pv){
+      const syncPlayIcon = () => { if(playBtn) playBtn.innerHTML = pv.paused ? '<i class="fa-solid fa-play"></i>' : '<i class="fa-solid fa-pause"></i>'; };
+      const syncMuteIcon = () => { if(muteBtn) muteBtn.innerHTML = pv.muted ? '<i class="fa-solid fa-volume-xmark"></i>' : '<i class="fa-solid fa-volume-high"></i>'; };
+      if(playBtn) playBtn.onclick = (ev) => {
+        ev.stopPropagation();
+        if(pv.paused){ pv.play().catch(()=>{}); } else { pv.pause(); }
+        syncPlayIcon();
+      };
+      if(muteBtn) muteBtn.onclick = (ev) => {
+        ev.stopPropagation();
+        pv.muted = !pv.muted;
+        if(!pv.muted && pv.paused) pv.play().catch(()=>{});
+        syncMuteIcon();
+      };
+      pv.addEventListener('play', syncPlayIcon);
+      pv.addEventListener('pause', syncPlayIcon);
+      pv.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        if(pv.paused) pv.play().catch(()=>{});
+        else pv.pause();
+      });
+      pv.addEventListener('error', ()=>{
+        pc.innerHTML=`<div class="vb-preview-fallback"><i class="fa-solid fa-film"></i><strong>Video Ready</strong><span>${escFn(selFile.name || 'Selected video')} (${formatFileSize(selFile.size)})</span><small style="color:#b9a77e;">Preview unavailable on this device codec, but you can still Publish.</small></div>`;
+      }, { once: true });
+      pv.src = u;
+      requestAnimationFrame(() => {
+        try{ pv.load(); }catch(e){}
+        const pp = pv.play();
+        if(pp && typeof pp.then === 'function'){
+          pp.then(() => { syncPlayIcon(); syncMuteIcon(); }).catch(() => {
+            pv.muted = true;
+            pv.play().catch(()=>{});
+            syncPlayIcon(); syncMuteIcon();
+          });
+        }
+      });
+    }
+  }else{
+    pc.innerHTML=`<img id="preview-media-img" src="${u}" style="cursor:pointer;" onclick="openMusicModal()" title="Tap to add audio"><button type="button" class="preview-crop-btn" onclick="event.stopPropagation();window.openPostPhotoCropper()"><i class="fa-solid fa-crop-simple"></i> Crop</button><button type="button" id="preview-audio-tap-badge" class="preview-audio-tap-badge" onclick="event.stopPropagation();openMusicModal()"><i class="fas fa-music"></i> Tap photo to add audio</button>`;
+    updatePreviewAudioBadge();
+  }
 };
 
 window.closeMusicModal = () => {
@@ -2050,8 +2211,13 @@ window.previewLibraryTrack = (url, btn) => {
   };
 };
 
-// MUSIC MODAL (Quota-Safe Cached Cloud Music Library — 1 read instead of 25!)
+// MUSIC MODAL (Loads ALL audio collections + 10-by-10 Scroll Pagination & Refresh!)
+const MUSIC_PAGE_SIZE = 10;
 let _vbMusicCacheTs = 0;
+let _vbMusicQuery = '';
+let _vbMusicMatches = [];
+let _vbMusicShown = 0;
+
 window.loadAdminMusicLibrary = async (force = false) => {
   if(!force && cloudMusicLibrary.length > 0 && (Date.now() - _vbMusicCacheTs) < 600000){
     return cloudMusicLibrary;
@@ -2064,52 +2230,61 @@ window.loadAdminMusicLibrary = async (force = false) => {
     const normKey = cleanUrl.split('?')[0];
     if(!foundByUrl.has(normKey)) foundByUrl.set(normKey, item);
   };
-  const primaryCols = ['music', 'songs', 'music_library'];
-  for(const collectionName of primaryCols){
-    try{
-      const snap = await getDocs(query(collection(db, collectionName), limit(100)));
-      snap.forEach(d => {
-        const x = d.data() || {};
-        const url = x.url || x.audioUrl || x.musicUrl || x.songUrl || x.secure_url || x.downloadURL || x.fileUrl || x.src || x.audio;
-        if(url){
-          const ts = x.createdAt?.toMillis ? x.createdAt.toMillis() : (x.timestamp?.toMillis ? x.timestamp.toMillis() : (Number(x.timestamp) || 0));
-          addTrack({
-            id: d.id,
-            collectionName,
-            deletable: true,
-            name: x.name || x.title || x.songName || x.musicName || 'Cloud Audio',
-            artist: x.artist || x.singer || x.by || 'Cloudinary Audio',
-            url,
-            createdAt: ts
-          });
-        }
-      });
-      if(collectionName === 'music' && foundByUrl.size > 0) break;
-    }catch(e){}
-  }
+  // Scan ALL primary collections in parallel (never break early so older songs aren't hidden!)
+  const primaryCols = ['music', 'songs', 'music_library', 'admin_music', 'tracks', 'audio'];
+  const snaps = await Promise.allSettled(
+    primaryCols.map(col => getDocs(query(collection(db, col), limit(150))))
+  );
+  snaps.forEach((res, idx) => {
+    if(res.status !== 'fulfilled' || !res.value || res.value.empty) return;
+    const collectionName = primaryCols[idx];
+    res.value.forEach(d => {
+      const x = d.data() || {};
+      const url = x.url || x.audioUrl || x.musicUrl || x.songUrl || x.secure_url || x.downloadURL || x.fileUrl || x.src || x.audio;
+      if(url){
+        const ts = x.createdAt?.toMillis ? x.createdAt.toMillis() : (x.timestamp?.toMillis ? x.timestamp.toMillis() : (Number(x.timestamp) || 0));
+        addTrack({
+          id: d.id,
+          collectionName,
+          deletable: true,
+          name: x.name || x.title || x.songName || x.musicName || 'Cloud Audio',
+          artist: x.artist || x.singer || x.by || 'Vibely Audio',
+          url,
+          createdAt: ts
+        });
+      }
+    });
+  });
   cloudMusicLibrary = [...foundByUrl.values()].sort((a,b) => (b.createdAt||0) - (a.createdAt||0));
   _vbMusicCacheTs = Date.now();
   return cloudMusicLibrary;
 };
 
-window.openMusicModal = async () => {
-  window.vbStopAllMedia(null, { keepMutedVideos: true });
-  const container=document.getElementById('music-list-container');
-  container.innerHTML='<div class="spinner" style="margin:20px auto;"></div><p style="text-align:center;color:#8892a6;font-size:12px;">Loading all cloud audios...</p>';
-  document.getElementById('music-modal').classList.remove('hidden');
-  await window.loadAdminMusicLibrary();
-  const pill = document.getElementById('music-count-pill');
-  if(pill) pill.textContent = `(${cloudMusicLibrary.length})`;
-  window.filterMusic('');
-};
-
-window.filterMusic = (q) => {
-  const queryStr=(q||'').toLowerCase(), container=document.getElementById('music-list-container');
-  const matches=cloudMusicLibrary.filter(m=>(m.name||'').toLowerCase().includes(queryStr)||(m.artist||'').toLowerCase().includes(queryStr));
+function renderMusicChunk(reset = false){
+  const container = document.getElementById('music-list-container');
+  if(!container) return;
   const esc = s => String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
   const escJs = s => String(s||'').replace(/\\/g,'\\\\').replace(/'/g,"\\'");
-  container.innerHTML=matches.map(m=>`
-    <div class="music-item" onclick="selectMusic('${escJs(m.url)}','${escJs(m.name)}')">
+  if(reset){
+    _vbMusicShown = 0;
+    container.innerHTML = '';
+    container.scrollTop = 0;
+  }
+  const existingFooter = container.querySelector('.vb-music-loader');
+  if(existingFooter) existingFooter.remove();
+
+  if(!_vbMusicMatches.length){
+    container.innerHTML = '<p style="text-align:center;color:#8892a6;padding:24px;">No cloud songs found. Upload audio files from Admin Panel → Music.</p>';
+    return;
+  }
+  const nextSlice = _vbMusicMatches.slice(_vbMusicShown, _vbMusicShown + MUSIC_PAGE_SIZE);
+  _vbMusicShown += nextSlice.length;
+  const frag = document.createDocumentFragment();
+  nextSlice.forEach(m => {
+    const row = document.createElement('div');
+    row.className = 'music-item';
+    row.onclick = () => selectMusic(m.url, m.name);
+    row.innerHTML = `
       <div class="music-info">
         <div class="music-icon"><i class="fas fa-music"></i></div>
         <div>
@@ -2120,8 +2295,61 @@ window.filterMusic = (q) => {
       <div class="music-item-actions">
         <button type="button" class="music-preview-btn" onclick="event.stopPropagation();previewLibraryTrack('${escJs(m.url)}',this)" aria-label="Preview audio"><i class="fas fa-play"></i></button>
         <button type="button" class="music-select-btn" onclick="event.stopPropagation();selectMusic('${escJs(m.url)}','${escJs(m.name)}')">Save</button>
-      </div>
-    </div>`).join('')||'<p style="text-align:center;color:#8892a6;padding:20px;">No cloud songs found. Upload audio files from Admin Panel → Music.</p>';
+      </div>`;
+    frag.appendChild(row);
+  });
+  container.appendChild(frag);
+
+  const footer = document.createElement('div');
+  footer.className = 'vb-music-loader';
+  if(_vbMusicShown < _vbMusicMatches.length){
+    const rem = _vbMusicMatches.length - _vbMusicShown;
+    footer.innerHTML = `<button type="button" class="vb-music-more-btn" onclick="window.vbLoadMoreMusicUI()">Load Next ${Math.min(MUSIC_PAGE_SIZE, rem)} (${rem} more)</button>`;
+  } else {
+    footer.innerHTML = `<span style="font-size:11.5px;color:#8892a6;">Showing all ${_vbMusicMatches.length} audios</span><button type="button" class="vb-music-refresh-btn" onclick="window.vbRefreshMusicModal()"><i class="fa-solid fa-rotate"></i> Refresh</button>`;
+  }
+  container.appendChild(footer);
+}
+
+window.vbLoadMoreMusicUI = () => {
+  if(_vbMusicShown < _vbMusicMatches.length) renderMusicChunk(false);
+};
+
+window.vbRefreshMusicModal = async () => {
+  const container = document.getElementById('music-list-container');
+  if(container) container.innerHTML = '<div class="spinner" style="margin:20px auto;"></div><p style="text-align:center;color:#8892a6;font-size:12px;">Refreshing audio library...</p>';
+  await window.loadAdminMusicLibrary(true);
+  const pill = document.getElementById('music-count-pill');
+  if(pill) pill.textContent = `(${cloudMusicLibrary.length})`;
+  window.filterMusic(_vbMusicQuery);
+};
+
+window.openMusicModal = async () => {
+  window.vbStopAllMedia(null, { keepMutedVideos: true });
+  const container = document.getElementById('music-list-container');
+  container.innerHTML = '<div class="spinner" style="margin:20px auto;"></div><p style="text-align:center;color:#8892a6;font-size:12px;">Loading audios...</p>';
+  document.getElementById('music-modal').classList.remove('hidden');
+  if(!container.dataset.vbPagBound){
+    container.dataset.vbPagBound = '1';
+    container.addEventListener('scroll', () => {
+      if(container.scrollTop + container.clientHeight >= container.scrollHeight - 80){
+        window.vbLoadMoreMusicUI();
+      }
+    }, { passive: true });
+  }
+  await window.loadAdminMusicLibrary(false);
+  const pill = document.getElementById('music-count-pill');
+  if(pill) pill.textContent = `(${cloudMusicLibrary.length})`;
+  window.filterMusic('');
+};
+
+window.filterMusic = (q) => {
+  _vbMusicQuery = (q || '').toLowerCase();
+  _vbMusicMatches = cloudMusicLibrary.filter(m =>
+    (m.name || '').toLowerCase().includes(_vbMusicQuery) ||
+    (m.artist || '').toLowerCase().includes(_vbMusicQuery)
+  );
+  renderMusicChunk(true);
 };
 
 window.handleLocalAudioUpload = (e) => {
@@ -4412,15 +4640,20 @@ window.vbDeleteMusic=async(colName,docId)=>{
   }catch(e){console.error(e);showToast('Could not delete audio.');}
  });
 };
-window.vbLoadAdminMusic=async()=>{
+let _vbAdminMusicShown = 0;
+let _vbAdminMusicSongs = [];
+function renderAdminMusicChunk(reset = false){
  const el=document.getElementById('vb-admin-music-list');if(!el)return;
- el.innerHTML='<div class="spinner" style="margin:18px auto;"></div>';
- const songs=await window.loadAdminMusicLibrary(true);
- const countHead=document.getElementById('vb-admin-music-count');
- if(countHead) countHead.textContent=`(${songs.length})`;
- el.innerHTML=songs.length?'':'<p style="color:#8892a6;text-align:center;padding:16px;">No cloud audios found yet. Upload an audio file above!</p>';
+ if(reset){ _vbAdminMusicShown=0; el.innerHTML=''; }
+ el.querySelector('.vb-music-loader')?.remove();
+ if(!_vbAdminMusicSongs.length){
+  el.innerHTML='<p style="color:#8892a6;text-align:center;padding:16px;">No cloud audios found yet. Upload an audio file above!</p>';
+  return;
+ }
  const esc=s=>String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
- songs.forEach(m=>{
+ const slice=_vbAdminMusicSongs.slice(_vbAdminMusicShown,_vbAdminMusicShown+10);
+ _vbAdminMusicShown+=slice.length;
+ slice.forEach(m=>{
   const row=document.createElement('div');row.className='vb-admin-card';
   row.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
     <div style="min-width:0;flex:1;">
@@ -4432,6 +4665,21 @@ window.vbLoadAdminMusic=async()=>{
   <audio controls preload="none" src="${esc(m.url)}" style="width:100%;margin-top:10px;height:38px;"></audio>`;
   el.appendChild(row);
  });
+ if(_vbAdminMusicShown<_vbAdminMusicSongs.length){
+  const rem=_vbAdminMusicSongs.length-_vbAdminMusicShown;
+  const f=document.createElement('div');f.className='vb-music-loader';
+  f.innerHTML=`<button type="button" class="vb-music-more-btn" onclick="window.vbLoadMoreAdminMusic()">Load Next ${Math.min(10,rem)} (${rem} more)</button>`;
+  el.appendChild(f);
+ }
+}
+window.vbLoadMoreAdminMusic=()=>renderAdminMusicChunk(false);
+window.vbLoadAdminMusic=async()=>{
+ const el=document.getElementById('vb-admin-music-list');if(!el)return;
+ el.innerHTML='<div class="spinner" style="margin:18px auto;"></div>';
+ _vbAdminMusicSongs=await window.loadAdminMusicLibrary(true);
+ const countHead=document.getElementById('vb-admin-music-count');
+ if(countHead) countHead.textContent=`(${_vbAdminMusicSongs.length})`;
+ renderAdminMusicChunk(true);
 };
 window.vbAddMusic=async()=>{
  if(!vbIsAdmin())return showToast('Admin access required.');
@@ -4993,29 +5241,63 @@ window.toggleReelSound = (button) => {
   const wrap=button.closest('.reel-video-wrapper');const indicator=wrap?.querySelector('.reel-volume-indicator');if(indicator){indicator.innerHTML=`<i class="fas ${icon}"></i>`;indicator.classList.add('show');setTimeout(()=>indicator.classList.remove('show'),800);}
 };
 
-window.toggleReelLike = (reelId,btnElement) => {
-  if(!auth.currentUser) return;
-  const icon=btnElement.querySelector('i');
-  const countSpan=btnElement.querySelector('.likes-count');
-  const isCurrentlyLiked=icon.classList.contains('fa-solid');
-  let currentCount=parseInt(countSpan.innerText)||0;
-  if(isCurrentlyLiked){
-    icon.className='fa-regular fa-heart';
-    icon.style.color='#fff';
-    countSpan.innerText=Math.max(0,currentCount-1);
-  }else{
-    icon.className='fa-solid fa-heart';
-    icon.style.color='#ef4444';
-    countSpan.innerText=currentCount+1;
-    icon.style.transform='scale(1.3)';
-    setTimeout(()=>icon.style.transform='scale(1)',150);
+const _vbReelLikeLocks = new Set();
+window.toggleReelLike = (reelId, btnElement) => {
+  const me = auth.currentUser;
+  if(!me || !reelId) return;
+  if(_vbReelLikeLocks.has(reelId)) return;
+  const reel = (window.allReelsGlobal || []).find(r => r.id === reelId);
+  const domLiked = !!btnElement?.querySelector?.('i')?.classList?.contains('fa-solid');
+  const wasLiked = reel
+    ? (Array.isArray(reel.likes) && reel.likes.includes(me.uid))
+    : domLiked;
+  const nowLiked = !wasLiked;
+
+  const paintReelHeart = (liked) => {
+    const cnt = reel && Array.isArray(reel.likes) ? reel.likes.length : null;
+    document.querySelectorAll(`.reel-item[data-reel-id="${reelId}"] .like-btn-wrap, #reel-item-${reelId} .like-btn-wrap`).forEach(wrap => {
+      const ic = wrap.querySelector('i');
+      const sp = wrap.querySelector('.likes-count');
+      if(ic){
+        ic.className = liked ? 'fa-solid fa-heart' : 'fa-regular fa-heart';
+        ic.style.color = liked ? '#ef4444' : '#fff';
+        if(liked){
+          ic.style.transform = 'scale(1.3)';
+          setTimeout(() => { ic.style.transform = 'scale(1)'; }, 150);
+        }
+      }
+      if(sp){
+        const fallback = Math.max(0, (parseInt(sp.innerText, 10) || 0) + (liked ? 1 : -1));
+        sp.innerText = cnt !== null ? String(cnt) : String(fallback);
+      }
+    });
+  };
+
+  if(reel){
+    if(!Array.isArray(reel.likes)) reel.likes = [];
+    reel.likes = nowLiked
+      ? [...new Set([...reel.likes, me.uid])]
+      : reel.likes.filter(u => u !== me.uid);
   }
-  const reelRef=doc(db,"reels",reelId);
-  if(isCurrentlyLiked){
-    updateDoc(reelRef,{likes:arrayRemove(auth.currentUser.uid)}).catch(()=>{});
-  }else{
-    updateDoc(reelRef,{likes:arrayUnion(auth.currentUser.uid)}).catch(()=>{});
-  }
+  paintReelHeart(nowLiked);
+  _vbReelLikeLocks.add(reelId);
+
+  const reelRef = doc(db, "reels", reelId);
+  const req = nowLiked
+    ? updateDoc(reelRef, { likes: arrayUnion(me.uid) })
+    : updateDoc(reelRef, { likes: arrayRemove(me.uid) });
+  req.catch((err) => {
+    console.error('Reel like save failed:', err);
+    if(reel){
+      reel.likes = wasLiked
+        ? [...new Set([...reel.likes, me.uid])]
+        : reel.likes.filter(u => u !== me.uid);
+    }
+    paintReelHeart(wasLiked);
+    showToast('Could not save reel like. Check internet and retry.');
+  }).finally(() => {
+    _vbReelLikeLocks.delete(reelId);
+  });
 };
 
 window.toggleReelFollow = (targetUid,btnElement) => {
@@ -5152,30 +5434,44 @@ window.updatePremiumWalletUI = () => {
     document.getElementById('pw-daily').innerText = displayDaily.toLocaleString();
 };
 
-// TRANSACTION LOGGER
-async function logTransaction(title, amount, type) {
+// TRANSACTION LOGGER (awaited + visible status)
+async function logTransaction(title, amount, type, extra = {}) {
     const user = auth.currentUser;
-    if(!user) return;
-    await addDoc(collection(db, `users/${user.uid}/transactions`), {
-        title: title,
-        amount: amount,
-        type: type, 
-        timestamp: Date.now()
-    });
+    if(!user) return null;
+    try{
+        return await addDoc(collection(db, `users/${user.uid}/transactions`), {
+            title: title,
+            amount: Number(amount || 0),
+            type: type,
+            status: extra.status || 'Paid',
+            ...(extra.adVerified === false ? { adVerified: false } : {}),
+            timestamp: Date.now()
+        });
+    }catch(e){
+        console.error('Transaction history write failed:', e);
+        return null;
+    }
 }
 
-// Wallet balance sync helper for atomic transactional milestone rewards
+// Live wallet sync helpers (called by own-user onSnapshot & atomic transactions)
 window.vbSyncWalletBalance = (newWalletBalance) => {
     uState.wallet = Number(newWalletBalance || 0);
     window.updatePremiumWalletUI();
 };
+window.vbSyncWalletFromUserDoc = (d) => {
+    if(!d) return;
+    if(typeof d.walletBalance === 'number') uState.wallet = d.walletBalance;
+    if(typeof d.dailyEarned === 'number') uState.daily = d.dailyEarned;
+    if(typeof d.lastEarnDate === 'string') uState.lastDate = d.lastEarnDate;
+    window.updatePremiumWalletUI();
+};
 
-// COIN ADDER (Daily Limit: 1,000 Coins; Monthly Verification & One-Time Milestone Rewards can bypass daily cap)
-window.addGolpoCoins = async (amount, reason, bypassDailyCap = false) => {
+// COIN ADDER (Atomic Firestore increment() + awaited Transaction History write)
+window.addGolpoCoins = async (amount, reason, bypassDailyCap = false, meta = {}) => {
     const user = auth.currentUser;
     if (!user) return false;
     const today = new Date().toDateString();
-    
+
     if (uState.lastDate !== today) uState.daily = 0;
     let creditAmount = Number(amount) || 0;
     if (creditAmount <= 0) return false;
@@ -5189,25 +5485,37 @@ window.addGolpoCoins = async (amount, reason, bypassDailyCap = false) => {
             creditAmount = CFG.DAILY_LIMIT - uState.daily;
         }
     }
-    
+
+    const prevWallet = uState.wallet;
+    const prevDaily = uState.daily;
+    const prevDate = uState.lastDate;
     uState.wallet += creditAmount;
     if (!bypassDailyCap) {
         uState.daily += creditAmount;
         uState.lastDate = today;
     }
     window.updatePremiumWalletUI();
-    window.showToast(`🎉 +${creditAmount} Coins (${reason})`);
 
     try {
-        const payload = { walletBalance: uState.wallet };
+        const userRef = doc(db, "users", user.uid);
+        const payload = { walletBalance: increment(creditAmount) };
         if (!bypassDailyCap) {
-            payload.dailyEarned = uState.daily;
+            payload.dailyEarned = (prevDate === today) ? increment(creditAmount) : creditAmount;
             payload.lastEarnDate = today;
         }
-        await updateDoc(doc(db, "users", user.uid), payload);
-        logTransaction(reason, creditAmount, 'earn');
+        await updateDoc(userRef, payload);
+        await logTransaction(reason, creditAmount, 'earn', meta);
+        window.showToast(`🎉 +${creditAmount} Coins (${reason})`);
         return true;
-    } catch (e) { console.error(e); return false; }
+    } catch (e) {
+        console.error('addGolpoCoins failed:', e);
+        uState.wallet = prevWallet;
+        uState.daily = prevDaily;
+        uState.lastDate = prevDate;
+        window.updatePremiumWalletUI();
+        window.showToast('⚠️ Could not credit coins. Check internet & retry.');
+        return false;
+    }
 };
 
 // WITHDRAWAL SYSTEM — KYC, one active request, pending balance deduction
@@ -5270,53 +5578,74 @@ document.getElementById('withdraw-kyc-form').addEventListener('submit', async (e
     } finally { submitBtn.disabled = false; }
 });
 
-// LOAD HISTORY (Premium UI)
-window.loadHistory = async () => {
-    const user = auth.currentUser;
-    const container = document.getElementById('history-list-container');
-    if (!user) return;
-    
-    container.innerHTML = '<div class="spinner" style="margin:20px auto;"></div>';
-    try {
-        const q = query(collection(db, `users/${user.uid}/transactions`), orderBy("timestamp", "desc"), limit(40));
-        const snap = await getDocs(q);
-        container.innerHTML = '';
-        
-        if (snap.empty) {
-            container.innerHTML = '<p style="text-align:center; color:#94a3b8; padding:30px; font-weight:600;">No transactions yet.</p>';
-            return;
-        }
+// REAL-TIME WALLET HISTORY (onSnapshot — updates instantly on every coin or withdrawal!)
+let _vbHistoryUnsub = null;
+let _vbHistoryUid = null;
+window._vbStopHistoryListener = () => {
+    if(_vbHistoryUnsub){ try{ _vbHistoryUnsub(); }catch(e){} _vbHistoryUnsub = null; }
+    _vbHistoryUid = null;
+};
 
-        snap.forEach(docSnap => {
-            const data = docSnap.data();
-            const isEarn = data.type === 'earn';
-            const statusText = data.status || '';
-            const isPaidSt = (statusText === 'Verified' || statusText === 'Paid');
-            const isProcSt = (statusText === 'Processing' || statusText === 'In Progress');
-            const isRejSt = (statusText === 'Rejected');
-            const statusColor = isPaidSt ? '#059669' : (isRejSt ? '#dc2626' : (isProcSt ? '#2563eb' : '#d97706'));
-            const statusLabel = isPaidSt ? '✓ Paid' : (isRejSt ? '✕ Rejected (Refunded)' : (isProcSt ? '● Processing' : '● Pending'));
-            const dateStr = new Date(data.timestamp).toLocaleString('en-US');
-            container.innerHTML += `
-                <div class="uw-history-item">
-                    <div class="uw-h-left">
-                        <div class="uw-h-icon ${isEarn ? 'earn' : 'spend'}">
-                            <i class="fa-solid ${isEarn ? 'fa-arrow-down' : 'fa-arrow-up'}"></i>
-                        </div>
-                        <div>
-                            <div class="uw-h-title">${vbEsc(data.title)}</div>
-                            <div class="uw-h-date">${dateStr}</div>
-                            ${statusText ? `<div style="font-size:11px;font-weight:700;color:${statusColor};margin-top:4px;">${statusLabel}</div>` : ''}
-                        </div>
+function renderHistoryDocs(docs){
+    const container = document.getElementById('history-list-container');
+    if(!container) return;
+    if(!docs || !docs.length){
+        container.innerHTML = '<p style="text-align:center; color:#94a3b8; padding:30px; font-weight:600;">No transactions yet.</p>';
+        return;
+    }
+    const sorted = [...docs].sort((a, b) => Number(b.timestamp || 0) - Number(a.timestamp || 0));
+    container.innerHTML = sorted.map(data => {
+        const isEarn = data.type === 'earn';
+        const statusText = data.status || '';
+        const isPaidSt = (statusText === 'Verified' || statusText === 'Paid');
+        const isProcSt = (statusText === 'Processing' || statusText === 'In Progress');
+        const isRejSt = (statusText === 'Rejected');
+        const statusColor = isPaidSt ? '#059669' : (isRejSt ? '#dc2626' : (isProcSt ? '#2563eb' : '#d97706'));
+        const statusLabel = isPaidSt ? '✓ Paid' : (isRejSt ? '✕ Rejected (Refunded)' : (isProcSt ? '● Processing' : '● Pending'));
+        const dateStr = data.timestamp ? new Date(Number(data.timestamp)).toLocaleString('en-US') : '';
+        return `
+            <div class="uw-history-item">
+                <div class="uw-h-left">
+                    <div class="uw-h-icon ${isEarn ? 'earn' : 'spend'}">
+                        <i class="fa-solid ${isEarn ? 'fa-arrow-down' : 'fa-arrow-up'}"></i>
                     </div>
-                    <div class="uw-h-amt ${isEarn ? 'earn' : 'spend'}">
-                        ${isEarn ? '+' : '-'}${data.amount}
+                    <div>
+                        <div class="uw-h-title">${vbEsc(data.title || 'Coin Activity')}</div>
+                        <div class="uw-h-date">${vbEsc(dateStr)}</div>
+                        ${statusText ? `<div style="font-size:11px;font-weight:700;color:${statusColor};margin-top:4px;">${statusLabel}</div>` : ''}
                     </div>
                 </div>
-            `;
+                <div class="uw-h-amt ${isEarn ? 'earn' : 'spend'}">
+                    ${isEarn ? '+' : '-'}${Number(data.amount || 0).toLocaleString()}
+                </div>
+            </div>`;
+    }).join('');
+}
+
+window.loadHistory = (forceRestart = false) => {
+    const user = auth.currentUser;
+    const container = document.getElementById('history-list-container');
+    if (!user || !container) return;
+    if(_vbHistoryUnsub && _vbHistoryUid === user.uid && !forceRestart) return;
+    window._vbStopHistoryListener();
+    _vbHistoryUid = user.uid;
+    container.innerHTML = '<div class="spinner" style="margin:20px auto;"></div>';
+    try{
+        const q = query(collection(db, `users/${user.uid}/transactions`), orderBy("timestamp", "desc"), limit(50));
+        _vbHistoryUnsub = onSnapshot(q, (snap) => {
+            renderHistoryDocs(snap.docs.map(d => d.data()));
+        }, (err) => {
+            console.warn('History orderBy fallback:', err);
+            window._vbStopHistoryListener();
+            _vbHistoryUid = user.uid;
+            _vbHistoryUnsub = onSnapshot(query(collection(db, `users/${user.uid}/transactions`), limit(60)), (s2) => {
+                renderHistoryDocs(s2.docs.map(d => d.data()));
+            }, () => {
+                container.innerHTML = '<p style="text-align:center; color:#ef4444; padding:20px;">Failed to load history.</p>';
+            });
         });
-    } catch (e) {
-        container.innerHTML = '<p style="text-align:center; color:#ef4444;">Failed to load history.</p>';
+    }catch(e){
+        container.innerHTML = '<p style="text-align:center; color:#ef4444; padding:20px;">Failed to load history.</p>';
     }
 };
 
@@ -6481,7 +6810,9 @@ if('serviceWorker' in navigator){
         let rightHtml = '';
         if (n.type === 'follow') {
           const isFol = myFollowing.includes(n.fromUid);
-          rightHtml = `<button type="button" class="vb-notif-fbtn ${isFol ? 'following' : ''}" onclick="event.stopPropagation();window.toggleFollow('${n.fromUid}',${isFol});this.classList.toggle('following');this.textContent=this.classList.contains('following')?'Following':'Follow';">${isFol ? 'Following' : 'Follow'}</button>`;
+          const fLbl = isFol ? 'Following' : 'Follow Back';
+          const fCls = isFol ? 'vb-notif-fbtn following' : 'vb-notif-fbtn follow-back';
+          rightHtml = `<button type="button" class="${fCls}" data-vb-follow-uid="${escHtml(n.fromUid)}" onclick="event.stopPropagation();window.toggleFollow('${n.fromUid}',${isFol})">${fLbl}</button>`;
         } else {
           let thumb = n.mediaThumb || '';
           if (!thumb && n.postId) {
@@ -6520,8 +6851,7 @@ if('serviceWorker' in navigator){
     if (vbNotifUnsub) { vbNotifUnsub(); vbNotifUnsub = null; }
     if (!user) return;
     vbNotifBooted = false;
-    const q = query(collection(db, 'notifications'), where('toUid', '==', user.uid), limit(40));
-    vbNotifUnsub = onSnapshot(q, (snap) => {
+    const handleNotifSnap = (snap) => {
       const arr = [];
       const lastCheck = Number(localStorage.getItem('lastNotifCheck_' + user.uid) || localStorage.getItem('lastNotifCheck') || 0);
       let unread = 0;
@@ -6544,7 +6874,7 @@ if('serviceWorker' in navigator){
         if (!prevIds.has(newest.id)) showLiveNotifPill(newest);
       }
       vbNotifBooted = true;
-      window.vbAllNotifications = arr;
+      window.vbAllNotifications = arr.slice(0, 60);
 
       const topBadge = document.getElementById('top-notif-badge');
       const isNotifActive = document.getElementById('notifications-page')?.classList.contains('active');
@@ -6557,9 +6887,21 @@ if('serviceWorker' in navigator){
         }
       }
       window.vbRenderNotifications();
-    }, (err) => {
-      console.warn('Notification listener error:', err);
-    });
+    };
+
+    // Query NEWEST 50 notifications first; fallback without orderBy if composite index isn't built yet
+    try{
+      const qOrdered = query(collection(db, 'notifications'), where('toUid', '==', user.uid), orderBy('timestamp', 'desc'), limit(50));
+      vbNotifUnsub = onSnapshot(qOrdered, handleNotifSnap, (err) => {
+        console.warn('Notifications index missing — falling back to client-sorted live listener:', err?.message || err);
+        if(vbNotifUnsub){ try{ vbNotifUnsub(); }catch(e){} }
+        const qFallback = query(collection(db, 'notifications'), where('toUid', '==', user.uid), limit(150));
+        vbNotifUnsub = onSnapshot(qFallback, handleNotifSnap, (e2) => console.warn('Notification listener error:', e2));
+      });
+    }catch(e){
+      const qFallback = query(collection(db, 'notifications'), where('toUid', '==', user.uid), limit(150));
+      vbNotifUnsub = onSnapshot(qFallback, handleNotifSnap, (e2) => console.warn('Notification listener error:', e2));
+    }
   };
 
   if (typeof window.toggleReelLike === 'function') {
@@ -6751,9 +7093,11 @@ if('serviceWorker' in navigator){
 
   window.openComments = async (postId, ownerUid) => {
     vbActivePostId = postId; vbActivePostOwner = ownerUid;
+    window.actComId = postId;
     upgradeCommentModalChrome('comments-modal', 'new-comment-text', false);
     window.vbClearCommentReply(false);
-    document.getElementById('comments-modal').classList.remove('hidden');
+    const _cm = document.getElementById('comments-modal');
+    if (_cm) { _cm.dataset.postId = postId; _cm.classList.remove('hidden'); }
     const list = document.getElementById('comments-list');
     const p = (window.allPosts || []).find(x => x.id === postId);
     if (p) renderIgCommentList(list, p.comments || [], 'posts', postId, ownerUid, false);
@@ -6774,9 +7118,16 @@ if('serviceWorker' in navigator){
     inp.value = '';
     window.vbClearCommentReply(false);
     const p = (window.allPosts || []).find(x => x.id === vbActivePostId);
-    if (p) { p.comments = [...(p.comments || []), newC]; renderIgCommentList(document.getElementById('comments-list'), p.comments, 'posts', vbActivePostId, vbActivePostOwner, false); }
-    await updateDoc(doc(db, 'posts', vbActivePostId), { comments: arrayUnion(newC) });
-    window.vbSendNotif(vbActivePostOwner, 'comment', vbActivePostId, { mediaType: 'post', mediaThumb: p?.mediaUrl, previewText: t });
+    const prevComments = p ? [...(p.comments || [])] : [];
+    if (p) { p.comments = [...prevComments, newC]; renderIgCommentList(document.getElementById('comments-list'), p.comments, 'posts', vbActivePostId, vbActivePostOwner, false); }
+    try {
+      await updateDoc(doc(db, 'posts', vbActivePostId), { comments: arrayUnion(newC) });
+      window.vbSendNotif(vbActivePostOwner, 'comment', vbActivePostId, { mediaType: 'post', mediaThumb: p?.mediaUrl, previewText: t });
+    } catch (err) {
+      console.error('Post comment failed:', err);
+      if (p) { p.comments = prevComments; renderIgCommentList(document.getElementById('comments-list'), prevComments, 'posts', vbActivePostId, vbActivePostOwner, false); }
+      window.showToast('Comment could not be saved. Check connection.');
+    }
   };
 
   window.openReelComments = async (reelId) => {
@@ -6804,10 +7155,19 @@ if('serviceWorker' in navigator){
     const newC = { uid: me.uid, text: t, timestamp: Date.now(), likes: [] };
     inp.value = '';
     window.vbClearCommentReply(true);
-    await updateDoc(doc(db, 'reels', vbActiveReelId), { comments: arrayUnion(newC) });
     const r = (window.allReelsGlobal || []).find(x => x.id === vbActiveReelId);
-    window.vbSendNotif(vbActiveReelOwner || r?.uid, 'reel_comment', vbActiveReelId, { mediaType: 'reel', mediaThumb: window.vbGetVideoPoster(r?.mediaUrl), previewText: t });
-    window.openReelComments(vbActiveReelId);
+    try {
+      await updateDoc(doc(db, 'reels', vbActiveReelId), { comments: arrayUnion(newC) });
+      if (r) { r.comments = [...(r.comments || []), newC]; }
+      document.querySelectorAll(`.reel-item[data-reel-id="${vbActiveReelId}"] .comments-count, #reel-item-${vbActiveReelId} .comments-count`).forEach(el => {
+        el.textContent = String((parseInt(el.textContent, 10) || 0) + 1);
+      });
+      window.vbSendNotif(vbActiveReelOwner || r?.uid, 'reel_comment', vbActiveReelId, { mediaType: 'reel', mediaThumb: window.vbGetVideoPoster(r?.mediaUrl), previewText: t });
+      window.openReelComments(vbActiveReelId);
+    } catch (err) {
+      console.error('Reel comment failed:', err);
+      window.showToast('Reel comment could not be saved. Check connection.');
+    }
   };
   window.postReelComment = window.vbSubmitReelComment;
 
@@ -6888,15 +7248,75 @@ if('serviceWorker' in navigator){
     };
   };
 
+  let vbNoteMusicMatches = [];
+  let vbNoteMusicShown = 0;
+  let vbNoteMusicQuery = '';
+
+  function renderNoteMusicChunk(reset = false) {
+    const list = document.getElementById('vb-note-music-list');
+    if (!list) return;
+    if (reset) { vbNoteMusicShown = 0; list.innerHTML = ''; list.scrollTop = 0; }
+    list.querySelector('.vb-music-loader')?.remove();
+    if (!vbNoteMusicMatches.length) {
+      list.innerHTML = '<p style="text-align:center;padding:24px;color:#8892a6;">No app songs found. Upload songs in Admin Panel → Music.</p>';
+      return;
+    }
+    const escJs = s => String(s || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+    const slice = vbNoteMusicMatches.slice(vbNoteMusicShown, vbNoteMusicShown + 10);
+    vbNoteMusicShown += slice.length;
+    const frag = document.createDocumentFragment();
+    slice.forEach(m => {
+      const div = document.createElement('div');
+      div.className = 'music-item';
+      div.onclick = () => window.vbSelectNoteMusic(m.url, m.name, m.artist);
+      div.innerHTML = `
+        <div class="music-info">
+          <div class="music-icon"><i class="fas fa-music"></i></div>
+          <div>
+            <div style="font-weight:600;font-size:13.5px;">${escHtml(m.name)}</div>
+            <div style="font-size:11px;color:#8892a6;">${escHtml(m.artist || 'App Audio')}</div>
+          </div>
+        </div>
+        <div class="music-item-actions">
+          <button type="button" class="music-preview-btn" onclick="event.stopPropagation();window.vbAuditionNoteSong('${escJs(m.url)}',this)"><i class="fas fa-play"></i></button>
+          <button type="button" class="music-select-btn" onclick="event.stopPropagation();window.vbSelectNoteMusic('${escJs(m.url)}','${escJs(m.name)}','${escJs(m.artist)}')">Use</button>
+        </div>`;
+      frag.appendChild(div);
+    });
+    list.appendChild(frag);
+    const footer = document.createElement('div');
+    footer.className = 'vb-music-loader';
+    if (vbNoteMusicShown < vbNoteMusicMatches.length) {
+      const rem = vbNoteMusicMatches.length - vbNoteMusicShown;
+      footer.innerHTML = `<button type="button" class="vb-music-more-btn" onclick="window.vbLoadMoreNoteMusic()">Load Next ${Math.min(10, rem)} (${rem} more)</button>`;
+    } else {
+      footer.innerHTML = `<span style="font-size:11.5px;color:#8892a6;">All ${vbNoteMusicMatches.length} audios loaded</span><button type="button" class="vb-music-refresh-btn" onclick="window.vbRefreshNoteMusic()"><i class="fa-solid fa-rotate"></i> Refresh</button>`;
+    }
+    list.appendChild(footer);
+  }
+  window.vbLoadMoreNoteMusic = () => { if (vbNoteMusicShown < vbNoteMusicMatches.length) renderNoteMusicChunk(false); };
+  window.vbRefreshNoteMusic = async () => {
+    const list = document.getElementById('vb-note-music-list');
+    if (list) list.innerHTML = '<div class="spinner" style="margin:24px auto;"></div>';
+    vbNoteSongsCache = typeof window.loadAdminMusicLibrary === 'function' ? await window.loadAdminMusicLibrary(true) : [];
+    window.vbFilterNoteMusic(vbNoteMusicQuery);
+  };
+
   window.vbOpenNoteMusicPicker = async () => {
     stopNoteAudios();
     const list = document.getElementById('vb-note-music-list');
     const modal = document.getElementById('vb-note-music-modal');
     if (!list || !modal) return;
     modal.classList.remove('hidden');
+    if (!list.dataset.vbPagBound) {
+      list.dataset.vbPagBound = '1';
+      list.addEventListener('scroll', () => {
+        if (list.scrollTop + list.clientHeight >= list.scrollHeight - 80) window.vbLoadMoreNoteMusic();
+      }, { passive: true });
+    }
     list.innerHTML = '<div class="spinner" style="margin:24px auto;"></div><p style="text-align:center;color:#8892a6;font-size:12px;">Loading app songs...</p>';
     try {
-      vbNoteSongsCache = typeof window.loadAdminMusicLibrary === 'function' ? await window.loadAdminMusicLibrary() : [];
+      vbNoteSongsCache = typeof window.loadAdminMusicLibrary === 'function' ? await window.loadAdminMusicLibrary(false) : [];
     } catch (e) { vbNoteSongsCache = []; }
     const s = document.getElementById('vb-note-music-search');
     if (s) s.value = '';
@@ -6909,31 +7329,11 @@ if('serviceWorker' in navigator){
   };
 
   window.vbFilterNoteMusic = (q) => {
-    const list = document.getElementById('vb-note-music-list');
-    if (!list) return;
-    const ql = String(q || '').trim().toLowerCase();
-    const matches = (vbNoteSongsCache || []).filter(m =>
-      (m.name || '').toLowerCase().includes(ql) || (m.artist || '').toLowerCase().includes(ql)
+    vbNoteMusicQuery = String(q || '').trim().toLowerCase();
+    vbNoteMusicMatches = (vbNoteSongsCache || []).filter(m =>
+      (m.name || '').toLowerCase().includes(vbNoteMusicQuery) || (m.artist || '').toLowerCase().includes(vbNoteMusicQuery)
     );
-    if (!matches.length) {
-      list.innerHTML = '<p style="text-align:center;padding:24px;color:#8892a6;">No app songs found. Upload songs in Admin Panel → Music.</p>';
-      return;
-    }
-    const escJs = s => String(s || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-    list.innerHTML = matches.map(m => `
-      <div class="music-item" onclick="window.vbSelectNoteMusic('${escJs(m.url)}','${escJs(m.name)}','${escJs(m.artist)}')">
-        <div class="music-info">
-          <div class="music-icon"><i class="fas fa-music"></i></div>
-          <div>
-            <div style="font-weight:600;font-size:13.5px;">${escHtml(m.name)}</div>
-            <div style="font-size:11px;color:#8892a6;">${escHtml(m.artist || 'App Audio')}</div>
-          </div>
-        </div>
-        <div class="music-item-actions">
-          <button type="button" class="music-preview-btn" onclick="event.stopPropagation();window.vbAuditionNoteSong('${escJs(m.url)}',this)"><i class="fas fa-play"></i></button>
-          <button type="button" class="music-select-btn" onclick="event.stopPropagation();window.vbSelectNoteMusic('${escJs(m.url)}','${escJs(m.name)}','${escJs(m.artist)}')">Use</button>
-        </div>
-      </div>`).join('');
+    renderNoteMusicChunk(true);
   };
 
   window.vbAuditionNoteSong = (url, btn) => {
@@ -7468,27 +7868,58 @@ if('serviceWorker' in navigator){
   }
   window.vbIsSaved = (type, id) => (getLocalSaves()[type] || []).includes(id);
 
+  window.vbHydrateSavedFromUserDoc = (d) => {
+    if (!d) return;
+    const store = getLocalSaves();
+    let changed = false;
+    if (Array.isArray(d.savedPosts)) {
+      const merged = [...new Set([...d.savedPosts, ...(store.post || [])])];
+      if (merged.length !== (store.post || []).length) { store.post = merged; changed = true; }
+      else { store.post = d.savedPosts; }
+    }
+    if (Array.isArray(d.savedReels)) {
+      const merged = [...new Set([...d.savedReels, ...(store.reel || [])])];
+      if (merged.length !== (store.reel || []).length) { store.reel = merged; changed = true; }
+      else { store.reel = d.savedReels; }
+    }
+    if (changed || Array.isArray(d.savedPosts) || Array.isArray(d.savedReels)) {
+      try { localStorage.setItem(getSaveStoreKey(), JSON.stringify(store)); } catch (e) {}
+    }
+  };
+
   window.vbToggleSave = async (type, id, btnEl) => {
     const me = auth.currentUser;
     if (!me || !id) return;
     const store = getLocalSaves();
     store[type] = store[type] || [];
     const exists = store[type].includes(id);
-    store[type] = exists ? store[type].filter(x => x !== id) : [id, ...store[type]];
-    localStorage.setItem(getSaveStoreKey(), JSON.stringify(store));
-    if (btnEl) {
+    const applyBtn = (savedNow) => {
+      if (!btnEl) return;
       const ic = btnEl.tagName === 'I' ? btnEl : btnEl.querySelector('i');
       if (ic) {
-        ic.className = (exists ? 'fa-regular' : 'fa-solid') + ' fa-bookmark';
-        if (btnEl.classList.contains('vb-bookmark-btn')) btnEl.classList.toggle('saved', !exists);
-        else ic.style.color = exists ? '#fff' : '#f6dc7a';
+        ic.className = (savedNow ? 'fa-solid' : 'fa-regular') + ' fa-bookmark';
+        if (btnEl.classList.contains('vb-bookmark-btn')) btnEl.classList.toggle('saved', savedNow);
+        else ic.style.color = savedNow ? '#f6dc7a' : '#fff';
       }
       const sp = btnEl.querySelector?.('span');
-      if (sp) sp.textContent = exists ? 'Save' : 'Saved';
-    }
-    window.showToast(exists ? 'Removed from Saved' : '🔖 Saved to collection');
+      if (sp) sp.textContent = savedNow ? 'Saved' : 'Save';
+    };
+    const nextList = exists ? store[type].filter(x => x !== id) : [id, ...store[type]];
+    const prevList = [...store[type]];
+    store[type] = nextList;
+    localStorage.setItem(getSaveStoreKey(), JSON.stringify(store));
+    applyBtn(!exists);
     const field = type === 'reel' ? 'savedReels' : 'savedPosts';
-    updateDoc(doc(db, 'users', me.uid), { [field]: exists ? arrayRemove(id) : arrayUnion(id) }).catch(() => {});
+    try {
+      await setDoc(doc(db, 'users', me.uid), { [field]: exists ? arrayRemove(id) : arrayUnion(id) }, { merge: true });
+      window.showToast(exists ? 'Removed from Saved' : '🔖 Saved to collection');
+    } catch (e) {
+      console.error('Save toggle failed:', e);
+      store[type] = prevList;
+      localStorage.setItem(getSaveStoreKey(), JSON.stringify(store));
+      applyBtn(exists);
+      window.showToast('Could not sync Saved item. Check connection.');
+    }
   };
 
   function injectSavedTabOnProfile() {
@@ -9589,8 +10020,8 @@ if('serviceWorker' in navigator){
   if (typeof window.addGolpoCoins === 'function' && !window._vbV3XpCoins) {
     window._vbV3XpCoins = true;
     const orig = window.addGolpoCoins;
-    window.addGolpoCoins = async (amount, reason, bypass) => {
-      const ok = await orig(amount, reason, bypass);
+    window.addGolpoCoins = async (amount, reason, bypass, meta) => {
+      const ok = await orig(amount, reason, bypass, meta);
       if (ok && (reason === 'Activity Reward' || reason === 'Daily Login')) {
         window.vbAwardActivityXp(5, reason);
       }
@@ -9924,10 +10355,12 @@ if('serviceWorker' in navigator){
         window.showToast('⌛ 24-hour claim window expired for this reward.');
       } else {
         if (typeof window.vbSyncWalletBalance === 'function') window.vbSyncWalletBalance(txResult.newBalance);
-        addDoc(collection(db, `users/${user.uid}/transactions`), {
-          title: `Milestone Reward: ${def.labelEn} (₹${def.rupees})`,
-          amount: def.coins, type: 'earn', status: 'Paid', timestamp: txResult.nowMs
-        }).catch(() => {});
+        try {
+          await addDoc(collection(db, `users/${user.uid}/transactions`), {
+            title: `Milestone Reward: ${def.labelEn} (₹${def.rupees})`,
+            amount: def.coins, type: 'earn', status: 'Paid', timestamp: txResult.nowMs
+          });
+        } catch (txErr) { console.error('Milestone tx log failed:', txErr); }
         window.showToast(`🎉 Claimed ₹${def.rupees} (${def.coins.toLocaleString()} Coins) to your Wallet!`);
       }
     } catch (e) {
@@ -10950,7 +11383,7 @@ if('serviceWorker' in navigator){
     try { localStorage.setItem(`vb_engaged_forever_${uid}`, JSON.stringify(list)); } catch (e) {}
     engagedDirty = true;
     clearTimeout(engagedSyncTimer);
-    engagedSyncTimer = setTimeout(flushEngagedToFirestore, 12000);
+    engagedSyncTimer = setTimeout(flushEngagedToFirestore, 1500);
   }
 
   function markFeedItemSeen(type, id) {
@@ -11395,12 +11828,13 @@ if('serviceWorker' in navigator){
       return pool;
     };
 
-    // 3. If fewer than 3 unliked eligible reels exist in the first 10 and Firestore has more, top up (max 2 extra batches of 10)
-    for (let tries = 0; tries < 2 && window._vbHasMoreReels; tries++) {
+    // 3. If fewer than 3 unliked eligible reels exist in the first 10 and Firestore has more, scan up to 6 extra batches (60 reels)
+    for (let tries = 0; tries < 6 && window._vbHasMoreReels; tries++) {
       const curEligible = orderSmartFeed(getTabPool(window.allReelsGlobal), 'reel', targetReelId ? [targetReelId] : []);
       if (curEligible.length >= 3) break;
       const more = await window.vbLoadMoreReelsBatch();
-      if (!more.length) break;
+      if (window._vbLastReelsNetError) break;
+      if (!more.length && !window._vbHasMoreReels) break;
     }
 
     const initialPool = getTabPool(window.allReelsGlobal);
@@ -11569,13 +12003,14 @@ if('serviceWorker' in navigator){
 
       isLoadingNextBatch = true;
       try {
-        // Phase A: Fetch next 10 reels from Firestore (strict newest-to-oldest pagination)
+        // Phase A: Fetch next 10 reels from Firestore (scans up to 8 batches / 80 reels if 20+ consecutive reels were liked)
         if (window._vbHasMoreReels) {
           setReelsLoaderVisible(true);
           let appendedNew = 0;
-          for (let tries = 0; tries < 2 && window._vbHasMoreReels; tries++) {
+          for (let tries = 0; tries < 8 && window._vbHasMoreReels; tries++) {
             const batch = await window.vbLoadMoreReelsBatch();
             if (container.dataset.vbReelSession !== String(loadSessionToken)) return;
+            if (window._vbLastReelsNetError) break;
             const eligibleNew = orderSmartFeed(getTabPool(batch), 'reel')
               .filter(r => !queuedIds.has(r.id));
             eligibleNew.forEach(r => {
@@ -11583,12 +12018,19 @@ if('serviceWorker' in navigator){
               ordered.push(r);
               appendedNew++;
             });
-            if (appendedNew > 0 || !batch.length) break;
+            if (appendedNew >= 2) break;
+            if (!batch.length && !window._vbHasMoreReels) break;
           }
           setReelsLoaderVisible(false);
           if (appendedNew > 0) {
             renderNextReel();
             renderNextReel();
+            return;
+          }
+          if (window._vbLastReelsNetError) {
+            if (typeof window.showToast === 'function') {
+              window.showToast('Network slow — swipe up again to load more reels');
+            }
             return;
           }
         }
@@ -11681,6 +12123,50 @@ if('serviceWorker' in navigator){
       });
     }, { root: container, threshold: 0.65 });
 
+    // Bottom swipe-up & network-reconnect auto-retry so Reels NEVER stall after a brief network drop or 80+ liked streak
+    if (container._vbBottomRetryScroll) {
+      container.removeEventListener('scroll', container._vbBottomRetryScroll);
+    }
+    if (container._vbBottomRetryTouchStart) {
+      container.removeEventListener('touchstart', container._vbBottomRetryTouchStart);
+    }
+    if (container._vbBottomRetryTouchEnd) {
+      container.removeEventListener('touchend', container._vbBottomRetryTouchEnd);
+    }
+    if (window._vbReelsOnlineRetry) {
+      window.removeEventListener('online', window._vbReelsOnlineRetry);
+    }
+
+    let _retryTouchY = 0;
+    const triggerBottomRetryIfNeeded = () => {
+      if (container.dataset.vbReelSession !== String(loadSessionToken)) return;
+      const nearBottom = (container.scrollTop + container.clientHeight) >= (container.scrollHeight - container.clientHeight * 1.35);
+      if (nearBottom) {
+        if (!renderNextReel()) ensureMoreReelsReady();
+      }
+    };
+    container._vbBottomRetryScroll = () => {
+      clearTimeout(container._vbScrollRetryTimer);
+      container._vbScrollRetryTimer = setTimeout(triggerBottomRetryIfNeeded, 140);
+    };
+    container._vbBottomRetryTouchStart = (e) => {
+      _retryTouchY = e.touches && e.touches[0] ? e.touches[0].clientY : 0;
+    };
+    container._vbBottomRetryTouchEnd = (e) => {
+      const endY = e.changedTouches && e.changedTouches[0] ? e.changedTouches[0].clientY : _retryTouchY;
+      if (_retryTouchY - endY > 36) triggerBottomRetryIfNeeded();
+    };
+    window._vbReelsOnlineRetry = () => {
+      if (document.getElementById('reels-page')?.classList.contains('active')) {
+        triggerBottomRetryIfNeeded();
+      }
+    };
+
+    container.addEventListener('scroll', container._vbBottomRetryScroll, { passive: true });
+    container.addEventListener('touchstart', container._vbBottomRetryTouchStart, { passive: true });
+    container.addEventListener('touchend', container._vbBottomRetryTouchEnd, { passive: true });
+    window.addEventListener('online', window._vbReelsOnlineRetry);
+
     renderNextReel();
     renderNextReel();
     renderNextReel();
@@ -11759,7 +12245,7 @@ if('serviceWorker' in navigator){
     v4SyncTimer = setTimeout(() => {
       v4SyncTimer = null;
       flushPendingV4UserWrites(false);
-    }, 60000);
+    }, 1500);
   }
 
   async function flushPendingV4UserWrites(force = false) {
@@ -11776,6 +12262,8 @@ if('serviceWorker' in navigator){
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) flushPendingV4UserWrites(false);
   });
+  window.addEventListener('pagehide', () => flushPendingV4UserWrites(false));
+  window.addEventListener('beforeunload', () => flushPendingV4UserWrites(false));
 
   async function saveEngState(immediate = false) {
     const uid = auth.currentUser?.uid;
@@ -11859,20 +12347,47 @@ if('serviceWorker' in navigator){
     if (dot && readyCount > 0) dot.classList.add('show');
   }
 
-  window.vbRequestAdClaim = (payload) => {
+  let _vbAdClaimTimer = null;
+  window.vbRequestAdClaim = async (payload) => {
     if (!payload || !auth.currentUser) return;
-    if (!hasNativeAds()) return;
+    if (!hasNativeAds()) {
+      window.showToast('ℹ️ Ad unavailable right now — crediting earned reward safely.');
+      window._vbLastAdVerified = false;
+      if (typeof payload.onComplete === 'function') await payload.onComplete();
+      window._vbLastAdVerified = true;
+      return;
+    }
     pendingAdClaim = payload;
-    window.AndroidAds.showRewarded('vb_claim');
+    clearTimeout(_vbAdClaimTimer);
+    _vbAdClaimTimer = setTimeout(async () => {
+      if (pendingAdClaim === payload) {
+        pendingAdClaim = null;
+        window.showToast('ℹ️ Ad timed out — crediting earned reward safely.');
+        window._vbLastAdVerified = false;
+        if (typeof payload.onComplete === 'function') await payload.onComplete();
+        window._vbLastAdVerified = true;
+      }
+    }, 20000);
+    try {
+      window.AndroidAds.showRewarded('vb_claim');
+    } catch (e) {
+      clearTimeout(_vbAdClaimTimer);
+      pendingAdClaim = null;
+      window.showToast('ℹ️ Ad failed to open — crediting earned reward safely.');
+      window._vbLastAdVerified = false;
+      if (typeof payload.onComplete === 'function') await payload.onComplete();
+      window._vbLastAdVerified = true;
+    }
   };
 
   async function creditClaimCoins(coins, reason) {
     const user = auth.currentUser;
     if (!user || !coins || coins <= 0) return false;
     window._vbAdVerifiedCredit = true;
+    const adMeta = window._vbLastAdVerified === false ? { adVerified: false } : { status: 'Paid' };
     try {
       const ok = typeof window.addGolpoCoins === 'function'
-        ? await window.addGolpoCoins(coins, reason, true)
+        ? await window.addGolpoCoins(coins, reason, true, adMeta)
         : false;
       window.vbAwardActivityXp(6);
       return ok !== false;
@@ -11885,7 +12400,7 @@ if('serviceWorker' in navigator){
   if (typeof window.addGolpoCoins === 'function' && !window._vbV4CoinGateWrapped) {
     window._vbV4CoinGateWrapped = true;
     const origAddCoins = window.addGolpoCoins;
-    window.addGolpoCoins = async (amount, reason, bypass = false) => {
+    window.addGolpoCoins = async (amount, reason, bypass = false, meta = {}) => {
       if (!window._vbAdVerifiedCredit && (reason === 'Activity Reward' || reason === 'Daily Login' || reason === 'Daily Creator Bonus')) {
         ensureMidnightRollover();
         if (reason === 'Activity Reward') {
@@ -11904,7 +12419,7 @@ if('serviceWorker' in navigator){
         renderExtraTabUI();
         return false;
       }
-      return origAddCoins(amount, reason, bypass);
+      return origAddCoins(amount, reason, bypass, meta);
     };
   }
 
@@ -12231,12 +12746,20 @@ if('serviceWorker' in navigator){
   const prevOnUnityAdResult = window.onUnityAdResult;
   window.onUnityAdResult = async (adType, reason, status) => {
     if (adType === 'rewarded' && reason === 'vb_claim') {
+      clearTimeout(_vbAdClaimTimer);
       const job = pendingAdClaim;
       pendingAdClaim = null;
-      if (status === 'completed' && job && typeof job.onComplete === 'function') {
+      if (!job) return;
+      if (status === 'completed' && typeof job.onComplete === 'function') {
+        window._vbLastAdVerified = true;
         await job.onComplete();
       } else if (status === 'skipped') {
         window.showToast('Watch the full ad to claim your reward.');
+      } else if (typeof job.onComplete === 'function') {
+        window.showToast('ℹ️ Ad unavailable right now — crediting earned reward safely.');
+        window._vbLastAdVerified = false;
+        await job.onComplete();
+        window._vbLastAdVerified = true;
       }
       return;
     }
@@ -12254,14 +12777,18 @@ if('serviceWorker' in navigator){
   if (typeof window.togglePostLike === 'function') {
     const _orig = window.togglePostLike;
     window.togglePostLike = async (postId, ownerUid, isCurrentlyLiked) => {
-      await _orig(postId, ownerUid, isCurrentlyLiked);
-      if (!isCurrentlyLiked) markEngagedForever('post', postId);
+      const res = await _orig(postId, ownerUid, isCurrentlyLiked);
+      if (res === true) markEngagedForever('post', postId);
+      return res;
     };
   }
   if (typeof window.toggleReelLike === 'function') {
     const _orig = window.toggleReelLike;
     window.toggleReelLike = (reelId, btn) => {
-      const wasLiked = btn?.querySelector('i')?.classList.contains('fa-solid');
+      const rObj = (window.allReelsGlobal || []).find(x => x.id === reelId);
+      const wasLiked = rObj
+        ? (Array.isArray(rObj.likes) && rObj.likes.includes(auth.currentUser?.uid))
+        : !!btn?.querySelector?.('i')?.classList?.contains('fa-solid');
       _orig(reelId, btn);
       if (!wasLiked) markEngagedForever('reel', reelId);
     };
