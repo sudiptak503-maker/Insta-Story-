@@ -1,5 +1,5 @@
 // ==========================================
-// VIBELY — COMPLETE APPLICATION LOGIC (app.js)
+// VIBELY — COMPLETE APPLICATION LOGIC (app.js — V9 Quota & Real-Time Consolidated)
 // ==========================================
 
 // ==========================================
@@ -50,12 +50,20 @@ function vbSafeUrl(url, fallback = ''){
 window.vbEsc = vbEsc;
 window.vbSafeUrl = vbSafeUrl;
 
-// Shared own-user doc cache (collapses 6+ startup getDoc calls into 1 read)
+// Safe numeric coercion (handles numeric strings like "500" safely)
+function vbToNum(v, fallback = 0){
+  if(v === undefined || v === null || v === '') return fallback;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : fallback;
+}
+window.vbToNum = vbToNum;
+
+// Shared own-user doc cache (collapses startup getDoc calls into 1 read)
 let _vbOwnDocCache = { uid: null, data: null, ts: 0, inflight: null };
 window.vbGetOwnUserData = async (uid, force = false) => {
   if(!uid) return null;
   const now = Date.now();
-  if(!force && _vbOwnDocCache.uid === uid && _vbOwnDocCache.data && (now - _vbOwnDocCache.ts) < 15000){
+  if(!force && _vbOwnDocCache.uid === uid && _vbOwnDocCache.data && (now - _vbOwnDocCache.ts) < 30000){
     return _vbOwnDocCache.data;
   }
   if(!force && _vbOwnDocCache.inflight && _vbOwnDocCache.uid === uid){
@@ -444,6 +452,8 @@ onAuthStateChanged(auth,async(user)=>{
       if(window.usersRealtimeUnsub){ window.usersRealtimeUnsub(); window.usersRealtimeUnsub=null; }
       if(chatUnsub){ chatUnsub(); chatUnsub=null; }
       if(typeof window._vbStopHistoryListener === 'function') window._vbStopHistoryListener();
+      if(typeof window._vbStopNotifListener === 'function') window._vbStopNotifListener();
+      if(typeof window._vbResetAlgoState === 'function') window._vbResetAlgoState();
       if(_vbStoriesRefreshTimer){ clearInterval(_vbStoriesRefreshTimer); _vbStoriesRefreshTimer=null; }
       _vbOwnDocCache = { uid: null, data: null, ts: 0, inflight: null };
       allPosts=[]; window.allPosts=allPosts; lastVisiblePost=null; hasMorePosts=true; isLoadingPosts=false;
@@ -688,6 +698,12 @@ window.vbRefreshUsersDirectory = async (force = false) => {
         const parsed = JSON.parse(raw);
         if(parsed && Array.isArray(parsed.users) && parsed.users.length > 0 && (Date.now() - Number(parsed.ts || 0)) < CACHE_TTL_MS){
           allUsers = parsed.users;
+          if(currentUser && _vbOwnDocCache.uid === currentUser.uid && _vbOwnDocCache.data){
+            const liveMy = { id: currentUser.uid, uid: currentUser.uid, ..._vbOwnDocCache.data };
+            const mIdx = allUsers.findIndex(u => (u.uid || u.id) === currentUser.uid);
+            if(mIdx >= 0) allUsers[mIdx] = { ...allUsers[mIdx], ...liveMy };
+            else allUsers.push(liveMy);
+          }
           window.allUsers = allUsers;
           const myUsr = allUsers.find(u => (u.uid || u.id) === currentUser?.uid);
           if(myUsr && myUsr.avatar){
@@ -704,6 +720,12 @@ window.vbRefreshUsersDirectory = async (force = false) => {
       const u = { id: userDoc.id, uid: userDoc.id, ...userDoc.data() };
       if(!u.isDeleted) allUsers.push(u);
     });
+    if(currentUser && _vbOwnDocCache.uid === currentUser.uid && _vbOwnDocCache.data){
+      const liveMy = { id: currentUser.uid, uid: currentUser.uid, ..._vbOwnDocCache.data };
+      const mIdx = allUsers.findIndex(u => (u.uid || u.id) === currentUser.uid);
+      if(mIdx >= 0) allUsers[mIdx] = { ...allUsers[mIdx], ...liveMy };
+      else allUsers.push(liveMy);
+    }
     window.allUsers = allUsers;
     try{
       const lite = allUsers.map(u => ({
@@ -770,7 +792,8 @@ function loadAllData(){
   if(window.reelsRealtimeUnsub){ window.reelsRealtimeUnsub(); window.reelsRealtimeUnsub = null; }
   if(_vbStoriesRefreshTimer){ clearInterval(_vbStoriesRefreshTimer); _vbStoriesRefreshTimer = null; }
 
-  // 1. Real-time listener ONLY on current user's own doc (1 doc vs all N users = ~99% fewer reads!)
+  // 1. SINGLE consolidated real-time listener on current user's own doc
+  //    (feeds cache, wallet, saved items, follow-back UI, notifications UI & Algorithm Push bridge!)
   if(currentUser){
     window.usersRealtimeUnsub = onSnapshot(doc(db, "users", currentUser.uid), (snap) => {
       if(!snap.exists()) return;
@@ -791,6 +814,7 @@ function loadAllData(){
       }
       if(typeof window.vbSyncWalletFromUserDoc === 'function') window.vbSyncWalletFromUserDoc(myData);
       if(typeof window.vbHydrateSavedFromUserDoc === 'function') window.vbHydrateSavedFromUserDoc(myData);
+      if(typeof window._vbHandleAlgoUserData === 'function') window._vbHandleAlgoUserData(myData);
       if(typeof window.vbRenderNotifications === 'function' && document.getElementById('notifications-page')?.classList.contains('active')){
         window.vbRenderNotifications();
       }
@@ -2213,14 +2237,33 @@ window.previewLibraryTrack = (url, btn) => {
 
 // MUSIC MODAL (Loads ALL audio collections + 10-by-10 Scroll Pagination & Refresh!)
 const MUSIC_PAGE_SIZE = 10;
+const MUSIC_CACHE_KEY = 'vb_music_lib_cache_v1';
+const MUSIC_CACHE_TTL_MS = 30 * 60 * 1000; // 30-min cache cuts repeated music reads to 0!
 let _vbMusicCacheTs = 0;
 let _vbMusicQuery = '';
 let _vbMusicMatches = [];
 let _vbMusicShown = 0;
+window._vbInvalidateMusicCache = () => {
+  _vbMusicCacheTs = 0;
+  try { localStorage.removeItem(MUSIC_CACHE_KEY); } catch (e) {}
+};
 
 window.loadAdminMusicLibrary = async (force = false) => {
-  if(!force && cloudMusicLibrary.length > 0 && (Date.now() - _vbMusicCacheTs) < 600000){
+  if(!force && cloudMusicLibrary.length > 0 && (Date.now() - _vbMusicCacheTs) < MUSIC_CACHE_TTL_MS){
     return cloudMusicLibrary;
+  }
+  if(!force){
+    try{
+      const raw = localStorage.getItem(MUSIC_CACHE_KEY);
+      if(raw){
+        const parsed = JSON.parse(raw);
+        if(parsed && Array.isArray(parsed.tracks) && parsed.tracks.length > 0 && (Date.now() - vbToNum(parsed.ts, 0)) < MUSIC_CACHE_TTL_MS){
+          cloudMusicLibrary = parsed.tracks;
+          _vbMusicCacheTs = vbToNum(parsed.ts, Date.now());
+          return cloudMusicLibrary;
+        }
+      }
+    }catch(e){}
   }
   const foundByUrl = new Map();
   const addTrack = (item) => {
@@ -2230,7 +2273,7 @@ window.loadAdminMusicLibrary = async (force = false) => {
     const normKey = cleanUrl.split('?')[0];
     if(!foundByUrl.has(normKey)) foundByUrl.set(normKey, item);
   };
-  // Scan ALL primary collections in parallel (never break early so older songs aren't hidden!)
+  // Scan ALL 6 collections in parallel so older tracks are never hidden (all 6 allowed in V9 Rules!)
   const primaryCols = ['music', 'songs', 'music_library', 'admin_music', 'tracks', 'audio'];
   const snaps = await Promise.allSettled(
     primaryCols.map(col => getDocs(query(collection(db, col), limit(150))))
@@ -2242,7 +2285,7 @@ window.loadAdminMusicLibrary = async (force = false) => {
       const x = d.data() || {};
       const url = x.url || x.audioUrl || x.musicUrl || x.songUrl || x.secure_url || x.downloadURL || x.fileUrl || x.src || x.audio;
       if(url){
-        const ts = x.createdAt?.toMillis ? x.createdAt.toMillis() : (x.timestamp?.toMillis ? x.timestamp.toMillis() : (Number(x.timestamp) || 0));
+        const ts = x.createdAt?.toMillis ? x.createdAt.toMillis() : (x.timestamp?.toMillis ? x.timestamp.toMillis() : vbToNum(x.timestamp, 0));
         addTrack({
           id: d.id,
           collectionName,
@@ -2257,6 +2300,7 @@ window.loadAdminMusicLibrary = async (force = false) => {
   });
   cloudMusicLibrary = [...foundByUrl.values()].sort((a,b) => (b.createdAt||0) - (a.createdAt||0));
   _vbMusicCacheTs = Date.now();
+  try { localStorage.setItem(MUSIC_CACHE_KEY, JSON.stringify({ ts: _vbMusicCacheTs, tracks: cloudMusicLibrary })); } catch (e) {}
   return cloudMusicLibrary;
 };
 
@@ -4585,12 +4629,26 @@ window.vbFillAllAdSlots = () => {
   });
 };
 
-async function vbLoadAds(){
+async function vbLoadAds(force = false){
+  const AD_CACHE_KEY = 'vb_ads_cache_v1';
+  const AD_CACHE_TTL = 10 * 60 * 1000;
   try{
+    if(!force){
+      const raw = localStorage.getItem(AD_CACHE_KEY);
+      if(raw){
+        const parsed = JSON.parse(raw);
+        if(parsed && Array.isArray(parsed.ads) && (Date.now() - vbToNum(parsed.ts, 0)) < AD_CACHE_TTL){
+          window.vbAllAds = parsed.ads;
+          window.vbFillAllAdSlots();
+          return;
+        }
+      }
+    }
     const snap = await getDocs(collection(db,'advertisements'));
     window.vbAllAds = snap.docs
       .map(d=>({id:d.id,...d.data()}))
       .filter(a=>a.active!==false && a.imageUrl && a.targetUrl);
+    try{ localStorage.setItem(AD_CACHE_KEY, JSON.stringify({ ts: Date.now(), ads: window.vbAllAds })); }catch(ce){}
     window.vbFillAllAdSlots();
   }catch(e){
     console.warn('Ad feed unavailable',e);
@@ -4617,7 +4675,7 @@ window.vbSaveAd=async()=>{
     if(prevBox) prevBox.style.display = 'none';
     showToast('Promotion published.');
     window.vbLoadAdminAds();
-    vbLoadAds();
+    vbLoadAds(true);
   }catch(e){showToast('Could not publish promotion. Check the image and link.');console.error(e);}
   finally{document.getElementById('global-loader').classList.add('hidden');}
 };
@@ -4629,12 +4687,13 @@ window.vbLoadAdminAds=async()=>{
  card.innerHTML=`<b>${vbEsc(a.title||'Promotion')}</b><p style="font-size:12px;word-break:break-all">${vbEsc(a.targetUrl||'')}</p><img src="${vbSafeUrl(a.imageUrl)}" style="width:100%;max-height:130px;object-fit:cover;border-radius:10px;margin:8px 0"><button class="action-btn" style="color:#dc2626" onclick="window.vbDeleteAd('${vbEsc(d.id)}')">Delete</button>`;el.appendChild(card);});
  }catch(e){el.innerHTML='<p style="color:#dc2626">Could not load promotions.</p>';}
 };
-window.vbDeleteAd=async(id)=>{if(!vbIsAdmin())return;try{await deleteDoc(doc(db,'advertisements',id));showToast('Promotion deleted.');window.vbLoadAdminAds();vbLoadAds();}catch(e){showToast('Delete failed.');}};
+window.vbDeleteAd=async(id)=>{if(!vbIsAdmin())return;try{await deleteDoc(doc(db,'advertisements',id));showToast('Promotion deleted.');window.vbLoadAdminAds();vbLoadAds(true);}catch(e){showToast('Delete failed.');}};
 window.vbDeleteMusic=async(colName,docId)=>{
  if(!vbIsAdmin())return showToast('Admin access required.');
  window.openProConfirm('Delete this audio from the library?',async()=>{
   try{
    await deleteDoc(doc(db,colName,docId));
+   if(typeof window._vbInvalidateMusicCache === 'function') window._vbInvalidateMusicCache();
    showToast('Audio deleted.');
    window.vbLoadAdminMusic();
   }catch(e){console.error(e);showToast('Could not delete audio.');}
@@ -4716,6 +4775,7 @@ window.vbAddMusic=async()=>{
     name, artist, url: finalUrl, source: audioFile ? 'cloudinary' : 'url',
     createdAt: serverTimestamp(), timestamp: Date.now(), createdBy: uid
    });
+   if(typeof window._vbInvalidateMusicCache === 'function') window._vbInvalidateMusicCache();
    job.complete('Audio Saved!', name);
    showToast('🎵 Audio uploaded to Cloudinary & saved!');
    if(document.getElementById('admin-sec-music')?.style.display === 'block') window.vbLoadAdminMusic();
@@ -5428,10 +5488,14 @@ window.switchUwTab = (tabName) => {
 
 window.updatePremiumWalletUI = () => {
     const today = new Date().toDateString();
-    const displayDaily = (uState.lastDate === today) ? uState.daily : 0;
-    document.getElementById('pw-balance').innerText = uState.wallet.toLocaleString();
-    document.getElementById('pw-inr').innerText = (uState.wallet / 100).toFixed(2);
-    document.getElementById('pw-daily').innerText = displayDaily.toLocaleString();
+    const safeWallet = vbToNum(uState.wallet, 0);
+    const safeDaily = (uState.lastDate === today) ? vbToNum(uState.daily, 0) : 0;
+    const balEl = document.getElementById('pw-balance');
+    const inrEl = document.getElementById('pw-inr');
+    const dayEl = document.getElementById('pw-daily');
+    if(balEl) balEl.innerText = safeWallet.toLocaleString();
+    if(inrEl) inrEl.innerText = (safeWallet / 100).toFixed(2);
+    if(dayEl) dayEl.innerText = safeDaily.toLocaleString();
 };
 
 // TRANSACTION LOGGER (awaited + visible status)
@@ -5453,57 +5517,84 @@ async function logTransaction(title, amount, type, extra = {}) {
     }
 }
 
-// Live wallet sync helpers (called by own-user onSnapshot & atomic transactions)
+// Live wallet sync helpers (supports both number & numeric string walletBalance safely!)
 window.vbSyncWalletBalance = (newWalletBalance) => {
-    uState.wallet = Number(newWalletBalance || 0);
+    uState.wallet = vbToNum(newWalletBalance, 0);
     window.updatePremiumWalletUI();
 };
 window.vbSyncWalletFromUserDoc = (d) => {
     if(!d) return;
-    if(typeof d.walletBalance === 'number') uState.wallet = d.walletBalance;
-    if(typeof d.dailyEarned === 'number') uState.daily = d.dailyEarned;
+    if(d.walletBalance !== undefined && d.walletBalance !== null && d.walletBalance !== ''){
+        const wb = Number(d.walletBalance);
+        if(Number.isFinite(wb)) uState.wallet = wb;
+    }
+    if(d.dailyEarned !== undefined && d.dailyEarned !== null && d.dailyEarned !== ''){
+        const de = Number(d.dailyEarned);
+        if(Number.isFinite(de)) uState.daily = de;
+    }
     if(typeof d.lastEarnDate === 'string') uState.lastDate = d.lastEarnDate;
     window.updatePremiumWalletUI();
 };
 
-// COIN ADDER (Atomic Firestore increment() + awaited Transaction History write)
+// COIN ADDER (String-safe atomic increment() + awaited Transaction History write)
 window.addGolpoCoins = async (amount, reason, bypassDailyCap = false, meta = {}) => {
     const user = auth.currentUser;
     if (!user) return false;
     const today = new Date().toDateString();
 
     if (uState.lastDate !== today) uState.daily = 0;
-    let creditAmount = Number(amount) || 0;
+    let creditAmount = vbToNum(amount, 0);
     if (creditAmount <= 0) return false;
 
     if (!bypassDailyCap) {
-        if (uState.daily >= CFG.DAILY_LIMIT) {
+        if (vbToNum(uState.daily, 0) >= CFG.DAILY_LIMIT) {
             window.showToast("⚠️ Daily limit reached (1,000 Coins)!");
             return false;
         }
-        if (uState.daily + creditAmount > CFG.DAILY_LIMIT) {
-            creditAmount = CFG.DAILY_LIMIT - uState.daily;
+        if (vbToNum(uState.daily, 0) + creditAmount > CFG.DAILY_LIMIT) {
+            creditAmount = CFG.DAILY_LIMIT - vbToNum(uState.daily, 0);
         }
     }
 
-    const prevWallet = uState.wallet;
-    const prevDaily = uState.daily;
+    const prevWallet = vbToNum(uState.wallet, 0);
+    const prevDaily = vbToNum(uState.daily, 0);
     const prevDate = uState.lastDate;
-    uState.wallet += creditAmount;
+    uState.wallet = prevWallet + creditAmount;
     if (!bypassDailyCap) {
-        uState.daily += creditAmount;
+        uState.daily = prevDaily + creditAmount;
         uState.lastDate = today;
     }
     window.updatePremiumWalletUI();
 
     try {
         const userRef = doc(db, "users", user.uid);
-        const payload = { walletBalance: increment(creditAmount) };
-        if (!bypassDailyCap) {
-            payload.dailyEarned = (prevDate === today) ? increment(creditAmount) : creditAmount;
-            payload.lastEarnDate = today;
+        const cachedDoc = (_vbOwnDocCache.uid === user.uid && _vbOwnDocCache.data) ? _vbOwnDocCache.data : null;
+        const rawWalletIsString = cachedDoc && typeof cachedDoc.walletBalance === 'string';
+        const rawDailyIsString = cachedDoc && typeof cachedDoc.dailyEarned === 'string';
+
+        if (rawWalletIsString || rawDailyIsString) {
+            // Firestore increment() overwrites non-number fields! Safely convert string -> number first.
+            const freshSnap = await getDoc(userRef);
+            const fd = freshSnap.exists() ? (freshSnap.data() || {}) : {};
+            const baseW = vbToNum(fd.walletBalance, 0);
+            const baseD = (fd.lastEarnDate === today) ? vbToNum(fd.dailyEarned, 0) : 0;
+            const payload = { walletBalance: baseW + creditAmount };
+            if (!bypassDailyCap) {
+                payload.dailyEarned = baseD + creditAmount;
+                payload.lastEarnDate = today;
+            }
+            await updateDoc(userRef, payload);
+            uState.wallet = payload.walletBalance;
+            if (!bypassDailyCap) uState.daily = payload.dailyEarned;
+            window.updatePremiumWalletUI();
+        } else {
+            const payload = { walletBalance: increment(creditAmount) };
+            if (!bypassDailyCap) {
+                payload.dailyEarned = (prevDate === today) ? increment(creditAmount) : creditAmount;
+                payload.lastEarnDate = today;
+            }
+            await updateDoc(userRef, payload);
         }
-        await updateDoc(userRef, payload);
         await logTransaction(reason, creditAmount, 'earn', meta);
         window.showToast(`🎉 +${creditAmount} Coins (${reason})`);
         return true;
@@ -5686,9 +5777,7 @@ auth.onAuthStateChanged(async (user) => {
     if (user) {
         const uDataInit = await window.vbGetOwnUserData(user.uid);
         if(uDataInit) {
-            uState.wallet = uDataInit.walletBalance || 0;
-            uState.daily = uDataInit.dailyEarned || 0;
-            uState.lastDate = uDataInit.lastEarnDate || '';
+            window.vbSyncWalletFromUserDoc(uDataInit);
             const bonusDay=new Date().toLocaleDateString('en-CA');
             try{
                 const dailySnap=await getDoc(doc(db,'users',user.uid,'daily_activity',bonusDay));
@@ -6663,9 +6752,15 @@ if('serviceWorker' in navigator){
      FIX 2: REAL-TIME IN-APP NOTIFICATIONS (FOLLOW, LIKE, COMMENT, REEL, STORY, NOTE)
      ========================================================= */
   let vbNotifUnsub = null;
+  let vbNotifUid = null;
   window.vbAllNotifications = [];
   window.vbNotifFilter = 'all';
   let vbNotifBooted = false;
+  window._vbStopNotifListener = () => {
+    if (vbNotifUnsub) { try { vbNotifUnsub(); } catch (e) {} vbNotifUnsub = null; }
+    vbNotifUid = null;
+    vbNotifBooted = false;
+  };
 
   window.vbSendNotif = async (toUid, type, postId = null, extra = {}) => {
     const me = auth.currentUser;
@@ -6848,8 +6943,10 @@ if('serviceWorker' in navigator){
   };
 
   window.vbStartFixedNotifications = (user) => {
-    if (vbNotifUnsub) { vbNotifUnsub(); vbNotifUnsub = null; }
-    if (!user) return;
+    if (!user) { window._vbStopNotifListener(); return; }
+    if (vbNotifUnsub && vbNotifUid === user.uid) return; // Prevents duplicate listeners & double reads!
+    window._vbStopNotifListener();
+    vbNotifUid = user.uid;
     vbNotifBooted = false;
     const handleNotifSnap = (snap) => {
       const arr = [];
@@ -6889,25 +6986,40 @@ if('serviceWorker' in navigator){
       window.vbRenderNotifications();
     };
 
-    // Query NEWEST 50 notifications first; fallback without orderBy if composite index isn't built yet
-    try{
-      const qOrdered = query(collection(db, 'notifications'), where('toUid', '==', user.uid), orderBy('timestamp', 'desc'), limit(50));
-      vbNotifUnsub = onSnapshot(qOrdered, handleNotifSnap, (err) => {
-        console.warn('Notifications index missing — falling back to client-sorted live listener:', err?.message || err);
-        if(vbNotifUnsub){ try{ vbNotifUnsub(); }catch(e){} }
-        const qFallback = query(collection(db, 'notifications'), where('toUid', '==', user.uid), limit(150));
-        vbNotifUnsub = onSnapshot(qFallback, handleNotifSnap, (e2) => console.warn('Notification listener error:', e2));
-      });
-    }catch(e){
-      const qFallback = query(collection(db, 'notifications'), where('toUid', '==', user.uid), limit(150));
+    // Query NEWEST 50 notifications when composite index is Enabled; otherwise back off 10 min before retrying index
+    const IDX_RETRY_KEY = 'vb_notif_idx_retry_at';
+    const skipIndexed = Date.now() < vbToNum(localStorage.getItem(IDX_RETRY_KEY), 0);
+    const startFallback = () => {
+      if(vbNotifUnsub){ try{ vbNotifUnsub(); }catch(e){} }
+      const qFallback = query(collection(db, 'notifications'), where('toUid', '==', user.uid), limit(120));
       vbNotifUnsub = onSnapshot(qFallback, handleNotifSnap, (e2) => console.warn('Notification listener error:', e2));
+    };
+    if (skipIndexed) {
+      startFallback();
+    } else {
+      try{
+        const qOrdered = query(collection(db, 'notifications'), where('toUid', '==', user.uid), orderBy('timestamp', 'desc'), limit(50));
+        vbNotifUnsub = onSnapshot(qOrdered, (snap) => {
+          try{ localStorage.removeItem(IDX_RETRY_KEY); }catch(e){}
+          handleNotifSnap(snap);
+        }, (err) => {
+          try{ localStorage.setItem(IDX_RETRY_KEY, String(Date.now() + 600000)); }catch(e){}
+          console.warn('Notifications index not ready — using live fallback for 10 min:', err?.message || err);
+          startFallback();
+        });
+      }catch(e){
+        startFallback();
+      }
     }
   };
 
   if (typeof window.toggleReelLike === 'function') {
     const origReelLike = window.toggleReelLike;
     window.toggleReelLike = (reelId, btn) => {
-      const wasLiked = btn?.querySelector('i')?.classList.contains('fa-solid');
+      const rCheck = (window.allReelsGlobal || []).find(x => x.id === reelId);
+      const wasLiked = rCheck
+        ? (Array.isArray(rCheck.likes) && rCheck.likes.includes(auth.currentUser?.uid))
+        : !!btn?.querySelector?.('i')?.classList?.contains('fa-solid');
       origReelLike(reelId, btn);
       if (!wasLiked) {
         const r = (window.allReelsGlobal || []).find(x => x.id === reelId);
@@ -8236,8 +8348,8 @@ if('serviceWorker' in navigator){
       const beat = () => { if (!document.hidden) setDoc(doc(db, 'users', user.uid), { lastActiveAt: Date.now() }, { merge: true }).catch(() => {}); };
       beat();
       presenceTimer = setInterval(beat, 300000);
-    } else if (vbNotifUnsub) {
-      vbNotifUnsub(); vbNotifUnsub = null;
+    } else {
+      window._vbStopNotifListener();
     }
   });
 })();
@@ -8594,44 +8706,49 @@ if('serviceWorker' in navigator){
     });
   }).observe(document.body, { childList: true, subtree: true });
 
-  // Live listener on current user's doc to receive manual Algorithm Pushes immediately
+  // Reuse single consolidated users/{uid} listener from loadAllData (saves 1 full realtime listener!)
   let algoHeartbeat = null;
-  onAuthStateChanged(auth, (user) => {
+  window._vbResetAlgoState = () => {
     if (algoUserUnsub) { algoUserUnsub(); algoUserUnsub = null; }
     if (algoHeartbeat) { clearInterval(algoHeartbeat); algoHeartbeat = null; }
     algoPushQueue = [];
     algoWatchMap = {};
     totalWatchSec = 0;
+  };
+  window._vbHandleAlgoUserData = (d) => {
+    if (!d) return;
+    const incomingQueue = Array.isArray(d.algoPushQueue) ? d.algoPushQueue : [];
+    const prevPendingIds = new Set((algoPushQueue || []).filter(x => !x.consumed).map(x => x.id));
+    const newPending = incomingQueue.filter(x => x && !x.consumed && !prevPendingIds.has(x.id));
+    algoPushQueue = incomingQueue;
 
-    if (!user) return;
-
-    algoUserUnsub = onSnapshot(doc(db, 'users', user.uid), (snap) => {
-      if (!snap.exists()) return;
-      const d = snap.data() || {};
-      const incomingQueue = Array.isArray(d.algoPushQueue) ? d.algoPushQueue : [];
-      const prevPendingIds = new Set((algoPushQueue || []).filter(x => !x.consumed).map(x => x.id));
-      const newPending = incomingQueue.filter(x => x && !x.consumed && !prevPendingIds.has(x.id));
-      algoPushQueue = incomingQueue;
-
-      // Hydrate local watch map once so history persists across reloads
-      if (Object.keys(algoWatchMap).length === 0 && Array.isArray(d.algoTelemetry?.recentWatches)) {
-        totalWatchSec = Number(d.algoTelemetry.totalWatchSec || 0);
-        d.algoTelemetry.recentWatches.forEach(r => {
-          if (r && r.mediaId && r.mediaType) {
-            algoWatchMap[`${r.mediaType}:${r.mediaId}`] = { ...r };
-          }
-        });
-      }
-
-      // If Admin pushed a brand-new item while user is on Home feed, silently place it on next refresh or immediately if Home has cards
-      if (newPending.length > 0 && document.getElementById('home-page')?.classList.contains('active')) {
-        const hasHomePush = newPending.some(p => p.placement === 'home' || p.placement === 'both');
-        if (hasHomePush && typeof window.renderHomeFeed === 'function') {
-          try { window.renderHomeFeed(); } catch (e) {}
+    // Hydrate local watch map once so history persists across reloads
+    if (Object.keys(algoWatchMap).length === 0 && Array.isArray(d.algoTelemetry?.recentWatches)) {
+      totalWatchSec = vbToNum(d.algoTelemetry.totalWatchSec, 0);
+      d.algoTelemetry.recentWatches.forEach(r => {
+        if (r && r.mediaId && r.mediaType) {
+          algoWatchMap[`${r.mediaType}:${r.mediaId}`] = { ...r };
         }
-      }
-    }, () => {});
+      });
+    }
 
+    // If Admin pushed a brand-new item while user is on Home feed, update seamlessly
+    if (newPending.length > 0 && document.getElementById('home-page')?.classList.contains('active')) {
+      const hasHomePush = newPending.some(p => p.placement === 'home' || p.placement === 'both');
+      if (hasHomePush && typeof window.renderHomeFeed === 'function') {
+        try { window.renderHomeFeed(); } catch (e) {}
+      }
+    }
+  };
+  onAuthStateChanged(auth, (user) => {
+    if (algoHeartbeat) { clearInterval(algoHeartbeat); algoHeartbeat = null; }
+    if (!user) {
+      window._vbResetAlgoState();
+      return;
+    }
+    if (_vbOwnDocCache && _vbOwnDocCache.uid === user.uid && _vbOwnDocCache.data) {
+      window._vbHandleAlgoUserData(_vbOwnDocCache.data);
+    }
     // Quota-safe telemetry flush every 5 min ONLY if user had new watch activity
     algoHeartbeat = setInterval(() => {
       if (!document.hidden && algoDirty) flushAlgoTelemetry();
