@@ -1,8 +1,5 @@
 /* ==========================================
-   VIBELY — COMPLETE STYLESHEET (style.css)
-   ========================================== */
-/* ==========================================
-   VIBELY — Social App (Play Store Compliant)
+   VIBELY V1.01 — COMPLETE OPTIMIZED STYLESHEET (style.css)
    ========================================== */
 *{margin:0;padding:0;box-sizing:border-box;font-family:'Poppins',sans-serif;-webkit-tap-highlight-color:transparent;}
 body{background:#fafafa;color:#1a1a2e;overflow-x:hidden;}
@@ -232,8 +229,8 @@ body.vb-dark-mode .vb-up-close{background:rgba(255,255,255,.12);color:#f5ebd6;}
 .modal-overlay{position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(15,15,30,.6);backdrop-filter:blur(6px);z-index:2000;display:flex;align-items:flex-end;justify-content:center;transition:.3s;opacity:0;pointer-events:none;}
 .modal-overlay:not(.hidden){opacity:1;pointer-events:auto;}
 .modal-overlay.center{align-items:center;padding:20px;}
-#terms-modal{z-index:2147483000;overflow-y:auto;}
-#terms-modal .legal-modal-content{max-height:85vh;overflow-y:auto;position:relative;z-index:1;}
+#terms-modal, #privacy-policy-modal{z-index:2147483000;overflow-y:auto;}
+#terms-modal .legal-modal-content, #privacy-policy-modal .legal-modal-content{max-height:85vh;overflow-y:auto;position:relative;z-index:1;}
 .modal-content{background:#fff;width:100%;max-width:420px;padding:24px;border-radius:24px 24px 0 0;text-align:center;transition:.3s;max-height:85vh;overflow-y:auto;display:flex;flex-direction:column;box-shadow:0 -10px 40px rgba(0,0,0,.15);}
 .modal-overlay.center .modal-content{border-radius:24px;}
 .modal-title{font-size:16px;font-weight:700;margin-bottom:16px;padding-bottom:12px;border-bottom:1px solid #eef2f7;flex-shrink:0;color:#1a1a2e;}
@@ -471,7 +468,7 @@ body.vb-dark-mode .vb-up-close{background:rgba(255,255,255,.12);color:#f5ebd6;}
 }
 .vb-preset-chip:active{transform:scale(.96);}
 
-/* Ad Slot (AdMob placeholder) */
+/* Sponsored Ad Slot */
 .ad-slot{background:#f8fafc;border:1.5px dashed #cbd5e1;border-radius:12px;padding:14px;margin:12px 16px;text-align:center;font-size:11px;color:#8892a6;font-weight:500;letter-spacing:.5px;}
 .ad-slot i{color:#c59b27;margin-right:6px;}
 
@@ -1390,7 +1387,7 @@ html, body{
 
 
 /* 1. Global Toast Fix */
-#toast-container { z-index: 9999999999 !important; }
+#toast-container { z-index: 2147483647 !important; }
 
 /* 2. Floating Widget (Premium Neumorphism Style) */
 #premium-earning-widget { position: fixed; right: 20px; bottom: 85px; width: 60px; height: 60px; background: rgba(255, 255, 255, 0.85); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border-radius: 50%; box-shadow: 0 10px 30px rgba(212, 175, 55, 0.4), inset 0 2px 4px rgba(255,255,255,0.8); z-index: 999; display: flex; justify-content: center; align-items: center; cursor: pointer; transition: transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275); border: 1.5px solid rgba(255,255,255,0.9); }
@@ -4238,3 +4235,136 @@ body.vb-dark-mode .vb-carryover-box{
 }
 body.vb-dark-mode .vb-carryover-title{color:#f6dc7a !important;}
 body.vb-dark-mode .vb-carryover-row{background:rgba(0,0,0,.35) !important;color:#f5ebd6 !important;}
+/* =========================================================
+   VIBELY V1.01 — ANDROID WEBVIEW 60FPS, SAFE-AREA & FULL DARK POLISH
+   ========================================================= */
+
+/* 1. Safe dynamic viewport height for Android gesture & status bars */
+#splash-screen,
+#ultra-wallet-page{
+  height:100vh;
+  height:100dvh !important;
+}
+#ultra-wallet-page .uw-header{
+  padding-top:calc(env(safe-area-inset-top, 0px) + 14px) !important;
+}
+#ultra-wallet-page .uw-bottom-action{
+  padding-bottom:calc(env(safe-area-inset-bottom, 0px) + 16px) !important;
+}
+
+/* 2. Active state for Wallet Rules (#pill-about) info button */
+.uw-info-btn.active{
+  background:var(--gold-gradient) !important;
+  color:#1f1606 !important;
+  border-color:transparent !important;
+  box-shadow:0 4px 12px rgba(184,134,11,.32);
+}
+
+/* 3. Offline Player Metadata & Clean Preview Video */
+.vb-op-meta{
+  display:flex;
+  flex-direction:column;
+  gap:2px;
+}
+.vb-no-buf{
+  background:#000;
+}
+
+/* 4. Android WebView 60FPS Optimization:
+      Disable costly real-time backdrop-filter blur passes on overlays & floating pills */
+#global-loader,
+.modal-overlay,
+.pro-modal-overlay,
+#premium-earning-widget,
+.uw-inr-badge,
+.audio-toggle-btn,
+.reel-follow-btn,
+.reel-volume-indicator,
+.story-reply-input,
+.preview-audio-tap-badge,
+.preview-crop-btn,
+.vb-ad-sponsored-pill{
+  backdrop-filter:none !important;
+  -webkit-backdrop-filter:none !important;
+}
+#global-loader{
+  background:rgba(255,253,247,.94) !important;
+}
+.modal-overlay,
+.pro-modal-overlay{
+  background:rgba(12,10,6,.74) !important;
+}
+.story-reply-input{
+  background:rgba(18,15,10,.68) !important;
+}
+
+/* 5. Complete Dark Gold Mode Coverage for V1.01 Modals & Cards */
+body.vb-dark-mode #global-loader{
+  background:rgba(14,11,7,.94) !important;
+}
+body.vb-dark-mode .pro-modal-box{
+  background:#1a140c !important;
+  border:1px solid rgba(212,175,55,.35);
+}
+body.vb-dark-mode .pro-msg{
+  border-bottom-color:rgba(212,175,55,.22) !important;
+}
+body.vb-dark-mode .pro-msg h3,
+body.vb-dark-mode .pro-btns button#pro-no,
+body.vb-dark-mode #withdraw-success-modal h3,
+body.vb-dark-mode .veri-title,
+body.vb-dark-mode .uw-policy-title,
+body.vb-dark-mode .uw-policy-item h5{
+  color:#f5ebd6 !important;
+}
+body.vb-dark-mode .legal-content,
+body.vb-dark-mode .legal-content p,
+body.vb-dark-mode .legal-content li,
+body.vb-dark-mode .uw-policy-item p,
+body.vb-dark-mode .veri-perks li,
+body.vb-dark-mode #withdraw-success-modal p,
+body.vb-dark-mode #vb-withdraw-amount-hint{
+  color:#d2c5ab !important;
+}
+body.vb-dark-mode .veri-card,
+body.vb-dark-mode .report-reason-btn,
+body.vb-dark-mode .report-card,
+body.vb-dark-mode .vb-admin-card,
+body.vb-dark-mode .admin-veri-card{
+  background:#1d160d !important;
+  border-color:rgba(212,175,55,.28) !important;
+  color:#f5ebd6 !important;
+}
+body.vb-dark-mode #verification-modal .modal-content{
+  background:#120e08 !important;
+}
+body.vb-dark-mode .veri-req{
+  background:#2a2010 !important;
+  color:#f6dc7a !important;
+}
+body.vb-dark-mode .uw-tabs-pills{
+  background:#241c10 !important;
+}
+body.vb-dark-mode .uw-close-btn{
+  background:#241c10 !important;
+  color:#f6dc7a !important;
+}
+body.vb-dark-mode .uw-bottom-action{
+  background:linear-gradient(to top, rgba(14,11,7,1) 70%, rgba(14,11,7,0)) !important;
+}
+body.vb-dark-mode .edit-field label{
+  color:#d8be74 !important;
+}
+body.vb-dark-mode .uw-info-btn.active{
+  background:var(--gold-gradient) !important;
+  color:#1f1606 !important;
+}
+
+/* 6. Respect Reduced Motion on Low-Power Devices */
+@media (prefers-reduced-motion: reduce){
+  *, *::before, *::after{
+    animation-duration:.01ms !important;
+    animation-iteration-count:1 !important;
+    transition-duration:.01ms !important;
+  }
+}

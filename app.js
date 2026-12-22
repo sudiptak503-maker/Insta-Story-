@@ -36,6 +36,87 @@ const db = getFirestore(app);
 enableIndexedDbPersistence(db).catch(()=>{});
 
 // ==========================================
+// V5 SECURITY (XSS SANITIZATION) & FIRESTORE QUOTA PROTECTION
+// ==========================================
+function vbEsc(s){
+  return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+function vbSafeUrl(url, fallback = ''){
+  const raw = String(url || '').trim();
+  if(!raw) return fallback;
+  if(/^(https?:\/\/|blob:|data:image\/)/i.test(raw)) return vbEsc(raw);
+  return fallback;
+}
+window.vbEsc = vbEsc;
+window.vbSafeUrl = vbSafeUrl;
+
+// Shared own-user doc cache (collapses 6+ startup getDoc calls into 1 read)
+let _vbOwnDocCache = { uid: null, data: null, ts: 0, inflight: null };
+window.vbGetOwnUserData = async (uid, force = false) => {
+  if(!uid) return null;
+  const now = Date.now();
+  if(!force && _vbOwnDocCache.uid === uid && _vbOwnDocCache.data && (now - _vbOwnDocCache.ts) < 15000){
+    return _vbOwnDocCache.data;
+  }
+  if(!force && _vbOwnDocCache.inflight && _vbOwnDocCache.uid === uid){
+    return _vbOwnDocCache.inflight;
+  }
+  _vbOwnDocCache.uid = uid;
+  _vbOwnDocCache.inflight = getDoc(doc(db, "users", uid)).then(snap => {
+    const d = snap.exists() ? (snap.data() || {}) : null;
+    _vbOwnDocCache = { uid, data: d, ts: Date.now(), inflight: null };
+    return d;
+  }).catch(() => {
+    _vbOwnDocCache.inflight = null;
+    return _vbOwnDocCache.data;
+  });
+  return _vbOwnDocCache.inflight;
+};
+
+// On-demand single-user lookup with local cache (avoids N+1 getDoc loops)
+const _vbMissingUserInflight = new Map();
+window.vbEnsureUserLoaded = async (uid) => {
+  if(!uid) return { uid: '', name: 'User', avatar: 'https://picsum.photos/100' };
+  const found = (window.allUsers || []).find(u => (u.uid || u.id) === uid);
+  if(found) return found;
+  if(_vbMissingUserInflight.has(uid)) return _vbMissingUserInflight.get(uid);
+  const p = getDoc(doc(db, "users", uid)).then(snap => {
+    _vbMissingUserInflight.delete(uid);
+    if(snap.exists()){
+      const u = { id: snap.id, uid: snap.id, ...snap.data() };
+      if(!u.isDeleted && !(window.allUsers || []).some(x => (x.uid || x.id) === uid)){
+        allUsers.push(u);
+        window.allUsers = allUsers;
+      }
+      return u;
+    }
+    return { uid, name: 'User', avatar: 'https://picsum.photos/100' };
+  }).catch(() => {
+    _vbMissingUserInflight.delete(uid);
+    return { uid, name: 'User', avatar: 'https://picsum.photos/100' };
+  });
+  _vbMissingUserInflight.set(uid, p);
+  return p;
+};
+
+// Persistent post-view deduplication (prevents repeat view writes on app reload)
+function vbHasCountedPostView(pid){
+  try{
+    const arr = JSON.parse(localStorage.getItem('vb_counted_views_v1') || '[]');
+    return Array.isArray(arr) && arr.includes(pid);
+  }catch(e){ return false; }
+}
+function vbMarkCountedPostView(pid){
+  try{
+    const arr = JSON.parse(localStorage.getItem('vb_counted_views_v1') || '[]');
+    if(!arr.includes(pid)){
+      arr.push(pid);
+      localStorage.setItem('vb_counted_views_v1', JSON.stringify(arr.slice(-500)));
+    }
+  }catch(e){}
+}
+
+// ==========================================
 // STATE
 // ==========================================
 let currentUser=null, allUsers=[], allPosts=[], groupedStories={}, myActiveStories=[];
@@ -334,8 +415,8 @@ onAuthStateChanged(auth,async(user)=>{
     if(user){
       let isBlockedUser = false;
       try{
-        const userDoc = await getDoc(doc(db,"users",user.uid));
-        if(userDoc.exists() && userDoc.data().isBlocked) isBlockedUser = true;
+        const userDocData = await window.vbGetOwnUserData(user.uid, true);
+        if(userDocData && userDocData.isBlocked) isBlockedUser = true;
       }catch(docErr){ console.warn("User status check skipped:", docErr); }
       if(isBlockedUser){
         showToast("Your account has been blocked by Admin.");
@@ -356,6 +437,10 @@ onAuthStateChanged(auth,async(user)=>{
       listenToNotifications();
     }else{
       currentUser=null;
+      if(window.usersRealtimeUnsub){ window.usersRealtimeUnsub(); window.usersRealtimeUnsub=null; }
+      if(chatUnsub){ chatUnsub(); chatUnsub=null; }
+      if(_vbStoriesRefreshTimer){ clearInterval(_vbStoriesRefreshTimer); _vbStoriesRefreshTimer=null; }
+      _vbOwnDocCache = { uid: null, data: null, ts: 0, inflight: null };
       allPosts=[]; window.allPosts=allPosts;
       groupedStories={}; myActiveStories=[];
       window.allReelsGlobal=[];
@@ -427,156 +512,161 @@ if(_homePageScroller){
   }, { passive: true });
 }
 
-function loadAllData(){
-  document.getElementById('global-loader').classList.remove('hidden');
-  document.getElementById('loader-text').innerText="Loading Feed...";
-  if(typeof vbLoadAds === 'function') vbLoadAds();
-  if(window.usersRealtimeUnsub) window.usersRealtimeUnsub();
-  window._lastProfileVisualSig = '';
-  window._lastStoryUsersSig = '';
-  window._lastMessagesUsersSig = '';
-  window.usersRealtimeUnsub = onSnapshot(collection(db,"users"),(snap)=>{
-    allUsers=[];
-    snap.forEach(userDoc=>{
-      const u = {id:userDoc.id,...userDoc.data()};
-      if(!u.isDeleted) allUsers.push(u);
-    });
-    window.allUsers = allUsers;
-    const myUsr = allUsers.find(u=>u.uid===currentUser?.uid);
-    if(myUsr && myUsr.avatar){
-      const cAvatar = document.getElementById('my-comment-avatar');
-      if(cAvatar && cAvatar.src !== myUsr.avatar) cAvatar.src=myUsr.avatar;
+let _vbLastServerRefreshTs = 0;
+let _vbStoriesRefreshTimer = null;
+
+window.vbRefreshStoriesFromServer = async () => {
+  if(!currentUser) return;
+  try{
+    let snap;
+    try{
+      snap = await getDocs(query(collection(db, "stories"), where("expiresAt", ">", new Date()), limit(60)));
+    }catch(qErr){
+      snap = await getDocs(query(collection(db, "stories"), limit(60)));
     }
-    // Ignore coin/wallet balance updates so feed, reels, stories and profile NEVER refresh every 60s
-    if(document.getElementById('profile-page').classList.contains('active')){
-      const viewedUid = currentProfileViewUid || currentUser?.uid;
-      const vu = allUsers.find(u=>(u.uid||u.id)===viewedUid);
-      const profSig = vu ? JSON.stringify([vu.uid, vu.name, vu.bio, vu.avatar, (vu.followers||[]).length, (vu.following||[]).length, (vu.blockedUsers||[]).length, vu.verificationStatus||'']) : '';
-      if(profSig && profSig !== window._lastProfileVisualSig){
-        window._lastProfileVisualSig = profSig;
-        loadProfile();
-      }
-    }
-    if(document.getElementById('messages-page').classList.contains('active')){
-      const msgSig = allUsers.map(u=>`${u.uid}:${u.name}:${u.avatar}:${(u.blockedUsers||[]).length}`).join('|');
-      if(msgSig !== window._lastMessagesUsersSig){
-        window._lastMessagesUsersSig = msgSig;
-        renderMessagesList();
-      }
-    }
-    const storyUids = Object.keys(groupedStories);
-    const storyUsersSig = storyUids.map(uid=>{
-      const su = allUsers.find(u=>u.uid===uid);
-      return `${uid}:${su?.name||''}:${su?.avatar||''}`;
-    }).join('|') + '::' + (myActiveStories.length);
-    if(storyUsersSig !== window._lastStoryUsersSig){
-      window._lastStoryUsersSig = storyUsersSig;
-      renderStoryBar();
-    }
-    // NEVER call window.loadReels() or renderHomeFeed() here — prevents coin-timer refresh!
-  });
-  // Realtime listener only tracks the newest 25 posts. It does not force a page refresh or reset scroll.
-  if(window.postsRealtimeUnsub) window.postsRealtimeUnsub();
-  window.postsRealtimeUnsub = onSnapshot(query(collection(db,"posts"),orderBy("timestamp","desc"),limit(25)),(snap)=>{
-    const incoming=[];
-    snap.forEach(postDoc=>incoming.push({id:postDoc.id,...postDoc.data()}));
-    const knownIds=new Set(allPosts.map(p=>p.id));
-    const firstPostsSnapshot=!window.postsListenerReady;
-    const newlyArrived=firstPostsSnapshot?[]:incoming.filter(p=>!knownIds.has(p.id));
-    window.postsListenerReady=true;
-    if(firstPostsSnapshot && snap.docs.length){ lastVisiblePost=snap.docs[snap.docs.length-1]; }
-    incoming.forEach(p=>{
-      const i=allPosts.findIndex(x=>x.id===p.id);
-      if(i>=0) allPosts[i]={...allPosts[i],...p};
-      else allPosts.push(p);
-    });
-    allPosts.sort((a,b)=>{
-      const ta=a.timestamp?.toMillis?a.timestamp.toMillis():(a.timestamp||0);
-      const tb=b.timestamp?.toMillis?b.timestamp.toMillis():(b.timestamp||0);
-      return tb-ta;
-    });
-    // Update like counts/icons in place, without rebuilding the feed.
-    incoming.forEach(post=>{
-      const count=document.getElementById(`likes-count-${post.id}`);
-      if(count) count.textContent=`${(post.likes||[]).length} likes`;
-      const card=document.querySelector(`[data-post-id="${post.id}"]`);
-      const heart=card?.querySelector('.post-actions .fa-heart');
-      if(heart){ const liked=(post.likes||[]).includes(currentUser?.uid); heart.classList.toggle('fa-solid',liked); heart.classList.toggle('fa-regular',!liked); heart.classList.toggle('liked',liked); heart.style.color=liked?'#ef4444':''; heart.setAttribute('onclick',`togglePostLike('${post.id}','${post.uid}',${liked})`); }
-    });
-    if(firstPostsSnapshot){ loadPostsPagination(); }
-    if(newlyArrived.length && document.getElementById('home-page').classList.contains('active')){
-      let notice=document.getElementById('new-content-notice');
-      if(!notice){
-        notice=document.createElement('button'); notice.id='new-content-notice'; notice.type='button';
-        notice.style.cssText='position:sticky;top:62px;z-index:90;display:block;margin:8px auto;padding:10px 16px;border:0;border-radius:22px;background:#c59b27;color:#fff;font-weight:600;box-shadow:0 4px 14px #d4af3755;';
-        notice.onclick=()=>{ notice.remove(); renderHomeFeed(); const hp=document.getElementById('home-page'); if(hp) hp.scrollTo({top:0,behavior:'smooth'}); };
-        const home=document.getElementById('home-page'); home.insertBefore(notice,document.getElementById('home-feed'));
-      }
-      notice.textContent=`${newlyArrived.length} new post${newlyArrived.length===1?'':'s'} · Tap to view`;
-    }
-  },(err)=>console.warn('Realtime posts listener:',err));
-  if(window.reelsRealtimeUnsub) window.reelsRealtimeUnsub();
-  window.reelsRealtimeUnsub = onSnapshot(collection(db,"reels"),(snap)=>{
-    const latest=[];
-    snap.forEach(reelDoc=>latest.push({id:reelDoc.id,...reelDoc.data()}));
-    const firstReelsSnapshot=!window.reelsListenerReady;
-    const previousIds=new Set((window.allReelsGlobal||[]).map(r=>r.id));
-    const newReels=firstReelsSnapshot?[]:latest.filter(r=>!previousIds.has(r.id));
-    window.reelsListenerReady=true;
-    window.allReelsGlobal=latest;
-    // Don't reset the current viewer/feed on every metadata update; queue new reels until the user taps.
-    if(newReels.length && document.getElementById('home-page').classList.contains('active')){
-      let notice=document.getElementById('new-content-notice');
-      if(!notice){
-        notice=document.createElement('button'); notice.id='new-content-notice'; notice.type='button';
-        notice.style.cssText='position:sticky;top:62px;z-index:90;display:block;margin:8px auto;padding:10px 16px;border:0;border-radius:22px;background:#c59b27;color:#fff;font-weight:600;box-shadow:0 4px 14px #d4af3755;';
-        notice.onclick=()=>{ notice.remove(); renderHomeFeed(); const hp=document.getElementById('home-page'); if(hp) hp.scrollTo({top:0,behavior:'smooth'}); };
-        document.getElementById('home-page').insertBefore(notice,document.getElementById('home-feed'));
-      }
-      notice.textContent=`${newReels.length} new reel${newReels.length===1?'':'s'} · Tap to view`;
-    }
-    if(document.getElementById('reels-page').classList.contains('active') && newReels.length && document.getElementById('reels-feed-container').children.length === 0) window.loadReels();
-    else if(document.getElementById('home-page').classList.contains('active') && document.getElementById('home-feed').children.length===0) renderHomeFeed();
-  });
-  onSnapshot(collection(db,"stories"),(snap)=>{
-    const now=Date.now();
-    groupedStories={};
-    myActiveStories=[];
-    snap.forEach(docData=>{
-      const data={id:docData.id,...docData.data()};
+    const now = Date.now();
+    groupedStories = {};
+    myActiveStories = [];
+    snap.forEach(docData => {
+      const data = { id: docData.id, ...docData.data() };
       const expMs = data.expiresAt?.toMillis ? data.expiresAt.toMillis() : (data.expiresAt ? new Date(data.expiresAt).getTime() : 0);
       if(expMs > now){
-        if(data.uid===currentUser.uid) myActiveStories.push(data);
+        if(data.uid === currentUser.uid) myActiveStories.push(data);
         else{
-          if(!groupedStories[data.uid]) groupedStories[data.uid]=[];
+          if(!groupedStories[data.uid]) groupedStories[data.uid] = [];
           groupedStories[data.uid].push(data);
         }
       }
     });
     const byStoryTime = (a,b) => (a.timestamp?.toMillis?.()||Number(a.timestamp)||0) - (b.timestamp?.toMillis?.()||Number(b.timestamp)||0);
     myActiveStories.sort(byStoryTime);
-    Object.keys(groupedStories).forEach(key=>{ groupedStories[key].sort(byStoryTime); });
+    Object.keys(groupedStories).forEach(key => { groupedStories[key].sort(byStoryTime); });
+    renderStoryBar();
+  }catch(e){
+    console.warn("Stories load skipped:", e);
+  }
+};
 
-    // Keep currently open story viewer's likes/views live without interrupting playback
-    if(!document.getElementById('story-viewer')?.classList.contains('hidden') && actStoryU){
-      const freshArr = isMySt ? myActiveStories : (groupedStories[actStoryU] || []);
-      if(freshArr.length){
-        const curId = actStArr[actStoryIdx]?.id;
-        actStArr = freshArr;
-        if(curId){
-          const foundIdx = actStArr.findIndex(x => x.id === curId);
-          if(foundIdx >= 0) actStoryIdx = foundIdx;
-        }
-        if(typeof window.vbRefreshStoryBottomStats === 'function') window.vbRefreshStoryBottomStats();
+window.vbRefreshReelsFromServer = async () => {
+  try{
+    let snap;
+    try{
+      snap = await getDocs(query(collection(db, "reels"), orderBy("timestamp", "desc"), limit(50)));
+    }catch(qErr){
+      snap = await getDocs(query(collection(db, "reels"), limit(50)));
+    }
+    const latest = [];
+    snap.forEach(reelDoc => latest.push({ id: reelDoc.id, ...reelDoc.data() }));
+    window.reelsListenerReady = true;
+    window.allReelsGlobal = latest;
+  }catch(e){
+    console.warn("Reels load skipped:", e);
+  }
+};
+
+window.vbRefreshUsersDirectory = async () => {
+  try{
+    const snap = await getDocs(query(collection(db, "users"), limit(200)));
+    allUsers = [];
+    snap.forEach(userDoc => {
+      const u = { id: userDoc.id, uid: userDoc.id, ...userDoc.data() };
+      if(!u.isDeleted) allUsers.push(u);
+    });
+    window.allUsers = allUsers;
+    const myUsr = allUsers.find(u => (u.uid || u.id) === currentUser?.uid);
+    if(myUsr && myUsr.avatar){
+      const cAvatar = document.getElementById('my-comment-avatar');
+      if(cAvatar && cAvatar.src !== myUsr.avatar) cAvatar.src = myUsr.avatar;
+    }
+  }catch(e){
+    console.warn("Users directory load skipped:", e);
+  }
+};
+
+// Pull-to-Refresh server sync (throttled to max once every 45s to protect Firestore daily quota)
+window.vbRefreshFeedFromServer = async (force = false) => {
+  if(!currentUser) return false;
+  const now = Date.now();
+  if(!force && (now - _vbLastServerRefreshTs) < 45000){
+    if(typeof window.vbFillAllAdSlots === 'function') window.vbFillAllAdSlots();
+    return false;
+  }
+  _vbLastServerRefreshTs = now;
+  try{
+    const [postSnap] = await Promise.all([
+      getDocs(query(collection(db, "posts"), orderBy("timestamp", "desc"), limit(25))),
+      window.vbRefreshReelsFromServer(),
+      window.vbRefreshStoriesFromServer()
+    ]);
+    if(postSnap && !postSnap.empty){
+      lastVisiblePost = postSnap.docs[postSnap.docs.length - 1];
+      postSnap.forEach(d => {
+        const item = { id: d.id, ...d.data() };
+        const idx = allPosts.findIndex(x => x.id === item.id);
+        if(idx >= 0) allPosts[idx] = { ...allPosts[idx], ...item };
+        else allPosts.push(item);
+      });
+      allPosts.sort((a,b) => feedTimestamp(b) - feedTimestamp(a));
+      window.allPosts = allPosts;
+    }
+    renderHomeFeed();
+    return true;
+  }catch(e){
+    console.warn("Feed refresh skipped:", e);
+    return false;
+  }
+};
+
+function loadAllData(){
+  document.getElementById('global-loader').classList.remove('hidden');
+  document.getElementById('loader-text').innerText="Loading Feed...";
+  if(typeof vbLoadAds === 'function') vbLoadAds();
+
+  if(window.usersRealtimeUnsub){ window.usersRealtimeUnsub(); window.usersRealtimeUnsub = null; }
+  if(window.postsRealtimeUnsub){ window.postsRealtimeUnsub(); window.postsRealtimeUnsub = null; }
+  if(window.reelsRealtimeUnsub){ window.reelsRealtimeUnsub(); window.reelsRealtimeUnsub = null; }
+  if(_vbStoriesRefreshTimer){ clearInterval(_vbStoriesRefreshTimer); _vbStoriesRefreshTimer = null; }
+
+  // 1. Real-time listener ONLY on current user's own doc (1 doc vs all N users = ~99% fewer reads!)
+  if(currentUser){
+    window.usersRealtimeUnsub = onSnapshot(doc(db, "users", currentUser.uid), (snap) => {
+      if(!snap.exists()) return;
+      const myData = { id: snap.id, uid: snap.id, ...snap.data() };
+      _vbOwnDocCache = { uid: snap.id, data: myData, ts: Date.now(), inflight: null };
+      const idx = allUsers.findIndex(u => (u.uid || u.id) === snap.id);
+      if(idx >= 0) allUsers[idx] = { ...allUsers[idx], ...myData };
+      else allUsers.push(myData);
+      window.allUsers = allUsers;
+      if(myData.avatar){
+        const cAvatar = document.getElementById('my-comment-avatar');
+        if(cAvatar && cAvatar.src !== myData.avatar) cAvatar.src = myData.avatar;
       }
-    }
+      if(myData.isBlocked){
+        showToast("Your account has been blocked by Admin.");
+        signOut(auth).catch(()=>{});
+      }
+    }, (err) => console.warn("Own user listener:", err));
+  }
 
-    const stSig = myActiveStories.map(s=>s.id).join(',') + '|' + Object.keys(groupedStories).sort().map(k=>k+':'+groupedStories[k].map(s=>s.id).join(',')).join(';');
-    if(stSig !== window._lastStoriesSnapSig){
-      window._lastStoriesSnapSig = stSig;
-      renderStoryBar();
-    }
+  // 2. Single batched initial load (Quota-Safe: Users dir + 25 Posts + 50 Reels + Active Stories)
+  _vbLastServerRefreshTs = Date.now();
+  Promise.allSettled([
+    window.vbRefreshUsersDirectory(),
+    window.vbRefreshReelsFromServer(),
+    window.vbRefreshStoriesFromServer()
+  ]).then(async () => {
+    window.postsListenerReady = true;
+    await loadPostsPagination();
+    renderStoryBar();
+    document.getElementById('global-loader').classList.add('hidden');
+  }).catch(() => {
+    document.getElementById('global-loader').classList.add('hidden');
   });
+
+  // 3. Lightweight story refresh every 5 minutes while app is in foreground
+  _vbStoriesRefreshTimer = setInterval(() => {
+    if(!document.hidden && currentUser) window.vbRefreshStoriesFromServer();
+  }, 300000);
 }
 
 async function sendNotification(toUid,type,postId=null,extra={}){
@@ -675,6 +765,7 @@ window.toggleHomeReelSound = (reelId,button) => {
 
 window.renderHomeFeed = renderHomeFeed;
 function renderHomeFeed(){
+  if(typeof window._vbRenderHomeFeedV4 === 'function') return window._vbRenderHomeFeedV4();
   const notice=document.getElementById("new-content-notice"); if(notice) notice.remove();
   const feed=document.getElementById("home-feed");
   feed.innerHTML='';
@@ -707,7 +798,7 @@ function renderHomeFeed(){
       <div class="audio-toggle-btn" onclick="togglePostAudio('${post.id}')" id="audio-btn-${post.id}"><i class="fas fa-volume-mute"></i></div>
       <div style="padding:6px 16px;font-size:12px;color:#1a1a2e;background:#f8fafc;border-bottom:1px solid #eef2f7;display:flex;align-items:center;">
         <i class="fas fa-music" style="color:#c59b27;margin-right:8px;animation:spin 3s linear infinite;"></i> 
-        <marquee scrollamount="4" style="width:100%;vertical-align:middle;font-weight:500;">${post.musicName} • Original Audio</marquee>
+        <marquee scrollamount="4" style="width:100%;vertical-align:middle;font-weight:500;">${vbEsc(post.musicName)} • Original Audio</marquee>
       </div>
     `:'';
     const div=document.createElement('div');
@@ -715,7 +806,7 @@ function renderHomeFeed(){
     div.setAttribute('data-post-id',post.id);
     div.innerHTML=`
       <div class="post-header">
-        <div class="post-user-info" onclick="handleFeedProfileClick('${post.uid}')">${avatarHtml}<span>${u.name}</span></div>
+        <div class="post-user-info" onclick="handleFeedProfileClick('${vbEsc(post.uid)}')">${avatarHtml}<span>${vbEsc(u.name)}</span></div>
         <i class="fa-solid fa-ellipsis post-menu-btn" onclick="openPostMenu('${post.id}','${post.uid}',${isOwnPost})"></i>
       </div>
       <div class="post-media-wrapper" id="post-wrapper-${post.id}">
@@ -742,7 +833,7 @@ function renderHomeFeed(){
         <span id="likes-count-${post.id}" onclick="openPostLikes('${post.id}')">${post.likes?post.likes.length:0} likes</span>
         <span id="views-count-${post.id}" style="color:#8892a6;font-weight:500;"><i class="fa-solid fa-eye"></i> ${post.views||0}</span>
       </div>
-      ${post.caption?`<div class="post-caption" style="padding-bottom:6px;"><span style="font-weight:600;">${u.name}</span> ${post.caption}</div>`:''}
+      ${post.caption?`<div class="post-caption" style="padding-bottom:6px;"><span style="font-weight:600;">${vbEsc(u.name)}</span> ${vbEsc(post.caption)}</div>`:''}
       <div style="font-size:10px;color:#8892a6;padding:0 16px 16px;font-weight:500;">${formatPostDate(post.timestamp)}</div>
     `;
     feed.appendChild(div);
@@ -776,7 +867,7 @@ function renderHomeFeed(){
       <div class="post-header">
         <div class="post-user-info" onclick="handleFeedProfileClick('${reel.uid}')">
           <img src="${owner.avatar||'https://picsum.photos/100'}" style="width:34px;height:34px;border-radius:50%;object-fit:cover;">
-          <span>${owner.name||'User'} <small style="color:#c59b27;font-weight:500;">· Reel</small></span>
+          <span>${vbEsc(owner.name||'User')} <small style="color:#c59b27;font-weight:500;">· Reel</small></span>
         </div>
         <i class="fa-solid fa-clapperboard" style="color:#c59b27;font-size:18px;"></i>
       </div>
@@ -796,7 +887,7 @@ function renderHomeFeed(){
         </button>
         <div class="vb-ol-prog"><div class="vb-ol-prog-fill"></div></div>
       </div>
-      ${reel.caption?`<div class="post-caption"><strong>${owner.name||'User'}</strong> ${reel.caption}</div>`:''}
+      ${reel.caption?`<div class="post-caption"><strong>${vbEsc(owner.name||'User')}</strong> ${vbEsc(reel.caption)}</div>`:''}
     `;
     feed.appendChild(card);
   });
@@ -1102,7 +1193,7 @@ function renderStoryBar(){
     if(hasCloseFriendStory) ringClass+=' close-friends';
     else if(hasUnviewed) ringClass+=' has-story';
     else ringClass+=' viewed';
-    div.innerHTML=`<div class="${ringClass}"><img src="${t}"></div><span class="story-name">${u.name}</span>`;
+    div.innerHTML=`<div class="${ringClass}"><img src="${vbSafeUrl(t,'https://picsum.photos/100')}"></div><span class="story-name">${vbEsc(u.name)}</span>`;
     div.onclick=()=>{ startStoryViewer(uid,false); };
     cont.appendChild(div);
   });
@@ -1120,7 +1211,7 @@ window.openPostViewer = (postId) => {
   const likeCount=post.likes?post.likes.length:0;
   const isOwnPost = post.uid===currentUser.uid;
 
-  document.getElementById('pv-user-info').innerHTML=`<img src="${userObj.avatar}" style="width:34px;height:34px;border-radius:50%;object-fit:cover;"><span>${userObj.name}</span>`;
+  document.getElementById('pv-user-info').innerHTML=`<img src="${vbSafeUrl(userObj.avatar,'https://picsum.photos/100')}" style="width:34px;height:34px;border-radius:50%;object-fit:cover;"><span>${vbEsc(userObj.name)}</span>`;
 
   const mediaContainer=document.getElementById('pv-media');
   let videoMuted=post.musicUrl?'muted':'';
@@ -1133,7 +1224,7 @@ window.openPostViewer = (postId) => {
       <div class="audio-toggle-btn playing" onclick="togglePvAudio()" id="pv-audio-btn" style="bottom:40px;"><i class="fas fa-volume-up"></i></div>
       <div style="position:absolute;bottom:0;left:0;width:100%;padding:6px 16px;font-size:12px;color:#fff;background:rgba(0,0,0,.5);display:flex;align-items:center;">
         <i class="fas fa-music" style="margin-right:8px;animation:spin 3s linear infinite;"></i> 
-        <marquee scrollamount="4" style="width:100%;vertical-align:middle;font-weight:500;">${post.musicName||'Original Audio'}</marquee>
+        <marquee scrollamount="4" style="width:100%;vertical-align:middle;font-weight:500;">${vbEsc(post.musicName||'Original Audio')}</marquee>
       </div>`;
   }
   mediaContainer.innerHTML=mediaHtml;
@@ -1162,7 +1253,7 @@ window.openPostViewer = (postId) => {
       <div class="post-likes" id="pv-likes" style="padding:0;">${likeCount} likes</div>
       <div style="color:#8892a6;font-weight:500;font-size:13px;"><i class="fa-solid fa-eye"></i> ${post.views||0} views</div>
     </div>
-    ${post.caption?`<div><span style="font-weight:600;">${userObj.name}</span> ${post.caption}</div>`:''}
+    ${post.caption?`<div><span style="font-weight:600;">${vbEsc(userObj.name)}</span> ${vbEsc(post.caption)}</div>`:''}
     <div style="font-size:10px;color:#8892a6;margin-top:6px;font-weight:500;">${formatPostDate(post.timestamp)}</div>`;
   document.getElementById('post-viewer-modal').classList.remove('hidden');
 };
@@ -1528,12 +1619,12 @@ function renderComments(){
         <img src="${u.avatar}" style="width:38px;height:38px;border-radius:50%;object-fit:cover;cursor:pointer;" onclick="closeModals(null);viewProfile('${u.uid}')">
         <div style="flex:1;">
           <div style="font-size:13px;line-height:1.4;">
-            <strong style="cursor:pointer;" onclick="closeModals(null);viewProfile('${u.uid}')">${u.name}</strong> 
-            <span>${c.text}</span>
+            <strong style="cursor:pointer;" onclick="closeModals(null);viewProfile('${vbEsc(u.uid)}')">${vbEsc(u.name)}</strong> 
+            <span>${vbEsc(c.text)}</span>
           </div>
           <div style="font-size:11px;color:#8892a6;margin-top:6px;display:flex;gap:16px;align-items:center;">
             <span>${formatPostDate(c.timestamp)}</span>
-            <span style="font-weight:600;cursor:pointer;color:#c59b27;" onclick="replyToComment('${u.name.replace(/'/g,"\\'")}')">Reply</span>
+            <span style="font-weight:600;cursor:pointer;color:#c59b27;" onclick="replyToComment('${vbEsc(u.name).replace(/&#39;/g,"\\'")}')">Reply</span>
             ${c.uid===currentUser.uid?`<span style="font-weight:600;cursor:pointer;color:#ef4444;" onclick="deleteOwnComment('${actComId}',${JSON.stringify(c.timestamp)})">Delete</span>`:`<span style="font-weight:600;cursor:pointer;color:#ef4444;" onclick="openReportModal('comment','${actComId}','${c.uid}')">Report</span>`}
           </div>
         </div>`;
@@ -1604,7 +1695,7 @@ function renderSimpleUserList(arr,contId){
       const d=document.createElement('div');
       d.className='follow-list-item';
       d.onclick=()=>{ closeModals(null);viewProfile(uid); };
-      d.innerHTML=`<img src="${u.avatar}"><span style="font-weight:500;">${u.name}</span>`;
+      d.innerHTML=`<img src="${vbSafeUrl(u.avatar,'https://picsum.photos/100')}"><span style="font-weight:500;">${vbEsc(u.name)}</span>`;
       c.appendChild(d);
     }
   });
@@ -1729,7 +1820,7 @@ function updatePreviewAudioBadge(){
   const badge = document.getElementById('preview-audio-tap-badge');
   if(!badge) return;
   if(selMusicName){
-    badge.innerHTML = `<i class="fas fa-music"></i> ${selMusicName.replace(/</g,'&lt;')} • Tap to change`;
+    badge.innerHTML = `<i class="fas fa-music"></i> ${vbEsc(selMusicName)} • Tap to change`;
   }else{
     badge.innerHTML = `<i class="fas fa-music"></i> Tap photo to add audio`;
   }
@@ -1818,21 +1909,24 @@ window.previewLibraryTrack = (url, btn) => {
   };
 };
 
-// MUSIC MODAL (Loads ALL admin-uploaded & cloud-stored audios)
-window.loadAdminMusicLibrary = async () => {
+// MUSIC MODAL (Quota-Safe Cached Cloud Music Library — 1 read instead of 25!)
+let _vbMusicCacheTs = 0;
+window.loadAdminMusicLibrary = async (force = false) => {
+  if(!force && cloudMusicLibrary.length > 0 && (Date.now() - _vbMusicCacheTs) < 600000){
+    return cloudMusicLibrary;
+  }
   const foundByUrl = new Map();
   const addTrack = (item) => {
     if(!item || !item.url || typeof item.url !== 'string') return;
     const cleanUrl = item.url.trim();
     if(!cleanUrl.startsWith('http')) return;
     const normKey = cleanUrl.split('?')[0];
-    if(!foundByUrl.has(normKey)){
-      foundByUrl.set(normKey, item);
-    }
+    if(!foundByUrl.has(normKey)) foundByUrl.set(normKey, item);
   };
-  await Promise.allSettled(LEGACY_MUSIC_COLLECTIONS.map(async (collectionName) => {
-    try {
-      const snap = await getDocs(collection(db, collectionName));
+  const primaryCols = ['music', 'songs', 'music_library'];
+  for(const collectionName of primaryCols){
+    try{
+      const snap = await getDocs(query(collection(db, collectionName), limit(100)));
       snap.forEach(d => {
         const x = d.data() || {};
         const url = x.url || x.audioUrl || x.musicUrl || x.songUrl || x.secure_url || x.downloadURL || x.fileUrl || x.src || x.audio;
@@ -1849,30 +1943,11 @@ window.loadAdminMusicLibrary = async () => {
           });
         }
       });
-    } catch(e) {}
-  }));
-  // Also discover previously uploaded Cloudinary audios attached to existing posts & stories
-  await Promise.allSettled(['posts', 'stories'].map(async (colName) => {
-    try {
-      const snap = await getDocs(collection(db, colName));
-      snap.forEach(d => {
-        const x = d.data() || {};
-        if(x.musicUrl && typeof x.musicUrl === 'string' && x.musicUrl.startsWith('http')){
-          const ts = x.timestamp?.toMillis ? x.timestamp.toMillis() : (Number(x.timestamp) || 0);
-          addTrack({
-            id: `${colName}_${d.id}`,
-            collectionName: colName,
-            deletable: false,
-            name: x.musicName || 'Saved Cloud Audio',
-            artist: 'Cloud Library',
-            url: x.musicUrl,
-            createdAt: ts
-          });
-        }
-      });
-    } catch(e) {}
-  }));
+      if(collectionName === 'music' && foundByUrl.size > 0) break;
+    }catch(e){}
+  }
   cloudMusicLibrary = [...foundByUrl.values()].sort((a,b) => (b.createdAt||0) - (a.createdAt||0));
+  _vbMusicCacheTs = Date.now();
   return cloudMusicLibrary;
 };
 
@@ -2516,6 +2591,7 @@ async function handlePostStoryPublish(file){
         showToast("Post Published!");
       }else{
         await updateDoc(uRef, { lastStoryAt: Date.now() }).catch(()=>{});
+        if(typeof window.vbRefreshStoriesFromServer === 'function') window.vbRefreshStoriesFromServer();
         job.complete('Story Posted!', 'Tap View to watch your story', ()=>{
           window.startStoryViewer(uid, true);
         });
@@ -2964,7 +3040,7 @@ window.renderShareList = () => {
   f.forEach(u=>{
     const d=document.createElement('div');
     d.className='share-user-item';
-    d.innerHTML=`<div class="share-user-info"><img src="${u.avatar}"> <span style="font-weight:500;">${u.name}</span></div><button class="send-btn" id="send-btn-${u.uid}" onclick="sendSharedPost('${u.uid||u.id}')">Send</button>`;
+    d.innerHTML=`<div class="share-user-info"><img src="${vbSafeUrl(u.avatar,'https://picsum.photos/100')}"> <span style="font-weight:500;">${vbEsc(u.name)}</span></div><button class="send-btn" id="send-btn-${vbEsc(u.uid)}" onclick="sendSharedPost('${vbEsc(u.uid||u.id)}')">Send</button>`;
     l.appendChild(d);
   });
 };
@@ -2998,7 +3074,7 @@ window.renderMessagesList = () => {
     const d=document.createElement('div');
     d.className='list-item';
     d.onclick=()=>openChat(u.uid);
-    d.innerHTML=`<img src="${u.avatar}"> <div class="list-item-content"><strong>${u.name}</strong><span>Tap to chat</span></div>`;
+    d.innerHTML=`<img src="${vbSafeUrl(u.avatar,'https://picsum.photos/100')}"> <div class="list-item-content"><strong>${vbEsc(u.name)}</strong><span>Tap to chat</span></div>`;
     l.appendChild(d);
   });
 };
@@ -3016,10 +3092,11 @@ window.openChat = async (uid) => {
   navigateTo('chat');
   if(chatUnsub) chatUnsub();
   const cId=getChatId(currentUser.uid,uid);
-  chatUnsub=onSnapshot(query(collection(db,`chats/${cId}/messages`),orderBy("timestamp","asc")),(snap)=>{
+  chatUnsub=onSnapshot(query(collection(db,`chats/${cId}/messages`),orderBy("timestamp","desc"),limit(60)),(snap)=>{
     const a=document.getElementById('chat-messages-area');
     a.innerHTML='';
-    snap.forEach(doc=>{
+    const orderedDocs = [...snap.docs].reverse();
+    orderedDocs.forEach(doc=>{
       const m={id:doc.id,...doc.data()};
       const isMe=m.sender===currentUser.uid;
       const d=document.createElement('div');
@@ -3197,7 +3274,7 @@ window.renderStoryMedia = () => {
   const s = actStArr && actStArr[actStoryIdx];
   if(!s){ window.closeStoryViewer(); return; }
   const u = allUsers.find(usr=>usr.uid===actStoryU) || {name:'User',avatar:'https://picsum.photos/100'};
-  document.getElementById('viewer-user-name').innerHTML = `${u.name}${s.closeFriendsOnly ? '<span class="vb-cf-pill"><i class="fa-solid fa-star"></i> Close Friends</span>' : ''}`;
+  document.getElementById('viewer-user-name').innerHTML = `${vbEsc(u.name)}${s.closeFriendsOnly ? '<span class="vb-cf-pill"><i class="fa-solid fa-star"></i> Close Friends</span>' : ''}`;
   document.getElementById('viewer-user-avatar').src = u.avatar || 'https://picsum.photos/100';
 
   let optimizedUrl = s.mediaUrl || '';
@@ -3524,7 +3601,7 @@ window.openStoryAnalytics = (id) => {
   if(s && s.viewers && s.viewers.length>0){
     s.viewers.forEach(uid=>{
       const u=allUsers.find(usr=>usr.uid===uid)||{name:'User',avatar:'https://picsum.photos/100'};
-      l.innerHTML+=`<div class="viewer-item" onclick="closeStoryViewersModal();window.closeStoryViewer();viewProfile('${uid}')"><img src="${u.avatar}"><span style="font-weight:500;">${u.name}</span></div>`;
+      l.innerHTML+=`<div class="viewer-item" onclick="closeStoryViewersModal();window.closeStoryViewer();viewProfile('${vbEsc(uid)}')"><img src="${vbSafeUrl(u.avatar,'https://picsum.photos/100')}"><span style="font-weight:500;">${vbEsc(u.name)}</span></div>`;
     });
   }else{
     l.innerHTML='<p style="text-align:center;color:#8892a6;">No views yet.</p>';
@@ -4180,7 +4257,7 @@ window.vbLoadAdminAds=async()=>{
  el.innerHTML='<p>Loading promotions…</p>';
  try{const snap=await getDocs(collection(db,'advertisements'));el.innerHTML=snap.empty?'<p>No promotions added yet.</p>':'';
  snap.forEach(d=>{const a=d.data(),card=document.createElement('div');card.className='vb-admin-card';
- card.innerHTML=`<b>${a.title||'Promotion'}</b><p style="font-size:12px;word-break:break-all">${a.targetUrl||''}</p><img src="${a.imageUrl||''}" style="width:100%;max-height:130px;object-fit:cover;border-radius:10px;margin:8px 0"><button class="action-btn" style="color:#dc2626" onclick="window.vbDeleteAd('${d.id}')">Delete</button>`;el.appendChild(card);});
+ card.innerHTML=`<b>${vbEsc(a.title||'Promotion')}</b><p style="font-size:12px;word-break:break-all">${vbEsc(a.targetUrl||'')}</p><img src="${vbSafeUrl(a.imageUrl)}" style="width:100%;max-height:130px;object-fit:cover;border-radius:10px;margin:8px 0"><button class="action-btn" style="color:#dc2626" onclick="window.vbDeleteAd('${vbEsc(d.id)}')">Delete</button>`;el.appendChild(card);});
  }catch(e){el.innerHTML='<p style="color:#dc2626">Could not load promotions.</p>';}
 };
 window.vbDeleteAd=async(id)=>{if(!vbIsAdmin())return;try{await deleteDoc(doc(db,'advertisements',id));showToast('Promotion deleted.');window.vbLoadAdminAds();vbLoadAds();}catch(e){showToast('Delete failed.');}};
@@ -4197,7 +4274,7 @@ window.vbDeleteMusic=async(colName,docId)=>{
 window.vbLoadAdminMusic=async()=>{
  const el=document.getElementById('vb-admin-music-list');if(!el)return;
  el.innerHTML='<div class="spinner" style="margin:18px auto;"></div>';
- const songs=await window.loadAdminMusicLibrary();
+ const songs=await window.loadAdminMusicLibrary(true);
  const countHead=document.getElementById('vb-admin-music-count');
  if(countHead) countHead.textContent=`(${songs.length})`;
  el.innerHTML=songs.length?'':'<p style="color:#8892a6;text-align:center;padding:16px;">No cloud audios found yet. Upload an audio file above!</p>';
@@ -4309,7 +4386,7 @@ window.loadAdminPanel = async () => {
   const list=document.getElementById('admin-user-list');
   if(!list) return;
   list.innerHTML='<div class="spinner" style="margin:20px auto;"></div>';
-  const querySnapshot=await getDocs(collection(db,"users"));
+  const querySnapshot=await getDocs(query(collection(db,"users"), limit(200)));
   list.innerHTML='';
   let userCount = 0;
   querySnapshot.forEach((docSnap)=>{
@@ -4326,8 +4403,8 @@ window.loadAdminPanel = async () => {
     div.innerHTML=`
       <img src="${u.avatar||'https://picsum.photos/100'}" style="width:50px;height:50px;border-radius:50%;object-fit:cover;">
       <div class="list-item-content" style="flex:1;">
-        <strong>${u.name||'Unknown'}</strong>
-        <span style="font-size:11px;">${u.email||'No Email'}</span>
+        <strong>${vbEsc(u.name||'Unknown')}</strong>
+        <span style="font-size:11px;">${vbEsc(u.email||'No Email')}</span>
         <span style="color:${isBlocked?'red':'green'};font-weight:bold;">${isBlocked?'BLOCKED':'ACTIVE'}</span>
       </div>
       <div style="display:flex;gap:6px;flex-wrap:wrap;">
@@ -4390,7 +4467,7 @@ window.loadAdminReports = async () => {
           const p = pSnap.data();
           const isVid = isVideoMediaUrl(p.mediaUrl);
           thumb = isVid ? `<video src="${p.mediaUrl}" class="report-thumb" muted></video>` : `<img src="${p.mediaUrl}" class="report-thumb">`;
-          preview = p.caption ? `<p style="font-size:12px;color:#4a5568;margin-bottom:10px;">"${p.caption}"</p>` : '';
+          preview = p.caption ? `<p style="font-size:12px;color:#4a5568;margin-bottom:10px;">"${vbEsc(p.caption)}"</p>` : '';
         } else {
           thumb = '<p style="font-size:12px;color:#ef4444;">Post already deleted</p>';
         }
@@ -4403,7 +4480,7 @@ window.loadAdminReports = async () => {
       } else if(r.contentType==='story'){
         thumb = '<p style="font-size:12px;color:#8892a6;padding:10px;background:#f8fafc;border-radius:10px;text-align:center;">Story (24h expires)</p>';
       } else if(r.contentType==='user'){
-        thumb = `<div style="display:flex;gap:10px;align-items:center;margin-bottom:10px;"><img src="${reported.avatar}" style="width:44px;height:44px;border-radius:50%;"><span style="font-weight:600;">${reported.name}</span></div>`;
+        thumb = `<div style="display:flex;gap:10px;align-items:center;margin-bottom:10px;"><img src="${reported.avatar}" style="width:44px;height:44px;border-radius:50%;"><span style="font-weight:600;">${vbEsc(reported.name)}</span></div>`;
       } else if(r.contentType==='comment'){
         thumb = '<p style="font-size:12px;color:#8892a6;padding:10px;background:#f8fafc;border-radius:10px;text-align:center;">Comment report</p>';
       }
@@ -4413,9 +4490,9 @@ window.loadAdminReports = async () => {
         <div class="report-head">
           <img src="${reporter.avatar}">
           <div style="flex:1;">
-            <strong style="font-size:13px;">${reporter.name}</strong>
-            <div style="font-size:11px;color:#8892a6;">reported <b>${reported.name}</b> • ${r.contentType}</div>
-            <div style="font-size:11px;color:#ef4444;font-weight:600;margin-top:3px;">Reason: ${r.reason}</div>
+            <strong style="font-size:13px;">${vbEsc(reporter.name)}</strong>
+            <div style="font-size:11px;color:#8892a6;">reported <b>${vbEsc(reported.name)}</b> • ${vbEsc(r.contentType)}</div>
+            <div style="font-size:11px;color:#ef4444;font-weight:600;margin-top:3px;">Reason: ${vbEsc(r.reason)}</div>
           </div>
         </div>
         ${thumb}
@@ -4476,7 +4553,7 @@ window.adminLoadContent = async (colName) => {
   document.querySelectorAll('#admin-sec-content .action-btn').forEach(b=>b.classList.remove('primary'));
   document.getElementById('admin-content-tab-'+colName).classList.add('primary');
   try{
-    const snap = await getDocs(collection(db, colName));
+    const snap = await getDocs(query(collection(db, colName), limit(50)));
     container.innerHTML='';
     if(snap.empty){
       container.innerHTML='<p style="font-size:12px;color:#8892a6;text-align:center;padding:20px;">No content.</p>';
@@ -4498,12 +4575,12 @@ window.adminLoadContent = async (colName) => {
         <div class="report-head">
           <img src="${owner.avatar}">
           <div style="flex:1;">
-            <strong style="font-size:13px;">${owner.name}</strong>
+            <strong style="font-size:13px;">${vbEsc(owner.name)}</strong>
             <div style="font-size:11px;color:#8892a6;">${formatPostDate(item.timestamp)}</div>
           </div>
         </div>
         ${item.mediaUrl ? (isVid ? `<video src="${item.mediaUrl}" class="report-thumb" muted controls></video>` : `<img src="${item.mediaUrl}" class="report-thumb">`) : ''}
-        ${item.caption ? `<p style="font-size:12px;color:#4a5568;margin-bottom:10px;">${item.caption}</p>` : ''}
+        ${item.caption ? `<p style="font-size:12px;color:#4a5568;margin-bottom:10px;">${vbEsc(item.caption)}</p>` : ''}
         <div class="report-actions">
           <button style="background:#ef4444;color:#fff;" onclick="adminDeleteContent('${colName}','${item.id}','')"><i class="fa-solid fa-trash"></i> Delete</button>
         </div>`;
@@ -4613,12 +4690,12 @@ window.loadReels = async (targetReelId = null) => {
               <img src="${u.avatar||'https://picsum.photos/100'}">
               <div style="display:flex;flex-direction:column;justify-content:center;">
                 <div style="display:flex;align-items:center;gap:8px;">
-                  <span style="font-weight:600;font-size:14px;text-shadow:1px 1px 2px #000;">${u.name}</span>
+                  <span style="font-weight:600;font-size:14px;text-shadow:1px 1px 2px #000;">${vbEsc(u.name)}</span>
                   ${!isMyReel?`<button class="reel-follow-btn" onclick="event.stopPropagation();window.toggleReelFollow('${reel.uid}',this);">${isFollowing?'Following':'Follow'}</button>`:''}
                 </div>
               </div>
             </div>
-            <div style="font-size:13px;text-shadow:1px 1px 2px #000;margin-top:6px;">${reel.caption||''}</div>
+            <div style="font-size:13px;text-shadow:1px 1px 2px #000;margin-top:6px;">${vbEsc(reel.caption||'')}</div>
             <button type="button" class="vb-reel-offline-pill" data-vb-ol-btn="reel:${reelId}" onclick="event.stopPropagation();window.vbOffline && window.vbOffline.handleButtonClick('reel','${reelId}')">
               <i class="fa-solid fa-cloud-arrow-down"></i><span>Save Offline</span>
             </button>
@@ -4827,12 +4904,11 @@ window.openReelComments = async (reelId) => {
   }
   if(rData.comments && rData.comments.length>0){
     for(let c of rData.comments){
-      const uSnap=await getDoc(doc(db,"users",c.uid));
-      const u=uSnap.exists()?uSnap.data():{name:'User',avatar:'https://picsum.photos/100'};
+      const u = await window.vbEnsureUserLoaded(c.uid);
       const d=document.createElement('div');
       d.style.cssText='display:flex;gap:12px;margin-bottom:16px;';
       d.innerHTML=`<img src="${u.avatar}" style="width:38px;height:38px;border-radius:50%;object-fit:cover;flex-shrink:0;">
-        <div style="flex:1;min-width:0;"><div style="font-size:13px;overflow-wrap:anywhere;"><strong>${u.name}</strong> <span>${c.text}</span></div>${auth.currentUser&&c.uid===auth.currentUser.uid?`<button onclick="window.deleteOwnReelComment('${reelId}',${JSON.stringify(c.timestamp)})" style="margin-top:5px;border:0;background:transparent;color:#ef4444;font-weight:700;padding:3px 0;cursor:pointer;">Delete</button>`:''}</div>`;
+        <div style="flex:1;min-width:0;"><div style="font-size:13px;overflow-wrap:anywhere;"><strong>${vbEsc(u.name)}</strong> <span>${vbEsc(c.text)}</span></div>${auth.currentUser&&c.uid===auth.currentUser.uid?`<button onclick="window.deleteOwnReelComment('${reelId}',${JSON.stringify(c.timestamp)})" style="margin-top:5px;border:0;background:transparent;color:#ef4444;font-weight:700;padding:3px 0;cursor:pointer;">Delete</button>`:''}</div>`;
       l.appendChild(d);
     }
   }else{
@@ -5020,8 +5096,8 @@ document.getElementById('withdraw-kyc-form').addEventListener('submit', async (e
     const user = auth.currentUser;
     if (!user) return;
     const fullName = document.getElementById('withdraw-fullname').value.trim();
-    const phone = document.getElementById('withdraw-phone').value.trim();
-    const whatsapp = document.getElementById('withdraw-whatsapp').value.trim();
+    const phone = document.getElementById('withdraw-phone')?.value?.trim() || '';
+    const whatsapp = document.getElementById('withdraw-whatsapp')?.value?.trim() || '';
     if (!fullName || !phone || !whatsapp) return window.showToast('Please complete all KYC fields.');
     const submitBtn = event.currentTarget.querySelector('button[type="submit"]');
     submitBtn.disabled = true;
@@ -5061,7 +5137,7 @@ window.loadHistory = async () => {
     
     container.innerHTML = '<div class="spinner" style="margin:20px auto;"></div>';
     try {
-        const q = query(collection(db, `users/${user.uid}/transactions`), orderBy("timestamp", "desc"));
+        const q = query(collection(db, `users/${user.uid}/transactions`), orderBy("timestamp", "desc"), limit(40));
         const snap = await getDocs(q);
         container.innerHTML = '';
         
@@ -5087,7 +5163,7 @@ window.loadHistory = async () => {
                             <i class="fa-solid ${isEarn ? 'fa-arrow-down' : 'fa-arrow-up'}"></i>
                         </div>
                         <div>
-                            <div class="uw-h-title">${data.title}</div>
+                            <div class="uw-h-title">${vbEsc(data.title)}</div>
                             <div class="uw-h-date">${dateStr}</div>
                             ${statusText ? `<div style="font-size:11px;font-weight:700;color:${statusColor};margin-top:4px;">${statusLabel}</div>` : ''}
                         </div>
@@ -5138,11 +5214,11 @@ function startWidget() {
 // CHAIN CODE: Hook into Auth (No Delay)
 auth.onAuthStateChanged(async (user) => {
     if (user) {
-        const snap = await getDoc(doc(db, "users", user.uid));
-        if(snap.exists()) {
-            uState.wallet = snap.data().walletBalance || 0;
-            uState.daily = snap.data().dailyEarned || 0;
-            uState.lastDate = snap.data().lastEarnDate || '';
+        const uDataInit = await window.vbGetOwnUserData(user.uid);
+        if(uDataInit) {
+            uState.wallet = uDataInit.walletBalance || 0;
+            uState.daily = uDataInit.dailyEarned || 0;
+            uState.lastDate = uDataInit.lastEarnDate || '';
             const bonusDay=new Date().toLocaleDateString('en-CA');
             try{
                 const dailySnap=await getDoc(doc(db,'users',user.uid,'daily_activity',bonusDay));
@@ -5175,7 +5251,7 @@ const profileObserver = new MutationObserver(() => {
         walletBtn.style.color = '#f7df85';
         walletBtn.style.border = '1px solid rgba(212,175,55,0.6)';
         walletBtn.innerHTML = '<i class="fa-solid fa-wallet"></i> My Wallet';
-        walletBtn.onclick = window.openUltraWallet;
+        walletBtn.onclick = () => window.openUltraWallet && window.openUltraWallet();
         actionContainer.insertBefore(walletBtn, actionContainer.firstChild);
     }
 });
@@ -5201,7 +5277,7 @@ window.vbRecordDailyUpload = async (type) => {
             if(awarded!==false){
                 await setDoc(ref,{bonusClaimed:true,claimedAt:Date.now()},{merge:true});
                 if(status)status.textContent='✓ Daily bonus collected: 100 coins!';
-            }else if(status){status.textContent='All tasks complete. Daily coin limit reached; bonus not yet credited.';}
+            }else if(status){status.textContent='✓ All 3 done! Watch Ad & Claim +100 🪙 below.';}
         }
     }catch(e){console.error('Daily creator bonus update failed',e);}
 };
@@ -5456,10 +5532,8 @@ window.applyForVerification = async (type) => {
 auth.onAuthStateChanged(async (user) => {
     if (user) {
         try {
-            const uRef = doc(db, "users", user.uid);
-            const snap = await getDoc(uRef);
-            if(snap.exists()) {
-                const data = snap.data();
+            const data = await window.vbGetOwnUserData(user.uid);
+            if(data) {
                 const vStatus = data.verificationStatus || 'none';
                 
                 // Format: "2026-10"
@@ -5568,8 +5642,7 @@ window.loadAdminVerifications = async () => {
             const data = docSnap.data();
             const reqId = docSnap.id;
             
-            const uSnap = await getDoc(doc(db, "users", data.uid));
-            const uData = uSnap.exists() ? uSnap.data() : null;
+            const uData = await window.vbEnsureUserLoaded(data.uid);
             if(!uData) return;
             
             const followersCnt = uData.followers ? uData.followers.length : 0;
@@ -5585,7 +5658,7 @@ window.loadAdminVerifications = async () => {
                     <div style="display:flex; gap:12px; align-items:center;">
                         <img src="${uData.avatar}" style="width:44px; height:44px; border-radius:50%; object-fit:cover;">
                         <div>
-                            <div style="font-weight:800; font-size:14px; color:#0f172a;">${uData.name}</div>
+                            <div style="font-weight:800; font-size:14px; color:#0f172a;">${vbEsc(uData.name)}</div>
                             <div style="font-size:11px; color:#64748b; font-weight:600;">Request: ${badgeIcon}</div>
                             <div style="font-size:10px; color:#10b981; margin-top:2px;">Followers: ${followersCnt} | Posts: ${postCnt}</div>
                         </div>
@@ -5878,8 +5951,8 @@ if('serviceWorker' in navigator){
     if (!user) return;
     const info = getCurrentWeekInfo();
     try {
-      const uSnap = await getDoc(doc(db, 'users', user.uid));
-      const wm = uSnap.exists() ? uSnap.data()?.weeklyMission : null;
+      const uDataWm = await window.vbGetOwnUserData(user.uid);
+      const wm = uDataWm ? uDataWm.weeklyMission : null;
       if (wm && wm.weekKey === info.weekKey) {
         vbWeeklyState = {
           weekKey: info.weekKey,
@@ -6306,7 +6379,7 @@ if('serviceWorker' in navigator){
     if (vbNotifUnsub) { vbNotifUnsub(); vbNotifUnsub = null; }
     if (!user) return;
     vbNotifBooted = false;
-    const q = query(collection(db, 'notifications'), where('toUid', '==', user.uid));
+    const q = query(collection(db, 'notifications'), where('toUid', '==', user.uid), limit(40));
     vbNotifUnsub = onSnapshot(q, (snap) => {
       const arr = [];
       const lastCheck = Number(localStorage.getItem('lastNotifCheck_' + user.uid) || localStorage.getItem('lastNotifCheck') || 0);
@@ -7465,11 +7538,12 @@ if('serviceWorker' in navigator){
       pulling = false;
       if (parseInt(ptr.style.height, 10) >= 42) {
         ptr.style.height = '44px';
-        setTimeout(() => {
-          if (typeof window.vbFillAllAdSlots === 'function') window.vbFillAllAdSlots();
+        (async () => {
+          if (typeof window.vbRefreshFeedFromServer === 'function') await window.vbRefreshFeedFromServer(false);
+          else if (typeof window.vbFillAllAdSlots === 'function') window.vbFillAllAdSlots();
           window.showToast('✨ Feed refreshed!');
           ptr.style.height = '0';
-        }, 650);
+        })();
       } else ptr.style.height = '0';
     }, { passive: true });
   }
@@ -7587,9 +7661,9 @@ if('serviceWorker' in navigator){
       window.vbLoadWeeklyMission();
       initPullToRefresh();
       initChatUpgrades();
-      const beat = () => setDoc(doc(db, 'users', user.uid), { lastActiveAt: Date.now() }, { merge: true }).catch(() => {});
+      const beat = () => { if (!document.hidden) setDoc(doc(db, 'users', user.uid), { lastActiveAt: Date.now() }, { merge: true }).catch(() => {}); };
       beat();
-      presenceTimer = setInterval(beat, 120000);
+      presenceTimer = setInterval(beat, 300000);
     } else if (vbNotifUnsub) {
       vbNotifUnsub(); vbNotifUnsub = null;
     }
@@ -7683,17 +7757,22 @@ if('serviceWorker' in navigator){
   }
 
   let pendingQueueWrite = false;
+  let algoDirty = false;
+  let lastAlgoWriteAt = 0;
   function scheduleAlgoFlush(immediate = false) {
-    if (immediate) {
+    algoDirty = true;
+    const now = Date.now();
+    if (immediate && (pendingQueueWrite || (now - lastAlgoWriteAt) >= 45000)) {
       clearTimeout(flushTimer);
+      flushTimer = null;
       flushAlgoTelemetry();
       return;
     }
     if (flushTimer) return;
     flushTimer = setTimeout(() => {
       flushTimer = null;
-      flushAlgoTelemetry();
-    }, 3500);
+      if (algoDirty) flushAlgoTelemetry();
+    }, 180000);
   }
 
   async function flushAlgoTelemetry() {
@@ -7736,6 +7815,7 @@ if('serviceWorker' in navigator){
       pendingQueueWrite = false;
     }
     try {
+      algoDirty = false; lastAlgoWriteAt = Date.now();
       await setDoc(doc(db, 'users', user.uid), payload, { merge: true });
     } catch (e) {
       console.warn('Algo telemetry sync skipped:', e);
@@ -7980,10 +8060,10 @@ if('serviceWorker' in navigator){
       }
     }, () => {});
 
-    // Active-user heartbeat every 45s while app is open in foreground
+    // Quota-safe telemetry flush every 5 min ONLY if user had new watch activity
     algoHeartbeat = setInterval(() => {
-      if (!document.hidden) scheduleAlgoFlush(false);
-    }, 45000);
+      if (!document.hidden && algoDirty) flushAlgoTelemetry();
+    }, 300000);
   });
 })();
 
@@ -9158,7 +9238,7 @@ if('serviceWorker' in navigator){
       const me = (window.allUsers || []).find(u => (u.uid || u.id) === auth.currentUser?.uid);
       const followingIds = Array.isArray(me?.following) ? me.following : [];
       if (!window.allReelsGlobal || window.allReelsGlobal.length === 0) {
-        const snap = await getDocs(query(collection(db, 'reels')));
+        const snap = await getDocs(query(collection(db, 'reels'), limit(50)));
         window.allReelsGlobal = [];
         snap.forEach(d => window.allReelsGlobal.push({ id: d.id, ...d.data() }));
       }
@@ -9600,8 +9680,7 @@ if('serviceWorker' in navigator){
     const user = auth.currentUser;
     if (!user) return;
     try {
-      const uSnap = await getDoc(doc(db, 'users', user.uid));
-      const uData = uSnap.exists() ? (uSnap.data() || {}) : {};
+      const uData = (await window.vbGetOwnUserData(user.uid)) || {};
       const state = normalizeCm(uData.creatorMilestones);
       if (!state.initialized) {
         const [pRes, rRes, sRes] = await Promise.allSettled([
@@ -10041,7 +10120,7 @@ if('serviceWorker' in navigator){
     if (withdrawLiveUnsub) { withdrawLiveUnsub(); withdrawLiveUnsub = null; }
     myWithdrawRequests = [];
     if (!user) return;
-    withdrawLiveUnsub = onSnapshot(query(collection(db, 'withdraw_requests'), where('uid', '==', user.uid)), (snap) => {
+    withdrawLiveUnsub = onSnapshot(query(collection(db, 'withdraw_requests'), where('uid', '==', user.uid), limit(15)), (snap) => {
       myWithdrawRequests = snap.docs
         .map(d => ({ id: d.id, ...d.data() }))
         .sort((a, b) => Number(b.timestamp || 0) - Number(a.timestamp || 0));
@@ -10059,7 +10138,7 @@ if('serviceWorker' in navigator){
     if (!container) return;
     container.innerHTML = '<div class="spinner" style="margin:20px auto;"></div>';
     try {
-      const snap = await getDocs(query(collection(db, 'withdraw_requests'), orderBy('timestamp', 'desc')));
+      const snap = await getDocs(query(collection(db, 'withdraw_requests'), orderBy('timestamp', 'desc'), limit(60)));
       container.innerHTML = '';
       if (snap.empty) {
         container.innerHTML = '<p style="text-align:center;color:#8892a6;padding:20px;">No withdrawal requests.</p>';
@@ -10256,9 +10335,8 @@ if('serviceWorker' in navigator){
     } catch (e) {}
 
     try {
-      const snap = await getDoc(doc(db, 'users', user.uid));
-      if (snap.exists()) {
-        const d = snap.data() || {};
+      const d = await window.vbGetOwnUserData(user.uid);
+      if (d) {
         if (d.unityWithdrawAds) {
           withdrawAdState = {
             count: Math.max(withdrawAdState.count, Number(d.unityWithdrawAds.count || 0)),
@@ -10270,7 +10348,10 @@ if('serviceWorker' in navigator){
         }
       }
     } catch (e) {}
+    window._vbWithdrawAdState = { ...withdrawAdState };
+    try { localStorage.setItem(wdLsKey, JSON.stringify(withdrawAdState)); } catch (e) {}
     renderWithdrawAdCard();
+    if (typeof window.vbRefreshWalletEligibilityUI === 'function') window.vbRefreshWalletEligibilityUI();
   }
 
   async function saveWithdrawAdState() {
@@ -10282,7 +10363,9 @@ if('serviceWorker' in navigator){
         unityWithdrawAds: { ...withdrawAdState, updatedAt: Date.now() }
       }, { merge: true });
     } catch (e) {}
+    window._vbWithdrawAdState = { ...withdrawAdState };
     renderWithdrawAdCard();
+    if (typeof window.vbRefreshWalletEligibilityUI === 'function') window.vbRefreshWalletEligibilityUI();
   }
 
   async function saveExtraPostSlots() {
@@ -10513,6 +10596,7 @@ if('serviceWorker' in navigator){
       loadUserAdStates(user);
     } else {
       withdrawAdState = { count: 0, unlocked: false };
+      window._vbWithdrawAdState = { count: 0, unlocked: false };
       window.vbExtraPostsToday = 0;
     }
   });
@@ -10588,7 +10672,15 @@ if('serviceWorker' in navigator){
     const targetUid = uid || auth.currentUser?.uid;
     const uDoc = userDocOverride || (window.allUsers || []).find(u => (u.uid || u.id) === targetUid) || {};
     const season = uDoc?.levelSeasonV2;
-    const totalXp = (season && season.seasonId === LEVEL_SEASON_ID) ? Math.max(0, Number(season.totalXp || 0)) : 0;
+    let totalXp = (season && season.seasonId === LEVEL_SEASON_ID) ? Math.max(0, Number(season.totalXp || 0)) : 0;
+    if (targetUid && targetUid === auth.currentUser?.uid) {
+      try {
+        const localS = JSON.parse(localStorage.getItem(`vb_lvl_s2_${targetUid}`) || 'null');
+        if (localS && localS.seasonId === LEVEL_SEASON_ID) {
+          totalXp = Math.max(totalXp, Number(localS.totalXp || 0));
+        }
+      } catch (e) {}
+    }
     return calcLevelV4(totalXp);
   };
 
@@ -10607,11 +10699,18 @@ if('serviceWorker' in navigator){
       updatedAt: Date.now()
     };
     if (uObj) uObj.levelSeasonV2 = levelSeasonV2;
-    if (nextInfo.level > myLevelV4) {
+    const leveledUp = nextInfo.level > myLevelV4;
+    if (leveledUp) {
       window.showToast(`🎉 Level Up! Level ${nextInfo.level} (${nextInfo.name}) — Limit: ${nextInfo.limitLabel}`);
     }
     myLevelV4 = nextInfo.level;
-    try { await setDoc(doc(db, 'users', user.uid), { levelSeasonV2 }, { merge: true }); } catch (e) {}
+    try { localStorage.setItem(`vb_lvl_s2_${user.uid}`, JSON.stringify(levelSeasonV2)); } catch (e) {}
+    pendingXpSync = levelSeasonV2;
+    if (leveledUp) {
+      flushPendingV4UserWrites(true);
+    } else {
+      schedulePendingV4UserWrites();
+    }
     window.vbRenderProfileLevelUI();
     if (typeof window.vbRefreshWalletEligibilityUI === 'function') window.vbRefreshWalletEligibilityUI();
   };
@@ -10823,7 +10922,7 @@ if('serviceWorker' in navigator){
     infeedSlots.forEach(s => { s.innerHTML = buildAd(pick()); });
   };
 
-  window.renderHomeFeed = function renderHomeFeedV4() {
+  function renderHomeFeedV4() {
     const notice = document.getElementById('new-content-notice'); if (notice) notice.remove();
     const feed = document.getElementById('home-feed');
     if (!feed || !currentUser) return;
@@ -10965,8 +11064,9 @@ if('serviceWorker' in navigator){
           if (ft && fi) markFeedItemSeen(ft, fi);
           if (pid) {
             markFeedItemSeen('post', pid);
-            if (!window.viewedPostsSession.has(pid)) {
+            if (!window.viewedPostsSession.has(pid) && !vbHasCountedPostView(pid)) {
               window.viewedPostsSession.add(pid);
+              vbMarkCountedPostView(pid);
               const p = allPosts.find(x => x.id === pid);
               if (p) {
                 p.views = (p.views || 0) + 1;
@@ -11009,7 +11109,9 @@ if('serviceWorker' in navigator){
 
     feed.querySelectorAll('.post-card').forEach(c => window.feedObserver.observe(c));
     if (window.vbOffline) window.vbOffline.refreshAllButtons();
-  };
+  }
+  window._vbRenderHomeFeedV4 = renderHomeFeedV4;
+  window.renderHomeFeed = renderHomeFeedV4;
 
   // Override Reels Loader: Fast Zero-Lag User Lookup + Smart Ordering + Real Thumbnails + Watch-3s Tracking
   const watchedReelsForDaily = new Set();
@@ -11026,7 +11128,7 @@ if('serviceWorker' in navigator){
 
     if (!window.allReelsGlobal || window.allReelsGlobal.length === 0) {
       container.innerHTML = '<div class="spinner" style="margin:48vh auto;"></div>';
-      const snap = await getDocs(query(collection(db, 'reels')));
+      const snap = await getDocs(query(collection(db, 'reels'), limit(50)));
       window.allReelsGlobal = [];
       snap.forEach(d => window.allReelsGlobal.push({ id: d.id, ...d.data() }));
     }
@@ -11264,12 +11366,44 @@ if('serviceWorker' in navigator){
     return true;
   }
 
-  async function saveEngState() {
+  let pendingXpSync = null;
+  let pendingEngDirty = false;
+  let v4SyncTimer = null;
+
+  function schedulePendingV4UserWrites() {
+    if (v4SyncTimer) return;
+    v4SyncTimer = setTimeout(() => {
+      v4SyncTimer = null;
+      flushPendingV4UserWrites(false);
+    }, 60000);
+  }
+
+  async function flushPendingV4UserWrites(force = false) {
+    const uid = auth.currentUser?.uid;
+    if (!uid || (!pendingXpSync && !pendingEngDirty && !force)) return;
+    if (v4SyncTimer) { clearTimeout(v4SyncTimer); v4SyncTimer = null; }
+    const payload = {};
+    if (pendingXpSync) { payload.levelSeasonV2 = pendingXpSync; pendingXpSync = null; }
+    if (pendingEngDirty || force) { payload.dailyEngagement = engState; pendingEngDirty = false; }
+    if (!Object.keys(payload).length) return;
+    try { await setDoc(doc(db, 'users', uid), payload, { merge: true }); } catch (e) {}
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) flushPendingV4UserWrites(false);
+  });
+
+  async function saveEngState(immediate = false) {
     const uid = auth.currentUser?.uid;
     if (!uid) return;
     try { localStorage.setItem(`vb_daily_eng_${uid}`, JSON.stringify(engState)); } catch (e) {}
-    try { await setDoc(doc(db, 'users', uid), { dailyEngagement: engState }, { merge: true }); } catch (e) {}
+    pendingEngDirty = true;
     updateWidgetClaimBadge();
+    if (immediate) {
+      await flushPendingV4UserWrites(true);
+    } else {
+      schedulePendingV4UserWrites();
+    }
   }
 
   async function loadEngState(user) {
@@ -11318,8 +11452,8 @@ if('serviceWorker' in navigator){
     if (!user || !['reelWatch', 'comment', 'share', 'offlineSave'].includes(cat)) return;
     ensureMidnightRollover();
     engState.counts[cat] = Number(engState.counts[cat] || 0) + 1;
-    const xpMap = { reelWatch: 2, comment: 4, share: 5, offlineSave: 5 };
-    window.vbAwardActivityXp(xpMap[cat] || 2);
+    const xpMap = { reelWatch: 2, comment: 0, share: 5, offlineSave: 5 };
+    if (xpMap[cat] > 0) window.vbAwardActivityXp(xpMap[cat]);
     await saveEngState();
     renderExtraTabUI();
   };
@@ -11429,7 +11563,7 @@ if('serviceWorker' in navigator){
       onComplete: async () => {
         engState.claimedToday[taskId] = true;
         await creditClaimCoins(def.coins, `Daily Extra: ${def.title}`);
-        await saveEngState();
+        await saveEngState(true);
         renderExtraTabUI();
       }
     });
@@ -11445,7 +11579,7 @@ if('serviceWorker' in navigator){
       onComplete: async () => {
         engState.pendingClaims = engState.pendingClaims.filter(x => x.uidKey !== uidKey);
         await creditClaimCoins(item.coins, `Saved Reward: ${item.title}`);
-        await saveEngState();
+        await saveEngState(true);
         renderExtraTabUI();
       }
     });
@@ -11460,7 +11594,7 @@ if('serviceWorker' in navigator){
           engState.bonusQueue.loginReady = false;
           engState.bonusQueue.loginClaimedDate = tk;
           await creditClaimCoins(10, 'Daily Login Bonus');
-          await saveEngState();
+          await saveEngState(true);
           renderBonusHubUI();
         }
       });
@@ -11470,7 +11604,7 @@ if('serviceWorker' in navigator){
         onComplete: async () => {
           engState.bonusQueue.timerReadyCount = Math.max(0, Number(engState.bonusQueue.timerReadyCount || 0) - 1);
           await creditClaimCoins(50, 'Activity Timer Bonus');
-          await saveEngState();
+          await saveEngState(true);
           renderBonusHubUI();
         }
       });
@@ -11481,7 +11615,7 @@ if('serviceWorker' in navigator){
           engState.bonusQueue.dailyCreatorReady = false;
           engState.bonusQueue.dailyCreatorClaimedDate = tk;
           await creditClaimCoins(100, 'Daily Post Milestone Bonus');
-          await saveEngState();
+          await saveEngState(true);
           renderBonusHubUI();
           renderExtraTabUI();
         }
@@ -11681,7 +11815,7 @@ if('serviceWorker' in navigator){
      ========================================================= */
   window.switchUwTab = (tabName) => {
     const target = (tabName === 'history') ? 'dash' : tabName;
-    document.querySelectorAll('.uw-pill').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.uw-pill, #pill-about').forEach(t => t.classList.remove('active'));
     document.querySelectorAll('.uw-tab-content').forEach(c => c.classList.remove('active'));
     document.getElementById(`pill-${target}`)?.classList.add('active');
     document.getElementById(`uw-tab-${target}`)?.classList.add('active');
@@ -11819,9 +11953,9 @@ if('serviceWorker' in navigator){
   });
 })();
 // =========================================================================
-// VIBELY V4.1 SHORTCUT CHAIN-OVERRIDE
-// 1. Force Update Lock for Old APK -> Redirects to New V1.01 APK Download
-// 2. Withdraw & KYC Fix: Smart 20-Ad Flow + Auto-Filled Level Limit & Fee
+// VIBELY V4.1 CONSOLIDATED FINAL LAYER
+// 1. Force Update Lock for Old APK -> New V1.01 APK Download
+// 2. Unified Withdraw & KYC Flow (15-Day Streak OR 20 Ads + Auto-Filled Form)
 // =========================================================================
 (function initVibelyV41ForceUpdateAndWithdrawFix() {
   const REQUIRED_APK_TAG = 'VibelyAPK/1.01';
@@ -11835,61 +11969,63 @@ if('serviceWorker' in navigator){
     (location.search || '').indexOf('vb_apk=101') !== -1;
 
   function renderForceUpdateScreen() {
-    if (document.getElementById('vb-force-update-screen')) return;
+    if (!document.body || document.getElementById('vb-force-update-screen')) return;
     if (typeof window.vbStopAllMedia === 'function') window.vbStopAllMedia(null);
 
     const sp = document.getElementById('splash-screen');
     if (sp) sp.style.display = 'none';
 
-    const style = document.createElement('style');
-    style.id = 'vb-force-update-style';
-    style.textContent = `
-      #vb-force-update-screen{
-        position:fixed;inset:0;width:100vw;height:100dvh;z-index:2147483647;
-        background:radial-gradient(circle at 50% 25%,#2d210b 0%,#140f07 58%,#080603 100%);
-        display:flex;align-items:center;justify-content:center;padding:22px;text-align:center;
-        font-family:'Poppins',sans-serif;overscroll-behavior:none;touch-action:none;
-      }
-      .vb-fu-card{
-        width:100%;max-width:355px;padding:30px 22px 24px;border-radius:26px;
-        background:linear-gradient(180deg,rgba(38,28,12,.97) 0%,rgba(16,12,6,.99) 100%);
-        border:1.5px solid rgba(246,220,122,.52);
-        box-shadow:0 24px 64px rgba(0,0,0,.75),0 0 36px rgba(212,175,55,.22);
-      }
-      .vb-fu-icon{
-        width:74px;height:74px;margin:0 auto 18px;border-radius:50%;
-        background:linear-gradient(145deg,#2c200b,#110c05);
-        border:1.5px solid rgba(246,220,122,.68);
-        display:flex;align-items:center;justify-content:center;
-        color:#f6dc7a;font-size:30px;box-shadow:inset 0 0 18px rgba(212,175,55,.25);
-      }
-      .vb-fu-badge{
-        display:inline-block;padding:4px 12px;border-radius:999px;margin-bottom:10px;
-        background:rgba(212,175,55,.16);border:1px solid rgba(246,220,122,.42);
-        color:#f7df85;font-size:10.5px;font-weight:700;letter-spacing:.7px;
-      }
-      .vb-fu-title{font-size:21px;font-weight:800;color:#fff4cc;margin-bottom:8px;}
-      .vb-fu-desc{font-size:13px;color:#e5d8b8;line-height:1.6;margin-bottom:14px;}
-      .vb-fu-note{
-        font-size:11.5px;color:#f6dc7a;line-height:1.5;margin-bottom:18px;
-        background:rgba(246,220,122,.08);border:1px dashed rgba(246,220,122,.35);
-        border-radius:12px;padding:9px 11px;
-      }
-      .vb-fu-btn{
-        display:flex;align-items:center;justify-content:center;gap:8px;
-        width:100%;padding:14px 16px;border-radius:14px;border:none;text-decoration:none;
-        background:linear-gradient(125deg,#a67c00 0%,#d4af37 48%,#f7df85 70%,#b8860b 100%);
-        color:#1f1606;font-size:14.5px;font-weight:800;cursor:pointer;
-        box-shadow:0 10px 26px rgba(184,134,11,.38);
-      }
-      .vb-fu-btn:active{transform:scale(.97);}
-      .vb-fu-copy{
-        margin-top:10px;width:100%;padding:10px 14px;border-radius:12px;
-        border:1px solid rgba(246,220,122,.34);background:rgba(255,255,255,.05);
-        color:#d9c27d;font-size:12px;font-weight:600;cursor:pointer;
-      }
-    `;
-    document.head.appendChild(style);
+    if (!document.getElementById('vb-force-update-style')) {
+      const style = document.createElement('style');
+      style.id = 'vb-force-update-style';
+      style.textContent = `
+        #vb-force-update-screen{
+          position:fixed;inset:0;width:100vw;height:100dvh;z-index:2147483647;
+          background:radial-gradient(circle at 50% 25%,#2d210b 0%,#140f07 58%,#080603 100%);
+          display:flex;align-items:center;justify-content:center;padding:22px;text-align:center;
+          font-family:'Poppins',sans-serif;overscroll-behavior:none;touch-action:none;
+        }
+        .vb-fu-card{
+          width:100%;max-width:355px;padding:30px 22px 24px;border-radius:26px;
+          background:linear-gradient(180deg,rgba(38,28,12,.97) 0%,rgba(16,12,6,.99) 100%);
+          border:1.5px solid rgba(246,220,122,.52);
+          box-shadow:0 24px 64px rgba(0,0,0,.75),0 0 36px rgba(212,175,55,.22);
+        }
+        .vb-fu-icon{
+          width:74px;height:74px;margin:0 auto 18px;border-radius:50%;
+          background:linear-gradient(145deg,#2c200b,#110c05);
+          border:1.5px solid rgba(246,220,122,.68);
+          display:flex;align-items:center;justify-content:center;
+          color:#f6dc7a;font-size:30px;box-shadow:inset 0 0 18px rgba(212,175,55,.25);
+        }
+        .vb-fu-badge{
+          display:inline-block;padding:4px 12px;border-radius:999px;margin-bottom:10px;
+          background:rgba(212,175,55,.16);border:1px solid rgba(246,220,122,.42);
+          color:#f7df85;font-size:10.5px;font-weight:700;letter-spacing:.7px;
+        }
+        .vb-fu-title{font-size:21px;font-weight:800;color:#fff4cc;margin-bottom:8px;}
+        .vb-fu-desc{font-size:13px;color:#e5d8b8;line-height:1.6;margin-bottom:14px;}
+        .vb-fu-note{
+          font-size:11.5px;color:#f6dc7a;line-height:1.5;margin-bottom:18px;
+          background:rgba(246,220,122,.08);border:1px dashed rgba(246,220,122,.35);
+          border-radius:12px;padding:9px 11px;
+        }
+        .vb-fu-btn{
+          display:flex;align-items:center;justify-content:center;gap:8px;
+          width:100%;padding:14px 16px;border-radius:14px;border:none;text-decoration:none;
+          background:linear-gradient(125deg,#a67c00 0%,#d4af37 48%,#f7df85 70%,#b8860b 100%);
+          color:#1f1606;font-size:14.5px;font-weight:800;cursor:pointer;
+          box-shadow:0 10px 26px rgba(184,134,11,.38);
+        }
+        .vb-fu-btn:active{transform:scale(.97);}
+        .vb-fu-copy{
+          margin-top:10px;width:100%;padding:10px 14px;border-radius:12px;
+          border:1px solid rgba(246,220,122,.34);background:rgba(255,255,255,.05);
+          color:#d9c27d;font-size:12px;font-weight:600;cursor:pointer;
+        }
+      `;
+      document.head.appendChild(style);
+    }
 
     const wrap = document.createElement('div');
     wrap.id = 'vb-force-update-screen';
@@ -11938,23 +12074,36 @@ if('serviceWorker' in navigator){
   }
 
   if (!isNewApk) {
-    renderForceUpdateScreen();
-    new MutationObserver(() => {
-      if (!document.getElementById('vb-force-update-screen')) renderForceUpdateScreen();
-    }).observe(document.body, { childList: true });
+    if (document.body) {
+      renderForceUpdateScreen();
+      new MutationObserver(() => {
+        if (!document.getElementById('vb-force-update-screen')) renderForceUpdateScreen();
+      }).observe(document.body, { childList: true });
+    } else {
+      window.addEventListener('DOMContentLoaded', () => {
+        renderForceUpdateScreen();
+        new MutationObserver(() => {
+          if (!document.getElementById('vb-force-update-screen')) renderForceUpdateScreen();
+        }).observe(document.body, { childList: true });
+      });
+    }
     return;
   }
 
   /* =========================================================
-     PART 2: WITHDRAW & KYC FLOW FIX
-     - 20 Ads Unlock now auto-fills Level Limit, Amount, Hint & 10% Fee
-     - Bottom "Withdraw via UPI" button guides directly to 20-Ad Unlock
+     PART 2: UNIFIED WITHDRAW & KYC FLOW
+     - 20 Ads Unlock auto-fills Level Limit, Amount, Hint & 10% Fee
+     - Bottom "Withdraw via UPI" button guides straight to 20-Ad Unlock
        when 15-Day Story Streak is incomplete
      ========================================================= */
   const REQUIRED_STREAK = 15;
   const ADS_TARGET = 20;
 
   function readWithdrawAdsState(uid) {
+    if (window._vbWithdrawAdState && typeof window._vbWithdrawAdState === 'object') {
+      const c = Math.min(ADS_TARGET, Number(window._vbWithdrawAdState.count || 0));
+      return { count: c, unlocked: !!window._vbWithdrawAdState.unlocked || c >= ADS_TARGET };
+    }
     let count = 0, unlocked = false;
     if (uid) {
       try {
@@ -11965,7 +12114,6 @@ if('serviceWorker' in navigator){
         }
       } catch (e) {}
     }
-    // Cross-device sync check via rendered Unity/Start.io card
     const altBox = document.getElementById('vb-unity-withdraw-alt');
     if (!unlocked && altBox && altBox.textContent.indexOf('1 Withdraw Ready') !== -1) {
       unlocked = true;
@@ -12022,7 +12170,6 @@ if('serviceWorker' in navigator){
     document.getElementById('withdraw-kyc-modal')?.classList.remove('hidden');
   }
 
-  // Fix 1: 20 Ads Unlock now fills Level Limit Pill, Amount, Hint & 10% Fee Preview automatically
   window.vbUseAdUnlockedWithdraw = async () => {
     const user = auth.currentUser;
     if (!user) return;
@@ -12038,7 +12185,6 @@ if('serviceWorker' in navigator){
     }
   };
 
-  // Fix 2: Bottom Withdraw Button seamlessly guides <15-day streak users straight to 20-Ad Unlock
   window.requestWithdraw = async () => {
     const user = auth.currentUser;
     if (!user) return;
@@ -12070,7 +12216,6 @@ if('serviceWorker' in navigator){
     }
   };
 
-  // Sync bottom Withdraw button state when 20 ads are completed
   const origRefreshElig = window.vbRefreshWalletEligibilityUI;
   window.vbRefreshWalletEligibilityUI = () => {
     if (typeof origRefreshElig === 'function') origRefreshElig();

@@ -1,12 +1,12 @@
 // =========================================================
-// VIBELY SERVICE WORKER (sw.js)
-// - Offline App Shell caching (index.html, style.css, app.js)
-// - Protected Offline Videos cache (vibely-offline-videos-v1)
-// - Auto-Cached Streaming Videos (vibely-video-cache-v1) with HTTP Range (206) support
-// - Reduces Telegram / Cloudflare Worker bandwidth & repeat-load lag
+// VIBELY V1.01 SERVICE WORKER (sw.js — Shell Cache v5)
+// - Network-First App Shell (index.html, style.css, app.js) with 7s timeout
+// - Protected Offline Videos cache (vibely-offline-videos-v1) — never evicted
+// - Auto-Cached Streaming Videos (vibely-video-cache-v1) with HTTP Range (206)
+// - Bounded Image/Avatar Cache (max 180 items) + Clean APK/API Bypass
 // =========================================================
 
-const SHELL_CACHE = 'vibely-shell-v4';
+const SHELL_CACHE = 'vibely-shell-v5';
 const VENDOR_CACHE = 'vibely-vendor-v1';
 const MEDIA_CACHE = 'vibely-media-cache-v1';
 const VIDEO_AUTO_CACHE = 'vibely-video-cache-v1';
@@ -28,6 +28,8 @@ const APP_SHELL = [
 ];
 
 const MAX_SW_AUTOCACHE_BYTES = 16 * 1024 * 1024; // 16 MB safety limit per video
+const MAX_MEDIA_CACHE_ITEMS = 180;               // Cap cached images/avatars to save phone storage
+const SHELL_NET_TIMEOUT_MS = 7000;               // Fast fallback on stalled mobile networks
 
 function isVideoRequest(urlObj, request) {
   const href = urlObj.href;
@@ -41,7 +43,7 @@ function isVideoRequest(urlObj, request) {
 function isVendorAsset(urlObj) {
   const h = urlObj.hostname;
   return (
-    h === 'www.gstatic.com' && urlObj.pathname.startsWith('/firebasejs/') ||
+    (h === 'www.gstatic.com' && urlObj.pathname.startsWith('/firebasejs/')) ||
     h === 'fonts.googleapis.com' ||
     h === 'fonts.gstatic.com' ||
     h === 'cdnjs.cloudflare.com'
@@ -52,17 +54,27 @@ function isBypassRequest(urlObj, request) {
   if (request.method !== 'GET') return true;
   if (!urlObj.protocol.startsWith('http')) return true;
   const h = urlObj.hostname;
-  // Never intercept Firestore/Auth/API realtime traffic or upload endpoints
+  const p = urlObj.pathname;
+
+  // Never intercept service worker script itself, APK downloads, Firebase APIs, uploads, or ad SDK endpoints
   if (
+    /\/sw\.js$/i.test(p) ||
+    /\.apk(\?|$)/i.test(p) ||
+    h.includes('github.com') ||
+    h.includes('githubusercontent.com') ||
     h.includes('firestore.googleapis.com') ||
     h.includes('firebaseio.com') ||
+    h.includes('firebasestorage.googleapis.com') ||
     h.includes('identitytoolkit.googleapis.com') ||
     h.includes('securetoken.googleapis.com') ||
-    h.includes('googleapis.com') && !urlObj.pathname.includes('/css') && !urlObj.pathname.includes('/fonts') ||
-    /generate_204/i.test(urlObj.pathname) ||
-    /\/upload(\/|$)/i.test(urlObj.pathname) ||
-    /\/list(\/|$)/i.test(urlObj.pathname) ||
-    urlObj.hostname === 'api.cloudinary.com'
+    (h.includes('googleapis.com') && !p.includes('/css') && !p.includes('/fonts')) ||
+    h.includes('startappservice.com') ||
+    h.includes('startappexchange.com') ||
+    h.includes('start.io') ||
+    h === 'api.cloudinary.com' ||
+    /generate_204/i.test(p) ||
+    /\/upload(\/|$)/i.test(p) ||
+    /\/list(\/|$)/i.test(p)
   ) {
     return true;
   }
@@ -77,6 +89,45 @@ function stripHash(urlStr) {
   } catch (e) {
     return String(urlStr || '').split('#')[0];
   }
+}
+
+function fetchWithTimeout(request, timeoutMs) {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (!settled) {
+        settled = true;
+        reject(new Error('NETWORK_TIMEOUT'));
+      }
+    }, timeoutMs);
+
+    fetch(request)
+      .then((res) => {
+        if (!settled) {
+          settled = true;
+          clearTimeout(timer);
+          resolve(res);
+        }
+      })
+      .catch((err) => {
+        if (!settled) {
+          settled = true;
+          clearTimeout(timer);
+          reject(err);
+        }
+      });
+  });
+}
+
+async function trimCache(cache, maxItems) {
+  try {
+    const keys = await cache.keys();
+    if (keys.length <= maxItems) return;
+    const excess = keys.length - maxItems;
+    for (let i = 0; i < excess; i++) {
+      await cache.delete(keys[i]);
+    }
+  } catch (e) {}
 }
 
 async function buildRangeResponse(cachedResponse, rangeHeader, cacheSource) {
@@ -100,7 +151,6 @@ async function buildRangeResponse(cachedResponse, rangeHeader, cacheSource) {
   let start = match[1] === '' ? 0 : parseInt(match[1], 10);
   let end = match[2] === '' ? total - 1 : parseInt(match[2], 10);
   if (match[1] === '' && match[2] !== '') {
-    // Suffix range: bytes=-500
     const suffixLen = parseInt(match[2], 10);
     start = Math.max(0, total - suffixLen);
     end = total - 1;
@@ -175,6 +225,12 @@ async function handleVideoFetch(request) {
   return netRes;
 }
 
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
+});
+
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(SHELL_CACHE).then(cache =>
@@ -217,20 +273,23 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // B. Same-origin app shell (index.html, style.css, app.js) -> Network-First with Offline Cache fallback
+  // B. Same-origin app shell (index.html, style.css, app.js) -> Network-First (7s timeout) + Offline Cache fallback
   if (urlObj.origin === self.location.origin) {
     event.respondWith(
-      fetch(req)
+      fetchWithTimeout(req, SHELL_NET_TIMEOUT_MS)
         .then(res => {
           if (res && res.ok && res.status === 200) {
             const clone = res.clone();
-            caches.open(SHELL_CACHE).then(c => c.put(req, clone)).catch(() => {});
+            const cacheKey = urlObj.origin + urlObj.pathname;
+            caches.open(SHELL_CACHE).then(c => c.put(cacheKey, clone)).catch(() => {});
           }
           return res;
         })
         .catch(async () => {
           const shell = await caches.open(SHELL_CACHE);
-          const hit = (await shell.match(req)) || (await shell.match('./index.html'));
+          const hit =
+            (await shell.match(req, { ignoreSearch: true })) ||
+            (await shell.match('./index.html', { ignoreSearch: true }));
           return hit || new Response('Offline', { status: 503 });
         })
     );
@@ -254,7 +313,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // D. Images / Avatars / Thumbnails -> Cache-First with background refresh
+  // D. Images / Avatars / Thumbnails -> Cache-First with bounded storage cap
   if (req.destination === 'image' || /res\.cloudinary\.com\/.+\/image\/upload\//i.test(urlObj.href)) {
     event.respondWith(
       caches.open(MEDIA_CACHE).then(async cache => {
@@ -263,7 +322,9 @@ self.addEventListener('fetch', (event) => {
         try {
           const res = await fetch(req);
           if (res && (res.ok || res.type === 'opaque')) {
-            cache.put(req, res.clone()).catch(() => {});
+            cache.put(req, res.clone())
+              .then(() => trimCache(cache, MAX_MEDIA_CACHE_ITEMS))
+              .catch(() => {});
           }
           return res;
         } catch (e) {

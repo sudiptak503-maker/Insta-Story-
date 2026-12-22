@@ -4,6 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>Vibely — Connect & Share</title>
+<meta name="theme-color" content="#140f07">
+<meta name="description" content="Vibely — Share Photos, Stories, Reels & Connect with Friends">
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 <link rel="stylesheet" href="style.css">
@@ -119,7 +121,7 @@
 <div class="input-group" id="name-group" style="display:none;"><input type="text" id="auth-name" placeholder="Full Name"></div>
 <button class="auth-btn" id="auth-btn">Log In</button>
 <div class="toggle-auth" id="toggle-auth">Don't have an account? <span>Sign Up</span></div>
-<p class="auth-legal">By continuing, you agree to our <a href="#terms-modal" role="button" onclick="event.preventDefault(); var termsModal = document.getElementById('terms-modal'); if (termsModal) { termsModal.classList.remove('hidden'); termsModal.style.display = 'flex'; termsModal.style.opacity = '1'; termsModal.style.pointerEvents = 'auto'; termsModal.style.zIndex = '2147483000'; } return false;">Terms</a> &amp; <a href="https://sites.google.com/view/golpo-privacy-policy/%E0%A6%B9%E0%A6%AE" target="_blank" rel="noopener noreferrer">Privacy Policy</a></p>
+<p class="auth-legal">By continuing, you agree to our <a href="#terms-modal" role="button" onclick="event.preventDefault(); var m = document.getElementById('terms-modal'); if (m) { m.classList.remove('hidden'); m.style.display = 'flex'; m.style.opacity = '1'; m.style.pointerEvents = 'auto'; m.style.zIndex = '2147483000'; } return false;">Terms</a> &amp; <a href="#privacy-policy-modal" role="button" onclick="event.preventDefault(); var m = document.getElementById('privacy-policy-modal'); if (m) { m.classList.remove('hidden'); m.style.display = 'flex'; m.style.opacity = '1'; m.style.pointerEvents = 'auto'; m.style.zIndex = '2147483000'; } return false;">Privacy Policy</a></p>
 </div>
 </div>
 
@@ -290,15 +292,16 @@
 <div class="modal-content legal-modal-content" onclick="event.stopPropagation()">
 <div class="modal-title">About Vibely</div>
 <div class="legal-content">
-<p><strong>Vibely</strong> is a social platform that lets you share your stories, photos, and reels with friends and the world.</p>
+<p><strong>Vibely</strong> is a social platform that lets you share your stories, photos, and reels with friends and creators everywhere.</p>
 <h4>Version</h4>
-<p>1.0.0</p>
+<p>V1.01 (1.0.1)</p>
 <h4>Features</h4>
 <ul>
-<li>Share Photos, Stories & Reels</li>
-<li>Follow friends & creators</li>
-<li>Direct messaging</li>
-<li>Content discovery</li>
+<li>Share Photos, Stories, Highlights &amp; Reels</li>
+<li>Close Friends stories &amp; 24-hour Music Notes</li>
+<li>Smart Video Cache &amp; Offline Video Playback</li>
+<li>Direct messaging &amp; live notifications</li>
+<li>Creator Tasks, Levels &amp; Wallet</li>
 </ul>
 <p style="margin-top:14px;font-size:12px;color:#8892a6;">© 2026 Vibely. All rights reserved.</p>
 </div>
@@ -311,40 +314,39 @@
 <div class="modal-title">Privacy Policy</div>
 <button class="action-btn" style="width:100%;margin-bottom:12px;" onclick="openPublicPrivacyPolicy()">Open Public Privacy Policy</button>
 <div class="legal-content">
-<p><strong>Last Updated:</strong> October 2026</p>
-<p><strong>Public Privacy Policy URL:</strong> Before publishing, host this policy at a publicly accessible HTTPS URL and use that exact URL in Play Console. The in-app text alone does not provide the required public URL.</p>
-<p>Vibely ("we", "our", "us") respects your privacy. This Privacy Policy explains how we collect, use, and protect your information.</p>
+<p><strong>Last Updated:</strong> December 2026</p>
+<p>Vibely ("we", "our", "us") respects your privacy. This Privacy Policy explains how we collect, use, and protect your information when you use Vibely V1.01.</p>
 <h4>1. Information We Collect</h4>
 <ul>
-<li><strong>Account info:</strong> Name, email address</li>
-<li><strong>Profile:</strong> Bio, profile photo</li>
-<li><strong>Content:</strong> Posts, stories, reels, comments, messages you share</li>
-<li><strong>Usage:</strong> Device info, app activity for security</li>
+<li><strong>Account info:</strong> Name and email address</li>
+<li><strong>Profile:</strong> Bio, profile photo, and preferences</li>
+<li><strong>Content:</strong> Posts, stories, reels, comments, notes, and messages you share</li>
+<li><strong>Usage &amp; Payout Info:</strong> Basic app activity for security, and UPI details only when you submit a withdrawal request</li>
 </ul>
 <h4>2. How We Use Your Info</h4>
 <ul>
-<li>To provide and improve our services</li>
-<li>To connect you with other users</li>
-<li>To keep the platform safe</li>
-<li>To respond to your support requests</li>
+<li>To provide, personalize, and improve Vibely features</li>
+<li>To connect you with friends and creators</li>
+<li>To maintain platform safety and prevent spam or abuse</li>
+<li>To process support and withdrawal requests</li>
 </ul>
 <h4>3. Data Sharing</h4>
-<p>We do NOT sell your personal data. We only share with trusted service providers (Cloudinary for media hosting, Firebase for database & auth) that follow strict data protection standards.</p>
+<p>We do NOT sell your personal data. We work only with trusted infrastructure and service providers (Firebase for authentication and database, Cloudinary and Cloudflare media delivery for hosting, and Start.io for advertising) under strict data protection standards.</p>
 <h4>4. Your Rights</h4>
 <ul>
-<li>Access, edit, or delete your data anytime</li>
-<li>Request account deletion from Profile → Menu → Delete Account. Some records may require server-side cleanup.</li>
-<li>Contact us at <a href="mailto:sudipta@gmail.com">sudipta@gmail.com</a></li>
+<li>Access, edit, or delete your profile and posts anytime</li>
+<li>Delete your account directly from Profile → Menu → Delete Account</li>
+<li>Contact support at <a href="mailto:sudipta@gmail.com">sudipta@gmail.com</a> for any data inquiry</li>
 </ul>
-<h4>Data Retention and Deletion</h4>
-<p>Account deletion is intended to remove account data, but records in chat subcollections, third-party media hosting (Cloudinary), backups, and legally required moderation records may not be removed by this client-side code. The app owner must implement and test secure server-side cleanup and disclose any retention periods before launch.</p>
-<h4>5. Data Security</h4>
-<p>We rely on Firebase and configured service providers for data handling. Security depends on correctly configured Firebase Security Rules, provider settings, and transport security. No internet transmission is 100% secure.</p>
-<h4>6. Children's Privacy</h4>
+<h4>5. Data Retention &amp; Deletion</h4>
+<p>When you delete your account, your profile, posts, stories, reels, and notifications are permanently removed. Limited moderation, safety, or payout records may be retained briefly where required for fraud prevention or legal compliance. You can also contact our support team for additional data removal assistance.</p>
+<h4>6. Data Security</h4>
+<p>We protect your data using HTTPS encryption in transit and secure access controls across our cloud infrastructure. While we work hard to safeguard your information, no internet service can guarantee 100% absolute security.</p>
+<h4>7. Children's Privacy</h4>
 <p>Vibely is not intended for children under 13. We do not knowingly collect data from children under 13. If you believe a child has provided us data, contact us immediately.</p>
-<h4>7. Changes</h4>
-<p>We may update this policy. Continued use means you accept the changes.</p>
-<h4>8. Contact</h4>
+<h4>8. Changes</h4>
+<p>We may update this policy as Vibely evolves. Continued use of the app means you accept the updated policy.</p>
+<h4>9. Contact</h4>
 <p>Email: <a href="mailto:sudipta@gmail.com">sudipta@gmail.com</a></p>
 </div>
 <button class="publish-btn" style="margin-top:16px;" onclick="closeModals()">Close</button>
@@ -355,7 +357,7 @@
 <div class="modal-content legal-modal-content" onclick="event.stopPropagation()">
 <div class="modal-title">Terms of Service</div>
 <div class="legal-content">
-<p><strong>Last Updated:</strong> January 2026</p>
+<p><strong>Last Updated:</strong> December 2026</p>
 <p>By using Vibely, you agree to these Terms.</p>
 <h4>1. Eligibility</h4>
 <p>You must be at least 13 years old to use Vibely.</p>
@@ -462,7 +464,7 @@
 <div class="modal-title" style="color:#ef4444;"><i class="fa-solid fa-triangle-exclamation"></i> Delete Account</div>
 <div class="legal-content">
 <p><strong>Warning:</strong> This action is permanent and cannot be undone.</p>
-<p>For security, Firebase may ask you to sign in again. The app owner must also configure server-side cleanup for chat messages and third-party hosted media.</p>
+<p>For your account security, you may be asked to sign in again before permanent deletion completes.</p>
 <p>Deleting your account will permanently remove:</p>
 <ul>
 <li>Your profile and personal info</li>
@@ -868,7 +870,7 @@
   <div class="modal-content" style="border-radius:24px;max-width:340px;padding:30px 24px;">
     <div style="width:66px;height:66px;border-radius:50%;background:#ecfdf5;color:#059669;display:flex;align-items:center;justify-content:center;font-size:30px;margin:0 auto 16px;"><i class="fa-solid fa-check"></i></div>
     <h3 style="font-size:18px;margin-bottom:10px;color:#0f172a;">Request Submitted</h3>
-    <p style="font-size:13px;line-height:1.7;color:#64748b;">Your withdrawal request has been received. Our team will contact you within 24 hours and process your payment after review.</p>
+    <p style="font-size:13px;line-height:1.7;color:#64748b;">Your UPI withdrawal request has been submitted. You can track its live status (Pending → Processing → Paid) right inside your Wallet.</p>
   </div>
 </div>
 
