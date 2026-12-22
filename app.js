@@ -1,5 +1,5 @@
 // ==========================================
-// VIBELY — COMPLETE APPLICATION LOGIC (app.js — V9 Quota & Real-Time Consolidated)
+// VIBELY — COMPLETE APPLICATION LOGIC (app.js — V10 Auto Floating Coins & Full Music List)
 // ==========================================
 
 // ==========================================
@@ -2235,17 +2235,18 @@ window.previewLibraryTrack = (url, btn) => {
   };
 };
 
-// MUSIC MODAL (Loads ALL audio collections + 10-by-10 Scroll Pagination & Refresh!)
-const MUSIC_PAGE_SIZE = 10;
-const MUSIC_CACHE_KEY = 'vb_music_lib_cache_v1';
+// MUSIC MODAL (Loads ALL audio collections with NO cap & displays ALL music together!)
+const MUSIC_CACHE_KEY = 'vb_music_lib_cache_v2';
 const MUSIC_CACHE_TTL_MS = 30 * 60 * 1000; // 30-min cache cuts repeated music reads to 0!
 let _vbMusicCacheTs = 0;
 let _vbMusicQuery = '';
 let _vbMusicMatches = [];
-let _vbMusicShown = 0;
 window._vbInvalidateMusicCache = () => {
   _vbMusicCacheTs = 0;
-  try { localStorage.removeItem(MUSIC_CACHE_KEY); } catch (e) {}
+  try {
+    localStorage.removeItem('vb_music_lib_cache_v1');
+    localStorage.removeItem(MUSIC_CACHE_KEY);
+  } catch (e) {}
 };
 
 window.loadAdminMusicLibrary = async (force = false) => {
@@ -2273,10 +2274,10 @@ window.loadAdminMusicLibrary = async (force = false) => {
     const normKey = cleanUrl.split('?')[0];
     if(!foundByUrl.has(normKey)) foundByUrl.set(normKey, item);
   };
-  // Scan ALL 6 collections in parallel so older tracks are never hidden (all 6 allowed in V9 Rules!)
+  // Scan ALL 6 permitted collections in parallel with NO limit() so EVERY song is loaded!
   const primaryCols = ['music', 'songs', 'music_library', 'admin_music', 'tracks', 'audio'];
   const snaps = await Promise.allSettled(
-    primaryCols.map(col => getDocs(query(collection(db, col), limit(150))))
+    primaryCols.map(col => getDocs(collection(db, col)))
   );
   snaps.forEach((res, idx) => {
     if(res.status !== 'fulfilled' || !res.value || res.value.empty) return;
@@ -2298,33 +2299,30 @@ window.loadAdminMusicLibrary = async (force = false) => {
       }
     });
   });
-  cloudMusicLibrary = [...foundByUrl.values()].sort((a,b) => (b.createdAt||0) - (a.createdAt||0));
+  cloudMusicLibrary = [...foundByUrl.values()].sort((a,b) => {
+    const dt = (b.createdAt || 0) - (a.createdAt || 0);
+    if(dt !== 0) return dt;
+    return String(a.name || '').localeCompare(String(b.name || ''));
+  });
   _vbMusicCacheTs = Date.now();
   try { localStorage.setItem(MUSIC_CACHE_KEY, JSON.stringify({ ts: _vbMusicCacheTs, tracks: cloudMusicLibrary })); } catch (e) {}
   return cloudMusicLibrary;
 };
 
-function renderMusicChunk(reset = false){
+function renderAllMusicTracks(){
   const container = document.getElementById('music-list-container');
   if(!container) return;
   const esc = s => String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
   const escJs = s => String(s||'').replace(/\\/g,'\\\\').replace(/'/g,"\\'");
-  if(reset){
-    _vbMusicShown = 0;
-    container.innerHTML = '';
-    container.scrollTop = 0;
-  }
-  const existingFooter = container.querySelector('.vb-music-loader');
-  if(existingFooter) existingFooter.remove();
+  container.innerHTML = '';
+  container.scrollTop = 0;
 
   if(!_vbMusicMatches.length){
     container.innerHTML = '<p style="text-align:center;color:#8892a6;padding:24px;">No cloud songs found. Upload audio files from Admin Panel → Music.</p>';
     return;
   }
-  const nextSlice = _vbMusicMatches.slice(_vbMusicShown, _vbMusicShown + MUSIC_PAGE_SIZE);
-  _vbMusicShown += nextSlice.length;
   const frag = document.createDocumentFragment();
-  nextSlice.forEach(m => {
+  _vbMusicMatches.forEach(m => {
     const row = document.createElement('div');
     row.className = 'music-item';
     row.onclick = () => selectMusic(m.url, m.name);
@@ -2342,26 +2340,16 @@ function renderMusicChunk(reset = false){
       </div>`;
     frag.appendChild(row);
   });
-  container.appendChild(frag);
-
   const footer = document.createElement('div');
   footer.className = 'vb-music-loader';
-  if(_vbMusicShown < _vbMusicMatches.length){
-    const rem = _vbMusicMatches.length - _vbMusicShown;
-    footer.innerHTML = `<button type="button" class="vb-music-more-btn" onclick="window.vbLoadMoreMusicUI()">Load Next ${Math.min(MUSIC_PAGE_SIZE, rem)} (${rem} more)</button>`;
-  } else {
-    footer.innerHTML = `<span style="font-size:11.5px;color:#8892a6;">Showing all ${_vbMusicMatches.length} audios</span><button type="button" class="vb-music-refresh-btn" onclick="window.vbRefreshMusicModal()"><i class="fa-solid fa-rotate"></i> Refresh</button>`;
-  }
-  container.appendChild(footer);
+  footer.innerHTML = `<span style="font-size:11.5px;color:#8892a6;">Showing all ${_vbMusicMatches.length} audios</span><button type="button" class="vb-music-refresh-btn" onclick="window.vbRefreshMusicModal()"><i class="fa-solid fa-rotate"></i> Refresh</button>`;
+  frag.appendChild(footer);
+  container.appendChild(frag);
 }
-
-window.vbLoadMoreMusicUI = () => {
-  if(_vbMusicShown < _vbMusicMatches.length) renderMusicChunk(false);
-};
 
 window.vbRefreshMusicModal = async () => {
   const container = document.getElementById('music-list-container');
-  if(container) container.innerHTML = '<div class="spinner" style="margin:20px auto;"></div><p style="text-align:center;color:#8892a6;font-size:12px;">Refreshing audio library...</p>';
+  if(container) container.innerHTML = '<div class="spinner" style="margin:20px auto;"></div><p style="text-align:center;color:#8892a6;font-size:12px;">Refreshing all audios...</p>';
   await window.loadAdminMusicLibrary(true);
   const pill = document.getElementById('music-count-pill');
   if(pill) pill.textContent = `(${cloudMusicLibrary.length})`;
@@ -2371,16 +2359,8 @@ window.vbRefreshMusicModal = async () => {
 window.openMusicModal = async () => {
   window.vbStopAllMedia(null, { keepMutedVideos: true });
   const container = document.getElementById('music-list-container');
-  container.innerHTML = '<div class="spinner" style="margin:20px auto;"></div><p style="text-align:center;color:#8892a6;font-size:12px;">Loading audios...</p>';
+  container.innerHTML = '<div class="spinner" style="margin:20px auto;"></div><p style="text-align:center;color:#8892a6;font-size:12px;">Loading all audios...</p>';
   document.getElementById('music-modal').classList.remove('hidden');
-  if(!container.dataset.vbPagBound){
-    container.dataset.vbPagBound = '1';
-    container.addEventListener('scroll', () => {
-      if(container.scrollTop + container.clientHeight >= container.scrollHeight - 80){
-        window.vbLoadMoreMusicUI();
-      }
-    }, { passive: true });
-  }
   await window.loadAdminMusicLibrary(false);
   const pill = document.getElementById('music-count-pill');
   if(pill) pill.textContent = `(${cloudMusicLibrary.length})`;
@@ -2393,7 +2373,7 @@ window.filterMusic = (q) => {
     (m.name || '').toLowerCase().includes(_vbMusicQuery) ||
     (m.artist || '').toLowerCase().includes(_vbMusicQuery)
   );
-  renderMusicChunk(true);
+  renderAllMusicTracks();
 };
 
 window.handleLocalAudioUpload = (e) => {
@@ -4699,20 +4679,17 @@ window.vbDeleteMusic=async(colName,docId)=>{
   }catch(e){console.error(e);showToast('Could not delete audio.');}
  });
 };
-let _vbAdminMusicShown = 0;
 let _vbAdminMusicSongs = [];
-function renderAdminMusicChunk(reset = false){
+function renderAllAdminMusic(){
  const el=document.getElementById('vb-admin-music-list');if(!el)return;
- if(reset){ _vbAdminMusicShown=0; el.innerHTML=''; }
- el.querySelector('.vb-music-loader')?.remove();
+ el.innerHTML='';
  if(!_vbAdminMusicSongs.length){
   el.innerHTML='<p style="color:#8892a6;text-align:center;padding:16px;">No cloud audios found yet. Upload an audio file above!</p>';
   return;
  }
  const esc=s=>String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
- const slice=_vbAdminMusicSongs.slice(_vbAdminMusicShown,_vbAdminMusicShown+10);
- _vbAdminMusicShown+=slice.length;
- slice.forEach(m=>{
+ const frag=document.createDocumentFragment();
+ _vbAdminMusicSongs.forEach(m=>{
   const row=document.createElement('div');row.className='vb-admin-card';
   row.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
     <div style="min-width:0;flex:1;">
@@ -4722,23 +4699,20 @@ function renderAdminMusicChunk(reset = false){
     ${m.deletable?`<button type="button" class="action-btn" style="flex:0 0 auto;padding:6px 12px;font-size:11px;color:#dc2626;" onclick="window.vbDeleteMusic('${esc(m.collectionName)}','${esc(m.id)}')"><i class="fa-solid fa-trash"></i></button>`:''}
   </div>
   <audio controls preload="none" src="${esc(m.url)}" style="width:100%;margin-top:10px;height:38px;"></audio>`;
-  el.appendChild(row);
+  frag.appendChild(row);
  });
- if(_vbAdminMusicShown<_vbAdminMusicSongs.length){
-  const rem=_vbAdminMusicSongs.length-_vbAdminMusicShown;
-  const f=document.createElement('div');f.className='vb-music-loader';
-  f.innerHTML=`<button type="button" class="vb-music-more-btn" onclick="window.vbLoadMoreAdminMusic()">Load Next ${Math.min(10,rem)} (${rem} more)</button>`;
-  el.appendChild(f);
- }
+ const footer=document.createElement('div');footer.className='vb-music-loader';
+ footer.innerHTML=`<span style="font-size:11.5px;color:#8892a6;">Showing all ${_vbAdminMusicSongs.length} audios</span><button type="button" class="vb-music-refresh-btn" onclick="window.vbLoadAdminMusic()"><i class="fa-solid fa-rotate"></i> Refresh</button>`;
+ frag.appendChild(footer);
+ el.appendChild(frag);
 }
-window.vbLoadMoreAdminMusic=()=>renderAdminMusicChunk(false);
 window.vbLoadAdminMusic=async()=>{
  const el=document.getElementById('vb-admin-music-list');if(!el)return;
  el.innerHTML='<div class="spinner" style="margin:18px auto;"></div>';
  _vbAdminMusicSongs=await window.loadAdminMusicLibrary(true);
  const countHead=document.getElementById('vb-admin-music-count');
  if(countHead) countHead.textContent=`(${_vbAdminMusicSongs.length})`;
- renderAdminMusicChunk(true);
+ renderAllAdminMusic();
 };
 window.vbAddMusic=async()=>{
  if(!vbIsAdmin())return showToast('Admin access required.');
@@ -5522,6 +5496,11 @@ window.vbSyncWalletBalance = (newWalletBalance) => {
     uState.wallet = vbToNum(newWalletBalance, 0);
     window.updatePremiumWalletUI();
 };
+window.vbGetDailyCoinStats = () => {
+    const today = new Date().toDateString();
+    const daily = (uState.lastDate === today) ? vbToNum(uState.daily, 0) : 0;
+    return { daily, limit: CFG.DAILY_LIMIT, lastDate: uState.lastDate, reachedMax: daily >= CFG.DAILY_LIMIT };
+};
 window.vbSyncWalletFromUserDoc = (d) => {
     if(!d) return;
     if(d.walletBalance !== undefined && d.walletBalance !== null && d.walletBalance !== ''){
@@ -5594,6 +5573,14 @@ window.addGolpoCoins = async (amount, reason, bypassDailyCap = false, meta = {})
                 payload.lastEarnDate = today;
             }
             await updateDoc(userRef, payload);
+        }
+        if (_vbOwnDocCache && _vbOwnDocCache.uid === user.uid && _vbOwnDocCache.data) {
+            _vbOwnDocCache.data.walletBalance = uState.wallet;
+            if (!bypassDailyCap) {
+                _vbOwnDocCache.data.dailyEarned = uState.daily;
+                _vbOwnDocCache.data.lastEarnDate = today;
+            }
+            _vbOwnDocCache.ts = Date.now();
         }
         await logTransaction(reason, creditAmount, 'earn', meta);
         window.showToast(`🎉 +${creditAmount} Coins (${reason})`);
@@ -5742,32 +5729,38 @@ window.loadHistory = (forceRestart = false) => {
 
 // ACTIVITY WIDGET LOGIC
 function startWidget() {
-    document.getElementById('premium-earning-widget').classList.remove('hidden');
-    const markActive = () => { lastActive = Date.now(); };
-    window.addEventListener('touchstart', markActive, { passive: true });
-    window.addEventListener('scroll', markActive, { passive: true, capture: true });
-    
+    const widgetEl = document.getElementById('premium-earning-widget');
+    if (widgetEl) widgetEl.classList.remove('hidden');
+    if (!window._vbWidgetEventsBound) {
+        window._vbWidgetEventsBound = true;
+        const markActive = () => { lastActive = Date.now(); };
+        window.addEventListener('touchstart', markActive, { passive: true });
+        window.addEventListener('scroll', markActive, { passive: true, capture: true });
+    }
     if(potInterval) clearInterval(potInterval);
     potInterval = setInterval(() => {
         if (document.hidden) return;
         if (document.getElementById('maintenance-screen')?.classList.contains('show')) return;
         if (document.getElementById('offline-screen')?.classList.contains('show')) return;
+        const ringEl = document.getElementById('premium-pot-ring');
+        const timerEl = document.getElementById('premium-pot-timer');
         const today = new Date().toDateString();
-        if (uState.lastDate === today && uState.daily >= CFG.DAILY_LIMIT) {
-            document.getElementById('premium-pot-ring').style.background = 'conic-gradient(#10b981 100%, transparent 100%)';
-            document.getElementById('premium-pot-timer').innerText = 'MAX';
+        if (uState.lastDate === today && vbToNum(uState.daily, 0) >= CFG.DAILY_LIMIT) {
+            if (ringEl) ringEl.style.background = 'conic-gradient(#10b981 100%, transparent 100%)';
+            if (timerEl) timerEl.innerText = 'MAX';
             return;
         }
         if (Date.now() - lastActive > 30000) return;
         potProgress++;
         let pct = Math.min((potProgress / CFG.POT_SEC) * 100, 100);
-        document.getElementById('premium-pot-ring').style.background = `conic-gradient(#f59e0b ${pct}%, transparent ${pct}%)`;
-        document.getElementById('premium-pot-timer').innerText = Math.round(pct) + '%';
+        if (ringEl) ringEl.style.background = `conic-gradient(#f59e0b ${pct}%, transparent ${pct}%)`;
+        if (timerEl) timerEl.innerText = Math.round(pct) + '%';
 
         if (potProgress >= CFG.POT_SEC) {
             potProgress = 0;
             window.addGolpoCoins(CFG.POT_REWARD, "Activity Reward");
-            document.getElementById('premium-pot-ring').style.background = `conic-gradient(#f59e0b 0%, transparent 0%)`;
+            if (ringEl) ringEl.style.background = `conic-gradient(#f59e0b 0%, transparent 0%)`;
+            if (timerEl) timerEl.innerText = '0%';
         }
     }, 1000);
 }
@@ -7361,23 +7354,20 @@ if('serviceWorker' in navigator){
   };
 
   let vbNoteMusicMatches = [];
-  let vbNoteMusicShown = 0;
   let vbNoteMusicQuery = '';
 
-  function renderNoteMusicChunk(reset = false) {
+  function renderAllNoteMusic() {
     const list = document.getElementById('vb-note-music-list');
     if (!list) return;
-    if (reset) { vbNoteMusicShown = 0; list.innerHTML = ''; list.scrollTop = 0; }
-    list.querySelector('.vb-music-loader')?.remove();
+    list.innerHTML = '';
+    list.scrollTop = 0;
     if (!vbNoteMusicMatches.length) {
       list.innerHTML = '<p style="text-align:center;padding:24px;color:#8892a6;">No app songs found. Upload songs in Admin Panel → Music.</p>';
       return;
     }
     const escJs = s => String(s || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-    const slice = vbNoteMusicMatches.slice(vbNoteMusicShown, vbNoteMusicShown + 10);
-    vbNoteMusicShown += slice.length;
     const frag = document.createDocumentFragment();
-    slice.forEach(m => {
+    vbNoteMusicMatches.forEach(m => {
       const div = document.createElement('div');
       div.className = 'music-item';
       div.onclick = () => window.vbSelectNoteMusic(m.url, m.name, m.artist);
@@ -7395,18 +7385,12 @@ if('serviceWorker' in navigator){
         </div>`;
       frag.appendChild(div);
     });
-    list.appendChild(frag);
     const footer = document.createElement('div');
     footer.className = 'vb-music-loader';
-    if (vbNoteMusicShown < vbNoteMusicMatches.length) {
-      const rem = vbNoteMusicMatches.length - vbNoteMusicShown;
-      footer.innerHTML = `<button type="button" class="vb-music-more-btn" onclick="window.vbLoadMoreNoteMusic()">Load Next ${Math.min(10, rem)} (${rem} more)</button>`;
-    } else {
-      footer.innerHTML = `<span style="font-size:11.5px;color:#8892a6;">All ${vbNoteMusicMatches.length} audios loaded</span><button type="button" class="vb-music-refresh-btn" onclick="window.vbRefreshNoteMusic()"><i class="fa-solid fa-rotate"></i> Refresh</button>`;
-    }
-    list.appendChild(footer);
+    footer.innerHTML = `<span style="font-size:11.5px;color:#8892a6;">Showing all ${vbNoteMusicMatches.length} audios</span><button type="button" class="vb-music-refresh-btn" onclick="window.vbRefreshNoteMusic()"><i class="fa-solid fa-rotate"></i> Refresh</button>`;
+    frag.appendChild(footer);
+    list.appendChild(frag);
   }
-  window.vbLoadMoreNoteMusic = () => { if (vbNoteMusicShown < vbNoteMusicMatches.length) renderNoteMusicChunk(false); };
   window.vbRefreshNoteMusic = async () => {
     const list = document.getElementById('vb-note-music-list');
     if (list) list.innerHTML = '<div class="spinner" style="margin:24px auto;"></div>';
@@ -7420,13 +7404,7 @@ if('serviceWorker' in navigator){
     const modal = document.getElementById('vb-note-music-modal');
     if (!list || !modal) return;
     modal.classList.remove('hidden');
-    if (!list.dataset.vbPagBound) {
-      list.dataset.vbPagBound = '1';
-      list.addEventListener('scroll', () => {
-        if (list.scrollTop + list.clientHeight >= list.scrollHeight - 80) window.vbLoadMoreNoteMusic();
-      }, { passive: true });
-    }
-    list.innerHTML = '<div class="spinner" style="margin:24px auto;"></div><p style="text-align:center;color:#8892a6;font-size:12px;">Loading app songs...</p>';
+    list.innerHTML = '<div class="spinner" style="margin:24px auto;"></div><p style="text-align:center;color:#8892a6;font-size:12px;">Loading all app songs...</p>';
     try {
       vbNoteSongsCache = typeof window.loadAdminMusicLibrary === 'function' ? await window.loadAdminMusicLibrary(false) : [];
     } catch (e) { vbNoteSongsCache = []; }
@@ -7445,7 +7423,7 @@ if('serviceWorker' in navigator){
     vbNoteMusicMatches = (vbNoteSongsCache || []).filter(m =>
       (m.name || '').toLowerCase().includes(vbNoteMusicQuery) || (m.artist || '').toLowerCase().includes(vbNoteMusicQuery)
     );
-    renderNoteMusicChunk(true);
+    renderAllNoteMusic();
   };
 
   window.vbAuditionNoteSong = (url, btn) => {
@@ -12430,6 +12408,27 @@ if('serviceWorker' in navigator){
     } catch (e) {}
     if (engState.bonusQueue.loginClaimedDate !== tk) engState.bonusQueue.loginReady = true;
     ensureMidnightRollover();
+    // Auto-credit any previously queued Floating Star rewards directly to Wallet (no ad / no claim!)
+    const queuedTimerCnt = Math.min(20, Math.max(0, vbToNum(engState.bonusQueue?.timerReadyCount, 0)));
+    if (queuedTimerCnt > 0 && !window._vbFlushingTimerQueue) {
+      window._vbFlushingTimerQueue = true;
+      (async () => {
+        try {
+          window._vbAdVerifiedCredit = true;
+          const ok = typeof window.addGolpoCoins === 'function'
+            ? await window.addGolpoCoins(queuedTimerCnt * 50, 'Activity Reward', true)
+            : false;
+          if (ok !== false) {
+            engState.bonusQueue.timerReadyCount = 0;
+            await saveEngState(true);
+            renderBonusHubUI();
+          }
+        } finally {
+          window._vbAdVerifiedCredit = false;
+          window._vbFlushingTimerQueue = false;
+        }
+      })();
+    }
     saveEngState();
     renderExtraTabUI();
     renderBonusHubUI();
@@ -12457,7 +12456,7 @@ if('serviceWorker' in navigator){
       widget.appendChild(badge);
     }
     const readyExtra = DAILY_ENG_TASKS.filter(t => Number(engState.counts[t.cat] || 0) >= t.target && !engState.claimedToday[t.id]).length;
-    const readyCount = readyExtra + (engState.pendingClaims?.length || 0) + (engState.bonusQueue?.timerReadyCount || 0) + (engState.bonusQueue?.loginReady ? 1 : 0) + (engState.bonusQueue?.dailyCreatorReady ? 1 : 0);
+    const readyCount = readyExtra + (engState.pendingClaims?.length || 0) + (engState.bonusQueue?.loginReady ? 1 : 0) + (engState.bonusQueue?.dailyCreatorReady ? 1 : 0);
     badge.textContent = readyCount > 9 ? '9+' : String(readyCount);
     badge.classList.toggle('show', readyCount > 0);
     const dot = document.getElementById('vb-mission-dot');
@@ -12513,17 +12512,15 @@ if('serviceWorker' in navigator){
     }
   }
 
-  // Gate auto-credited Activity Timer, Daily Login & Daily Creator Bonus behind Claim + Ad
+  // Gate ONLY Missions & Bonus Claims (Daily Login, Daily Creator Bonus) behind Claim + Ad.
+  // Floating Star ('Activity Reward') auto-credits directly to Wallet with NO ad & NO claim tap!
   if (typeof window.addGolpoCoins === 'function' && !window._vbV4CoinGateWrapped) {
     window._vbV4CoinGateWrapped = true;
     const origAddCoins = window.addGolpoCoins;
     window.addGolpoCoins = async (amount, reason, bypass = false, meta = {}) => {
-      if (!window._vbAdVerifiedCredit && (reason === 'Activity Reward' || reason === 'Daily Login' || reason === 'Daily Creator Bonus')) {
+      if (!window._vbAdVerifiedCredit && (reason === 'Daily Login' || reason === 'Daily Creator Bonus')) {
         ensureMidnightRollover();
-        if (reason === 'Activity Reward') {
-          engState.bonusQueue.timerReadyCount = Math.min(20, Number(engState.bonusQueue.timerReadyCount || 0) + 1);
-          window.showToast('🎁 +50 Coins ready! Open Wallet → Bonus to Claim.');
-        } else if (reason === 'Daily Login') {
+        if (reason === 'Daily Login') {
           if (engState.bonusQueue.loginClaimedDate !== todayLocalKey()) engState.bonusQueue.loginReady = true;
         } else if (reason === 'Daily Creator Bonus') {
           if (engState.bonusQueue.dailyCreatorClaimedDate !== todayLocalKey()) {
@@ -12536,7 +12533,9 @@ if('serviceWorker' in navigator){
         renderExtraTabUI();
         return false;
       }
-      return origAddCoins(amount, reason, bypass, meta);
+      const ok = await origAddCoins(amount, reason, bypass, meta);
+      if (reason === 'Activity Reward') renderBonusHubUI();
+      return ok;
     };
   }
 
@@ -12576,10 +12575,12 @@ if('serviceWorker' in navigator){
       kind: 'daily_eng',
       id: taskId,
       onComplete: async () => {
-        engState.claimedToday[taskId] = true;
-        await creditClaimCoins(def.coins, `Daily Extra: ${def.title}`);
-        await saveEngState(true);
-        renderExtraTabUI();
+        const ok = await creditClaimCoins(def.coins, `Daily Extra: ${def.title}`);
+        if (ok) {
+          engState.claimedToday[taskId] = true;
+          await saveEngState(true);
+          renderExtraTabUI();
+        }
       }
     });
   };
@@ -12592,10 +12593,12 @@ if('serviceWorker' in navigator){
       kind: 'carryover',
       id: uidKey,
       onComplete: async () => {
-        engState.pendingClaims = engState.pendingClaims.filter(x => x.uidKey !== uidKey);
-        await creditClaimCoins(item.coins, `Saved Reward: ${item.title}`);
-        await saveEngState(true);
-        renderExtraTabUI();
+        const ok = await creditClaimCoins(item.coins, `Saved Reward: ${item.title}`);
+        if (ok) {
+          engState.pendingClaims = engState.pendingClaims.filter(x => x.uidKey !== uidKey);
+          await saveEngState(true);
+          renderExtraTabUI();
+        }
       }
     });
   };
@@ -12606,33 +12609,42 @@ if('serviceWorker' in navigator){
       window.vbRequestAdClaim({
         kind: 'bonus_login',
         onComplete: async () => {
-          engState.bonusQueue.loginReady = false;
-          engState.bonusQueue.loginClaimedDate = tk;
-          await creditClaimCoins(10, 'Daily Login Bonus');
-          await saveEngState(true);
-          renderBonusHubUI();
+          const ok = await creditClaimCoins(10, 'Daily Login Bonus');
+          if (ok) {
+            engState.bonusQueue.loginReady = false;
+            engState.bonusQueue.loginClaimedDate = tk;
+            await saveEngState(true);
+            renderBonusHubUI();
+          }
         }
       });
     } else if (bonusType === 'timer' && Number(engState.bonusQueue.timerReadyCount || 0) > 0) {
-      window.vbRequestAdClaim({
-        kind: 'bonus_timer',
-        onComplete: async () => {
-          engState.bonusQueue.timerReadyCount = Math.max(0, Number(engState.bonusQueue.timerReadyCount || 0) - 1);
-          await creditClaimCoins(50, 'Activity Timer Bonus');
-          await saveEngState(true);
-          renderBonusHubUI();
+      const cnt = Math.min(20, vbToNum(engState.bonusQueue.timerReadyCount, 0));
+      (async () => {
+        window._vbAdVerifiedCredit = true;
+        try {
+          const ok = await window.addGolpoCoins(cnt * 50, 'Activity Reward', true);
+          if (ok !== false) {
+            engState.bonusQueue.timerReadyCount = 0;
+            await saveEngState(true);
+            renderBonusHubUI();
+          }
+        } finally {
+          window._vbAdVerifiedCredit = false;
         }
-      });
+      })();
     } else if (bonusType === 'daily_creator' && engState.bonusQueue.dailyCreatorReady) {
       window.vbRequestAdClaim({
         kind: 'bonus_daily_creator',
         onComplete: async () => {
-          engState.bonusQueue.dailyCreatorReady = false;
-          engState.bonusQueue.dailyCreatorClaimedDate = tk;
-          await creditClaimCoins(100, 'Daily Post Milestone Bonus');
-          await saveEngState(true);
-          renderBonusHubUI();
-          renderExtraTabUI();
+          const ok = await creditClaimCoins(100, 'Daily Post Milestone Bonus');
+          if (ok) {
+            engState.bonusQueue.dailyCreatorReady = false;
+            engState.bonusQueue.dailyCreatorClaimedDate = tk;
+            await saveEngState(true);
+            renderBonusHubUI();
+            renderExtraTabUI();
+          }
         }
       });
     } else if (bonusType === 'monthly_verify') {
@@ -12668,7 +12680,9 @@ if('serviceWorker' in navigator){
     const vStatus = me.verificationStatus || 'none';
     const mKey = `${new Date().getFullYear()}-${new Date().getMonth() + 1}`;
     const vClaimed = me.lastVerificationRewardMonth === mKey;
-    const timerCnt = Number(engState.bonusQueue?.timerReadyCount || 0);
+    const dailyStats = typeof window.vbGetDailyCoinStats === 'function'
+      ? window.vbGetDailyCoinStats()
+      : { daily: 0, limit: 1000, reachedMax: false };
     const loginClaimed = engState.bonusQueue?.loginClaimedDate === tk;
     const dcClaimed = engState.bonusQueue?.dailyCreatorClaimedDate === tk;
 
@@ -12684,15 +12698,13 @@ if('serviceWorker' in navigator){
           : `<button class="vb-claim-ad-btn ready" onclick="window.vbClaimBonusItem('login')"><i class="fa-solid fa-film"></i> Watch Ad &amp; Claim +10</button>`}
       </div>
 
-      <div class="vb-bonus-card ${timerCnt > 0 ? 'is-ready' : ''}">
+      <div class="vb-bonus-card ${dailyStats.reachedMax ? '' : 'is-ready'}">
         <div class="vb-bonus-top">
-          <div class="vb-bonus-ico" style="background:#fef3c7;color:#b45309;"><i class="fa-solid fa-clock"></i></div>
-          <div class="vb-bonus-info"><div class="vb-bonus-title">2. Activity Timer Bonus</div><div class="vb-bonus-sub">${timerCnt > 0 ? `${timerCnt} reward(s) ready` : 'Active 2 min = +50 Coins'}</div></div>
+          <div class="vb-bonus-ico" style="background:#ecfdf5;color:#059669;"><i class="fa-solid fa-star"></i></div>
+          <div class="vb-bonus-info"><div class="vb-bonus-title">2. Floating Star Activity Reward</div><div class="vb-bonus-sub">Auto-saves to Wallet every 2 min • No ad required (${dailyStats.daily.toLocaleString()}/${dailyStats.limit.toLocaleString()} today)</div></div>
           <div class="vb-bonus-reward">+50 🪙</div>
         </div>
-        ${timerCnt > 0
-          ? `<button class="vb-claim-ad-btn ready" onclick="window.vbClaimBonusItem('timer')"><i class="fa-solid fa-film"></i> Watch Ad &amp; Claim (${timerCnt})</button>`
-          : `<button class="vb-claim-ad-btn locked" disabled>In Progress</button>`}
+        <button class="vb-claim-ad-btn claimed" disabled><i class="fa-solid fa-circle-check"></i> ${dailyStats.reachedMax ? 'Daily Limit Reached (1,000/1,000)' : 'Auto-Saving Directly to Wallet'}</button>
       </div>
 
       <div class="vb-bonus-card ${engState.bonusQueue?.dailyCreatorReady ? 'is-ready' : ''}">
