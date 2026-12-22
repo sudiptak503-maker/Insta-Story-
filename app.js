@@ -506,7 +506,7 @@ async function loadPostsPagination(appendOnly = false){
   if(appendOnly) vbShowHomeBottomLoader(true);
   try{
     const newlyAddedPosts = [];
-    const maxPages = 2; // Fetch 10 first; at most 1 extra batch if most of the 10 were already liked
+    const maxPages = 5; // Fetch 10 first; scan up to 5 batches (50 posts) if 20+ consecutive posts were liked
     for(let attempt = 0; attempt < maxPages && hasMorePosts; attempt++){
       let postQuery = lastVisiblePost
         ? query(collection(db, "posts"), orderBy("timestamp", "desc"), startAfter(lastVisiblePost), limit(POST_PAGE_SIZE))
@@ -651,6 +651,7 @@ window.vbLoadMoreReelsBatch = async () => {
       ? query(collection(db, "reels"), startAfter(window._vbLastVisibleReel), limit(REEL_PAGE_SIZE))
       : query(collection(db, "reels"), orderBy("timestamp", "desc"), startAfter(window._vbLastVisibleReel), limit(REEL_PAGE_SIZE));
     const snap = await getDocs(qReels);
+    window._vbLastReelsNetError = 0;
     if(snap.empty){
       window._vbHasMoreReels = false;
       return [];
@@ -668,8 +669,8 @@ window.vbLoadMoreReelsBatch = async () => {
     });
     return added;
   }catch(e){
-    console.warn("Load more reels skipped:", e);
-    window._vbHasMoreReels = false;
+    console.warn("Load more reels skipped (will retry on next swipe/online):", e);
+    window._vbLastReelsNetError = Date.now();
     return [];
   }finally{
     window._vbIsLoadingReels = false;
@@ -11395,12 +11396,13 @@ if('serviceWorker' in navigator){
       return pool;
     };
 
-    // 3. If fewer than 3 unliked eligible reels exist in the first 10 and Firestore has more, top up (max 2 extra batches of 10)
-    for (let tries = 0; tries < 2 && window._vbHasMoreReels; tries++) {
+    // 3. If fewer than 3 unliked eligible reels exist in the first 10 and Firestore has more, scan up to 6 extra batches (60 reels)
+    for (let tries = 0; tries < 6 && window._vbHasMoreReels; tries++) {
       const curEligible = orderSmartFeed(getTabPool(window.allReelsGlobal), 'reel', targetReelId ? [targetReelId] : []);
       if (curEligible.length >= 3) break;
       const more = await window.vbLoadMoreReelsBatch();
-      if (!more.length) break;
+      if (window._vbLastReelsNetError) break;
+      if (!more.length && !window._vbHasMoreReels) break;
     }
 
     const initialPool = getTabPool(window.allReelsGlobal);
@@ -11569,13 +11571,14 @@ if('serviceWorker' in navigator){
 
       isLoadingNextBatch = true;
       try {
-        // Phase A: Fetch next 10 reels from Firestore (strict newest-to-oldest pagination)
+        // Phase A: Fetch next 10 reels from Firestore (scans up to 8 batches / 80 reels if 20+ consecutive reels were liked)
         if (window._vbHasMoreReels) {
           setReelsLoaderVisible(true);
           let appendedNew = 0;
-          for (let tries = 0; tries < 2 && window._vbHasMoreReels; tries++) {
+          for (let tries = 0; tries < 8 && window._vbHasMoreReels; tries++) {
             const batch = await window.vbLoadMoreReelsBatch();
             if (container.dataset.vbReelSession !== String(loadSessionToken)) return;
+            if (window._vbLastReelsNetError) break;
             const eligibleNew = orderSmartFeed(getTabPool(batch), 'reel')
               .filter(r => !queuedIds.has(r.id));
             eligibleNew.forEach(r => {
@@ -11583,12 +11586,19 @@ if('serviceWorker' in navigator){
               ordered.push(r);
               appendedNew++;
             });
-            if (appendedNew > 0 || !batch.length) break;
+            if (appendedNew >= 2) break;
+            if (!batch.length && !window._vbHasMoreReels) break;
           }
           setReelsLoaderVisible(false);
           if (appendedNew > 0) {
             renderNextReel();
             renderNextReel();
+            return;
+          }
+          if (window._vbLastReelsNetError) {
+            if (typeof window.showToast === 'function') {
+              window.showToast('Network slow — swipe up again to load more reels');
+            }
             return;
           }
         }
@@ -11680,6 +11690,50 @@ if('serviceWorker' in navigator){
         }
       });
     }, { root: container, threshold: 0.65 });
+
+    // Bottom swipe-up & network-reconnect auto-retry so Reels NEVER stall after a brief network drop or 80+ liked streak
+    if (container._vbBottomRetryScroll) {
+      container.removeEventListener('scroll', container._vbBottomRetryScroll);
+    }
+    if (container._vbBottomRetryTouchStart) {
+      container.removeEventListener('touchstart', container._vbBottomRetryTouchStart);
+    }
+    if (container._vbBottomRetryTouchEnd) {
+      container.removeEventListener('touchend', container._vbBottomRetryTouchEnd);
+    }
+    if (window._vbReelsOnlineRetry) {
+      window.removeEventListener('online', window._vbReelsOnlineRetry);
+    }
+
+    let _retryTouchY = 0;
+    const triggerBottomRetryIfNeeded = () => {
+      if (container.dataset.vbReelSession !== String(loadSessionToken)) return;
+      const nearBottom = (container.scrollTop + container.clientHeight) >= (container.scrollHeight - container.clientHeight * 1.35);
+      if (nearBottom) {
+        if (!renderNextReel()) ensureMoreReelsReady();
+      }
+    };
+    container._vbBottomRetryScroll = () => {
+      clearTimeout(container._vbScrollRetryTimer);
+      container._vbScrollRetryTimer = setTimeout(triggerBottomRetryIfNeeded, 140);
+    };
+    container._vbBottomRetryTouchStart = (e) => {
+      _retryTouchY = e.touches && e.touches[0] ? e.touches[0].clientY : 0;
+    };
+    container._vbBottomRetryTouchEnd = (e) => {
+      const endY = e.changedTouches && e.changedTouches[0] ? e.changedTouches[0].clientY : _retryTouchY;
+      if (_retryTouchY - endY > 36) triggerBottomRetryIfNeeded();
+    };
+    window._vbReelsOnlineRetry = () => {
+      if (document.getElementById('reels-page')?.classList.contains('active')) {
+        triggerBottomRetryIfNeeded();
+      }
+    };
+
+    container.addEventListener('scroll', container._vbBottomRetryScroll, { passive: true });
+    container.addEventListener('touchstart', container._vbBottomRetryTouchStart, { passive: true });
+    container.addEventListener('touchend', container._vbBottomRetryTouchEnd, { passive: true });
+    window.addEventListener('online', window._vbReelsOnlineRetry);
 
     renderNextReel();
     renderNextReel();
