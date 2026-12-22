@@ -5467,19 +5467,9 @@ auth.onAuthStateChanged(async (user) => {
                 
                 if (vStatus === 'white' || vStatus === 'blue') {
                     if (data.lastVerificationRewardMonth !== currentMonthStr) {
-                        const rewardAmt = vStatus === 'blue' ? 50000 : 10000;
-                        
-                        await updateDoc(uRef, { lastVerificationRewardMonth: currentMonthStr });
-                        
                         setTimeout(() => {
-                            if(window.addGolpoCoins) {
-                                window.addGolpoCoins(rewardAmt, `${vStatus.toUpperCase()} Tick Monthly Reward`, true);
-                            } else {
-                                const newBal = (data.walletBalance || 0) + rewardAmt;
-                                updateDoc(uRef, { walletBalance: newBal });
-                                window.showToast(`🎉 You received ${rewardAmt} Coins for your ${vStatus} badge!`);
-                            }
-                        }, 3000);
+                            window.showToast('🎁 Monthly Verified Bonus ready! Open Wallet → Bonus to Claim.');
+                        }, 2500);
                     }
                 }
             }
@@ -9969,7 +9959,7 @@ if('serviceWorker' in navigator){
       if (!isFinite(amountINR) || amountINR <= 0) return window.showToast('Please enter a valid withdrawal amount.');
 
       const streak = window.vbGetCurrentStoryStreak();
-      if (streak < WITHDRAW_REQUIRED_STREAK) {
+      if (!window.vbBypassStreakForWithdraw && streak < WITHDRAW_REQUIRED_STREAK) {
         return window.showToast(`15-day Story Streak required to withdraw (${streak}/15 days).`);
       }
 
@@ -10351,11 +10341,7 @@ if('serviceWorker' in navigator){
       window.vbUseAdUnlockedWithdraw();
       return;
     }
-    if (!hasNativeAds()) {
-      window.showToast('Ads work inside the Vibely Android App.');
-      return;
-    }
-    window.showToast('Loading video ad...');
+    if (!hasNativeAds()) return;
     window.AndroidAds.showRewarded('withdraw_unlock');
   };
 
@@ -10416,11 +10402,7 @@ if('serviceWorker' in navigator){
     window.openProConfirm(
       `Today's ${limitNow} post limit reached (${used}/${limitNow}). Watch 1 short ad to unlock +1 extra post?`,
       () => {
-        if (!hasNativeAds()) {
-          window.showToast('Ads work inside the Vibely Android App.');
-          return;
-        }
-        window.showToast('Loading video ad...');
+        if (!hasNativeAds()) return;
         window.AndroidAds.showRewarded('extra_post');
       }
     );
@@ -10509,8 +10491,6 @@ if('serviceWorker' in navigator){
         }
       } else if (status === 'skipped') {
         window.showToast('⚠️ Watch the full ad to get the reward.');
-      } else {
-        window.showToast('⏳ Ad is still loading. Please tap again in a few seconds.');
       }
       return;
     }
@@ -10536,4 +10516,1571 @@ if('serviceWorker' in navigator){
       window.vbExtraPostsToday = 0;
     }
   });
+})();
+// =========================================================================
+// VIBELY V4 FINAL UPGRADE MODULE
+// 1. Clean Ad Flow (no duplicate JS "Loading video ad..." / "Ad still loading" toasts)
+// 2. Smart Feed Ranking: Newest Unseen First -> Shuffled Seen Fallback
+//    + Permanent Hide of Liked/Commented Items in Home & Reels ONLY
+//      (Remains 100% visible in Profile & Explore/Search!)
+// 3. Clean UI (removes verbose hint text & duplicate labels)
+// 4. Compact 4-Tab Wallet (Wallet | Tasks | Bonus | Extra + Rules)
+// 5. Daily Engagement Rewards (12:00 AM Reset) + Unclaimed Carryover +
+//    Universal Rewarded-Ad Claim Gate for ALL coins across the app
+// 6. 5x Harder Level System (Levels 1-5) + Fresh Level 1 Start Today
+// 7. Fast Lag-Free Swipe-Up Reels + Real Video Thumbnails (No Default Play Icon)
+// 8. Full-Screen Upload Preview Studio Integration
+// =========================================================================
+(function initVibelyV4FinalUpgrades() {
+  const esc = (s) => String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const todayLocalKey = () => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  };
+  const getItemTs = (item) => {
+    const t = item?.timestamp;
+    return t?.toMillis ? t.toMillis() : (typeof t === 'number' ? t : (t?.seconds ? t.seconds * 1000 : 0));
+  };
+  const shuffleArr = (arr) => {
+    const a = [...arr];
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  };
+  const hasNativeAds = () => !!(window.AndroidAds && typeof window.AndroidAds.showRewarded === 'function');
+
+  /* =========================================================
+     1. 5x HARDER LEVEL SYSTEM + FRESH LEVEL 1 START TODAY
+     ========================================================= */
+  const LEVEL_SEASON_ID = 'S2_2026_12_22';
+  const LEVEL_TIERS_V4 = [
+    { level: 1, name: 'Starter', difficulty: '5x Hard',    xpPerPoint: 5.0,   xpSpan: 500,   startXp: 0,     minWithdraw: 5,   maxWithdraw: 100,      limitLabel: 'Up to ₹100',    icon: 'fa-seedling', bg: 'linear-gradient(135deg,#9a5b1a,#cd7f32)' },
+    { level: 2, name: 'Rising',  difficulty: '5x Harder',  xpPerPoint: 12.5,  xpSpan: 1250,  startXp: 500,   minWithdraw: 100, maxWithdraw: 200,      limitLabel: '₹100 – ₹200',   icon: 'fa-bolt',     bg: 'linear-gradient(135deg,#475569,#94a3b8)' },
+    { level: 3, name: 'Creator', difficulty: '5x Extreme', xpPerPoint: 30.0,  xpSpan: 3000,  startXp: 1750,  minWithdraw: 200, maxWithdraw: 500,      limitLabel: '₹200 – ₹500',   icon: 'fa-star',     bg: 'linear-gradient(135deg,#996515,#d4af37)' },
+    { level: 4, name: 'Pro',     difficulty: '5x Master',  xpPerPoint: 70.0,  xpSpan: 7000,  startXp: 4750,  minWithdraw: 500, maxWithdraw: 1000,     limitLabel: '₹500 – ₹1,000', icon: 'fa-gem',      bg: 'linear-gradient(135deg,#047857,#10b981)' },
+    { level: 5, name: 'Legend',  difficulty: '5x Mythic',  xpPerPoint: 150.0, xpSpan: 15000, startXp: 11750, minWithdraw: 5,   maxWithdraw: Infinity, limitLabel: 'Unlimited',     icon: 'fa-crown',    bg: 'linear-gradient(135deg,#5b21b6,#9333ea)' }
+  ];
+
+  let myLevelV4 = 1;
+
+  function calcLevelV4(rawXp) {
+    const xp = Math.max(0, Math.floor(Number(rawXp || 0)));
+    let tier = LEVEL_TIERS_V4[0];
+    for (let i = LEVEL_TIERS_V4.length - 1; i >= 0; i--) {
+      if (xp >= LEVEL_TIERS_V4[i].startXp) { tier = LEVEL_TIERS_V4[i]; break; }
+    }
+    const into = Math.max(0, xp - tier.startXp);
+    const points = Math.min(100, Math.floor(into / tier.xpPerPoint));
+    const nextTier = LEVEL_TIERS_V4.find(t => t.level === tier.level + 1) || null;
+    return {
+      ...tier,
+      totalXp: xp,
+      points,
+      pointsOutOf: 100,
+      isMaxMastery: tier.level === 5 && points >= 100,
+      nextTier
+    };
+  }
+
+  window.vbGetUserLevelInfo = (uid, userDocOverride = null) => {
+    const targetUid = uid || auth.currentUser?.uid;
+    const uDoc = userDocOverride || (window.allUsers || []).find(u => (u.uid || u.id) === targetUid) || {};
+    const season = uDoc?.levelSeasonV2;
+    const totalXp = (season && season.seasonId === LEVEL_SEASON_ID) ? Math.max(0, Number(season.totalXp || 0)) : 0;
+    return calcLevelV4(totalXp);
+  };
+
+  window.vbAwardActivityXp = async (deltaXp) => {
+    const user = auth.currentUser;
+    if (!user || !deltaXp || deltaXp <= 0) return;
+    const uObj = (window.allUsers || []).find(u => (u.uid || u.id) === user.uid);
+    const cur = window.vbGetUserLevelInfo(user.uid, uObj);
+    const nextXp = cur.totalXp + deltaXp;
+    const nextInfo = calcLevelV4(nextXp);
+    const levelSeasonV2 = {
+      seasonId: LEVEL_SEASON_ID,
+      level: nextInfo.level,
+      points: nextInfo.points,
+      totalXp: nextXp,
+      updatedAt: Date.now()
+    };
+    if (uObj) uObj.levelSeasonV2 = levelSeasonV2;
+    if (nextInfo.level > myLevelV4) {
+      window.showToast(`🎉 Level Up! Level ${nextInfo.level} (${nextInfo.name}) — Limit: ${nextInfo.limitLabel}`);
+    }
+    myLevelV4 = nextInfo.level;
+    try { await setDoc(doc(db, 'users', user.uid), { levelSeasonV2 }, { merge: true }); } catch (e) {}
+    window.vbRenderProfileLevelUI();
+    if (typeof window.vbRefreshWalletEligibilityUI === 'function') window.vbRefreshWalletEligibilityUI();
+  };
+
+  window.vbRenderProfileLevelUI = () => {
+    const viewedUid = window.currentProfileViewUid || window.globalProfileUid || auth.currentUser?.uid;
+    if (!viewedUid) return;
+    const info = window.vbGetUserLevelInfo(viewedUid);
+    const sig = `v4:${viewedUid}:${info.level}:${info.points}:${info.totalXp}`;
+
+    const nameEl = document.getElementById('profile-name');
+    if (nameEl) {
+      let pill = nameEl.querySelector('.vb-level-pill');
+      if (!pill || pill.dataset.lvlSig !== sig) {
+        if (!pill) { pill = document.createElement('span'); nameEl.appendChild(pill); }
+        pill.dataset.lvlSig = sig;
+        pill.className = `vb-level-pill lvl-${info.level}`;
+        pill.innerHTML = `<i class="fa-solid ${info.icon}"></i> LVL ${info.level}`;
+      }
+    }
+    const card = document.getElementById('vb-profile-level-card');
+    if (card && card.dataset.lvlSig !== sig) {
+      card.dataset.lvlSig = sig;
+      const nextText = info.nextTier
+        ? `${100 - info.points} pts to Level ${info.nextTier.level}`
+        : (info.isMaxMastery ? 'Max Level Achieved' : `${100 - info.points} pts to Mastery`);
+      card.innerHTML = `
+        <div class="vb-lvl-top">
+          <div class="vb-lvl-emblem" style="background:${info.bg};">
+            <i class="fa-solid ${info.icon}"></i>
+            <span>LVL ${info.level}</span>
+          </div>
+          <div class="vb-lvl-head-info">
+            <div class="vb-lvl-title-row">
+              <span class="vb-lvl-name">Level ${info.level} • ${info.name}</span>
+            </div>
+            <div class="vb-lvl-limit-line">Withdraw Limit: <b>${info.limitLabel}</b></div>
+          </div>
+          <div class="vb-lvl-pts-box">
+            <div class="vb-lvl-pts-num">${info.points}/100</div>
+            <div class="vb-lvl-pts-lbl">Points</div>
+          </div>
+        </div>
+        <div class="vb-lvl-bar"><div class="vb-lvl-fill" style="width:${info.points}%;background:${info.bg};"></div></div>
+        <div class="vb-lvl-foot"><span>${nextText}</span></div>`;
+    }
+  };
+
+  /* =========================================================
+     2. SMART FEED RANKING + PERMANENT HIDE OF LIKED/COMMENTED
+     ========================================================= */
+  let engagedSet = new Set();
+  let seenSet = new Set();
+
+  function loadFeedPrefs(uid) {
+    engagedSet = new Set();
+    seenSet = new Set();
+    if (!uid) return;
+    try {
+      const eArr = JSON.parse(localStorage.getItem(`vb_engaged_forever_${uid}`) || '[]');
+      if (Array.isArray(eArr)) eArr.forEach(k => engagedSet.add(k));
+    } catch (e) {}
+    try {
+      const sArr = JSON.parse(localStorage.getItem(`vb_seen_feed_${uid}`) || '[]');
+      if (Array.isArray(sArr)) sArr.forEach(k => seenSet.add(k));
+    } catch (e) {}
+  }
+
+  function saveSeenLocal(uid) {
+    if (!uid) return;
+    try { localStorage.setItem(`vb_seen_feed_${uid}`, JSON.stringify(Array.from(seenSet).slice(-1200))); } catch (e) {}
+  }
+
+  let engagedSyncTimer = null;
+  function markEngagedForever(type, id) {
+    const uid = auth.currentUser?.uid;
+    if (!uid || !id) return;
+    const key = `${type}:${id}`;
+    if (engagedSet.has(key)) return;
+    engagedSet.add(key);
+    const list = Array.from(engagedSet).slice(-1500);
+    try { localStorage.setItem(`vb_engaged_forever_${uid}`, JSON.stringify(list)); } catch (e) {}
+    clearTimeout(engagedSyncTimer);
+    engagedSyncTimer = setTimeout(() => {
+      setDoc(doc(db, 'users', uid), { engagedFeedItems: list }, { merge: true }).catch(() => {});
+    }, 800);
+  }
+
+  function markFeedItemSeen(type, id) {
+    const uid = auth.currentUser?.uid;
+    if (!uid || !id) return;
+    const key = `${type}:${id}`;
+    if (seenSet.has(key)) return;
+    seenSet.add(key);
+    saveSeenLocal(uid);
+  }
+
+  function isEngagedForever(type, item, uid) {
+    if (!uid || !item || !item.id) return false;
+    if (engagedSet.has(`${type}:${item.id}`)) return true;
+    if (Array.isArray(item.likes) && item.likes.includes(uid)) {
+      engagedSet.add(`${type}:${item.id}`);
+      return true;
+    }
+    if (Array.isArray(item.comments) && item.comments.some(c => c && c.uid === uid)) {
+      engagedSet.add(`${type}:${item.id}`);
+      return true;
+    }
+    return false;
+  }
+
+  // Order: Unseen strictly newest-first -> Seen shuffled randomly underneath
+  function orderSmartFeed(items, type, allowIds = []) {
+    const uid = auth.currentUser?.uid;
+    const allow = new Set(allowIds.filter(Boolean));
+    const eligible = (items || []).filter(it => {
+      if (!it || !it.id) return false;
+      if (allow.has(it.id)) return true;
+      return !isEngagedForever(type, it, uid);
+    });
+    const unseen = [];
+    const seen = [];
+    eligible.forEach(it => {
+      if (allow.has(it.id) || !seenSet.has(`${type}:${it.id}`)) unseen.push(it);
+      else seen.push(it);
+    });
+    unseen.sort((a, b) => getItemTs(b) - getItemTs(a));
+    return [...unseen, ...shuffleArr(seen)];
+  }
+
+  /* =========================================================
+     3. REAL VIDEO THUMBNAIL CACHE (ZERO DEFAULT PLAY ICON)
+     ========================================================= */
+  const THUMB_KEY = 'vb_video_thumbs_v1';
+  let thumbMap = {};
+  try { thumbMap = JSON.parse(localStorage.getItem(THUMB_KEY) || '{}'); } catch (e) { thumbMap = {}; }
+
+  function getBestThumb(url) {
+    if (!url) return '';
+    if (url.includes('res.cloudinary.com') && url.includes('/video/upload/')) {
+      return url.replace('/video/upload/', '/video/upload/so_0,w_540,f_auto,q_auto/').replace(/\.(mp4|webm|mov|m4v)(\?.*)?$/i, '.jpg');
+    }
+    return thumbMap[url] || '';
+  }
+
+  function captureThumbOnce(videoEl, rawUrl) {
+    if (!videoEl || !rawUrl || thumbMap[rawUrl] || rawUrl.includes('res.cloudinary.com')) return;
+    if (videoEl.dataset.vbThumbGrabbed === '1') return;
+    videoEl.dataset.vbThumbGrabbed = '1';
+    const grab = () => {
+      try {
+        if (!videoEl.videoWidth || !videoEl.videoHeight) return;
+        const scale = Math.min(1, 200 / Math.max(videoEl.videoWidth, videoEl.videoHeight));
+        const c = document.createElement('canvas');
+        c.width = Math.max(64, Math.round(videoEl.videoWidth * scale));
+        c.height = Math.max(64, Math.round(videoEl.videoHeight * scale));
+        c.getContext('2d').drawImage(videoEl, 0, 0, c.width, c.height);
+        const dataUrl = c.toDataURL('image/jpeg', 0.65);
+        if (dataUrl && dataUrl.length > 500) {
+          thumbMap[rawUrl] = dataUrl;
+          const keys = Object.keys(thumbMap);
+          if (keys.length > 45) delete thumbMap[keys[0]];
+          localStorage.setItem(THUMB_KEY, JSON.stringify(thumbMap));
+          videoEl.setAttribute('poster', dataUrl);
+        }
+      } catch (e) {}
+    };
+    if (videoEl.readyState >= 2) grab();
+    else videoEl.addEventListener('loadeddata', grab, { once: true });
+  }
+
+  /* =========================================================
+     4. CLEAN SPONSORED AD CARD + SMART HOME FEED + FAST REELS
+     ========================================================= */
+  window.vbFillAllAdSlots = () => {
+    const ads = Array.isArray(window.vbAllAds) ? window.vbAllAds : [];
+    const topHost = document.getElementById('vibely-home-ads');
+    const infeedSlots = document.querySelectorAll('#home-feed .vb-infeed-ad-slot');
+    if (!ads.length) {
+      if (topHost) topHost.innerHTML = '';
+      infeedSlots.forEach(s => { s.innerHTML = ''; });
+      return;
+    }
+    let deck = shuffleArr(ads), idx = 0, lastId = null;
+    const pick = () => {
+      if (idx >= deck.length) {
+        deck = shuffleArr(ads);
+        if (deck.length > 1 && deck[0].id === lastId) [deck[0], deck[1]] = [deck[1], deck[0]];
+        idx = 0;
+      }
+      const it = deck[idx++]; lastId = it.id; return it;
+    };
+    const buildAd = (ad) => `
+      <article class="vb-ad-card" aria-label="Sponsored">
+        <div class="vb-ad-media-wrap">
+          <span class="vb-ad-sponsored-pill">Sponsored</span>
+          <img src="${esc(ad.imageUrl)}" alt="Sponsored" loading="lazy">
+        </div>
+        <div class="vb-ad-meta">
+          <div class="vb-ad-meta-row">
+            <div class="vb-ad-text-col">
+              <div class="vb-ad-title">${esc(ad.title || 'Sponsored')}</div>
+            </div>
+            <a class="vb-ad-cta" href="${esc(ad.targetUrl)}" target="_blank" rel="noopener noreferrer">${esc(ad.buttonText || 'Open')}</a>
+          </div>
+        </div>
+      </article>`;
+    if (topHost) topHost.innerHTML = buildAd(pick());
+    infeedSlots.forEach(s => { s.innerHTML = buildAd(pick()); });
+  };
+
+  window.renderHomeFeed = function renderHomeFeedV4() {
+    const notice = document.getElementById('new-content-notice'); if (notice) notice.remove();
+    const feed = document.getElementById('home-feed');
+    if (!feed || !currentUser) return;
+    feed.innerHTML = '';
+
+    const blockedCheck = (uid) => isUserBlockedLocally(uid) || ((allUsers.find(x => x.uid === uid)?.blockedUsers || []).includes(currentUser.uid));
+    const postsRaw = (window.allPosts || allPosts || []).filter(p => !blockedCheck(p.uid));
+    const reelsRaw = (window.allReelsGlobal || []).filter(r => !blockedCheck(r.uid));
+
+    const orderedPosts = orderSmartFeed(postsRaw, 'post');
+    const orderedReels = orderSmartFeed(reelsRaw, 'reel').slice(0, 12);
+
+    const algoMap = typeof window.vbGetAlgoHomePriorityMap === 'function' ? window.vbGetAlgoHomePriorityMap() : {};
+    const combined = [
+      ...orderedPosts.map(p => ({ kind: 'post', item: p, unseen: !seenSet.has(`post:${p.id}`), ts: getItemTs(p) })),
+      ...orderedReels.map(r => ({ kind: 'reel', item: r, unseen: !seenSet.has(`reel:${r.id}`), ts: getItemTs(r) }))
+    ];
+
+    const algoItems = [];
+    const unseenItems = [];
+    const seenItems = [];
+    combined.forEach(entry => {
+      const k = `${entry.kind}:${entry.item.id}`;
+      if (algoMap[k]) algoItems.push({ ...entry, prio: algoMap[k] });
+      else if (entry.unseen) unseenItems.push(entry);
+      else seenItems.push(entry);
+    });
+    algoItems.sort((a, b) => b.prio - a.prio);
+    unseenItems.sort((a, b) => b.ts - a.ts);
+    const finalStream = [...algoItems, ...unseenItems, ...shuffleArr(seenItems)];
+
+    if (!finalStream.length) {
+      feed.innerHTML = '<div style="text-align:center;padding:48px 20px;color:#8892a6;">No new posts right now.</div>';
+      return;
+    }
+
+    const adInterval = finalStream.length >= 6 ? 4 : 3;
+    finalStream.forEach(({ kind, item }, index) => {
+      const u = (window.allUsers || allUsers || []).find(usr => (usr.uid || usr.id) === item.uid) || { name: 'User', avatar: 'https://picsum.photos/100' };
+      const card = document.createElement('div');
+      card.className = 'post-card';
+
+      if (kind === 'post') {
+        const isLiked = item.likes && item.likes.includes(currentUser.uid);
+        const isOwnPost = item.uid === currentUser.uid;
+        const userStories = groupedStories[item.uid] || [];
+        const hasUnviewedStory = userStories.some(s => !hasViewedStory(s.id));
+        const avatarHtml = hasUnviewedStory
+          ? `<div class="feed-story-ring has-story"><img src="${u.avatar}"></div>`
+          : `<img src="${u.avatar}" style="width:34px;height:34px;border-radius:50%;object-fit:cover;">`;
+        const isVidPost = isVideoMediaUrl(item.mediaUrl);
+        if (isVidPost && window.vbOffline) {
+          window.vbOffline.registerMedia('post', item.id, { mediaUrl: item.mediaUrl, caption: item.caption || '', creatorName: u.name || 'Creator', creatorAvatar: u.avatar || '' });
+        }
+        const poster = isVidPost ? getBestThumb(item.mediaUrl) : '';
+        const mediaHtml = isVidPost
+          ? `<video class="post-media" data-stream-src="${item.mediaUrl}" data-vb-media-key="post:${item.id}" ${poster ? `poster="${poster}"` : ''} preload="metadata" playsinline webkit-playsinline controls loop ${item.musicUrl ? 'muted' : ''}></video>`
+          : `<img class="post-media" src="${item.mediaUrl}" loading="lazy" decoding="async">`;
+        const audioHtml = item.musicUrl ? `
+          <audio id="post-audio-${item.id}" src="${item.musicUrl}" loop preload="auto"></audio>
+          <div class="audio-toggle-btn" onclick="togglePostAudio('${item.id}')" id="audio-btn-${item.id}"><i class="fas fa-volume-mute"></i></div>` : '';
+        card.setAttribute('data-post-id', item.id);
+        card.innerHTML = `
+          <div class="post-header">
+            <div class="post-user-info" onclick="handleFeedProfileClick('${item.uid}')">${avatarHtml}<span>${esc(u.name)}</span></div>
+            <i class="fa-solid fa-ellipsis post-menu-btn" onclick="openPostMenu('${item.id}','${item.uid}',${isOwnPost})"></i>
+          </div>
+          <div class="post-media-wrapper" id="post-wrapper-${item.id}">${mediaHtml}${audioHtml}</div>
+          ${isVidPost ? `
+          <div class="vb-video-offline-bar" data-vb-ol-bar="post:${item.id}">
+            <div class="vb-ol-bar-info"><span class="vb-ol-cache-tag hidden" data-vb-cache-tag="post:${item.id}">⚡ Cached</span></div>
+            <button type="button" class="vb-offline-save-btn" data-vb-ol-btn="post:${item.id}" onclick="event.stopPropagation();window.vbOffline && window.vbOffline.handleButtonClick('post','${item.id}')"><i class="fa-solid fa-cloud-arrow-down"></i><span>Offline</span></button>
+            <div class="vb-ol-prog"><div class="vb-ol-prog-fill"></div></div>
+          </div>` : ''}
+          <div class="post-actions" id="action-div-${item.id}">
+            <i class="${isLiked ? 'fa-solid liked' : 'fa-regular'} fa-heart" onclick="togglePostLike('${item.id}','${item.uid}',${isLiked})" style="${isLiked ? 'color:#ef4444;' : ''}"></i>
+            <i class="fa-regular fa-comment" onclick="openComments('${item.id}','${item.uid}')"></i>
+            <i class="fa-regular fa-paper-plane" onclick="openShareModal('${item.id}')"></i>
+          </div>
+          <div class="post-likes" style="display:flex;justify-content:space-between;align-items:center;">
+            <span id="likes-count-${item.id}" onclick="openPostLikes('${item.id}')">${item.likes ? item.likes.length : 0} likes</span>
+            <span id="views-count-${item.id}" style="color:#8892a6;font-weight:500;"><i class="fa-solid fa-eye"></i> ${item.views || 0}</span>
+          </div>
+          ${item.caption ? `<div class="post-caption" style="padding-bottom:6px;"><span style="font-weight:600;">${esc(u.name)}</span> ${esc(item.caption)}</div>` : ''}
+          <div style="font-size:10px;color:#8892a6;padding:0 16px 14px;font-weight:500;">${formatPostDate(item.timestamp)}</div>`;
+        feed.appendChild(card);
+        const wrap = card.querySelector(`#post-wrapper-${item.id}`);
+        if (wrap) attachDoubleTapLike(wrap, item);
+      } else {
+        if (window.vbOffline) {
+          window.vbOffline.registerMedia('reel', item.id, { mediaUrl: item.mediaUrl || '', caption: item.caption || '', creatorName: u.name || 'Creator', creatorAvatar: u.avatar || '' });
+        }
+        card.dataset.feedContentType = 'reel';
+        card.dataset.feedContentId = item.id;
+        const poster = getBestThumb(item.mediaUrl || '');
+        const vidSrcAttr = !poster && item.mediaUrl ? `src="${esc(item.mediaUrl)}#t=0.05"` : '';
+        card.innerHTML = `
+          <div class="post-header">
+            <div class="post-user-info" onclick="handleFeedProfileClick('${item.uid}')">
+              <img src="${u.avatar || 'https://picsum.photos/100'}" style="width:34px;height:34px;border-radius:50%;object-fit:cover;">
+              <span>${esc(u.name || 'User')} <small style="color:#c59b27;font-weight:600;">· Reel</small></span>
+            </div>
+            <i class="fa-solid fa-clapperboard" style="color:#c59b27;font-size:17px;"></i>
+          </div>
+          <div class="post-media-wrapper home-reel-preview" style="position:relative;cursor:pointer;" onclick="navigateTo('reels','${item.id}')">
+            <video class="post-media home-reel-video" data-reel-preview="${item.id}" data-stream-src="${esc(item.mediaUrl || '')}" data-vb-media-key="reel:${item.id}" ${poster ? `poster="${poster}"` : ''} ${vidSrcAttr} muted playsinline webkit-playsinline loop preload="metadata" style="width:100%;max-height:420px;object-fit:contain;background:#080808;"></video>
+            <button type="button" aria-label="Reel sound" onclick="event.stopPropagation();window.toggleHomeReelSound('${item.id}',this)" style="position:absolute;right:12px;top:12px;z-index:4;width:38px;height:38px;border-radius:50%;border:1px solid #ffffff66;background:#0009;color:#fff;font-size:15px;"><i class="fa-solid fa-volume-xmark"></i></button>
+          </div>
+          <div class="vb-video-offline-bar" data-vb-ol-bar="reel:${item.id}">
+            <div class="vb-ol-bar-info"><span class="vb-ol-cache-tag hidden" data-vb-cache-tag="reel:${item.id}">⚡ Cached</span></div>
+            <button type="button" class="vb-offline-save-btn" data-vb-ol-btn="reel:${item.id}" onclick="event.stopPropagation();window.vbOffline && window.vbOffline.handleButtonClick('reel','${item.id}')"><i class="fa-solid fa-cloud-arrow-down"></i><span>Offline</span></button>
+            <div class="vb-ol-prog"><div class="vb-ol-prog-fill"></div></div>
+          </div>
+          ${item.caption ? `<div class="post-caption"><strong>${esc(u.name || 'User')}</strong> ${esc(item.caption)}</div>` : ''}`;
+        feed.appendChild(card);
+        const hv = card.querySelector('video.home-reel-video');
+        if (hv) captureThumbOnce(hv, item.mediaUrl || '');
+      }
+
+      if ((index + 1) % adInterval === 0) {
+        const slot = document.createElement('div');
+        slot.className = 'vb-infeed-ad-slot';
+        feed.appendChild(slot);
+      }
+    });
+
+    if (typeof window.vbFillAllAdSlots === 'function') window.vbFillAllAdSlots();
+    if (window.feedObserver) window.feedObserver.disconnect();
+    window.feedObserver = new IntersectionObserver((entries) => {
+      const homeActive = document.getElementById('home-page')?.classList.contains('active');
+      const blocked = window.vbHasBlockingOverlay();
+      entries.forEach(entry => {
+        const audios = entry.target.querySelectorAll('audio');
+        const videos = entry.target.querySelectorAll('video');
+        if (entry.isIntersecting && homeActive && !blocked) {
+          const ft = entry.target.dataset.feedContentType;
+          const fi = entry.target.dataset.feedContentId;
+          const pid = entry.target.getAttribute('data-post-id');
+          if (ft && fi) markFeedItemSeen(ft, fi);
+          if (pid) {
+            markFeedItemSeen('post', pid);
+            if (!window.viewedPostsSession.has(pid)) {
+              window.viewedPostsSession.add(pid);
+              const p = allPosts.find(x => x.id === pid);
+              if (p) {
+                p.views = (p.views || 0) + 1;
+                const vEl = document.getElementById(`views-count-${pid}`);
+                if (vEl) vEl.innerHTML = `<i class="fa-solid fa-eye"></i> ${p.views}`;
+                updateDoc(doc(db, 'posts', pid), { views: increment(1) }).catch(() => {});
+              }
+            }
+          }
+          videos.forEach(v => {
+            if (!v.muted) window.vbStopAllMedia(v, { keepMutedVideos: true });
+            const rawUrl = v.dataset.streamSrc || v.getAttribute('src') || '';
+            if (rawUrl && window.vbVideoCache) {
+              window.vbVideoCache.attachAndPlay(v, rawUrl, { mediaKey: v.dataset.vbMediaKey || '', autoCacheDelayMs: 900 });
+            } else { v.play().catch(() => {}); }
+            captureThumbOnce(v, rawUrl);
+          });
+          audios.forEach(a => {
+            window.vbStopAllMedia(a, { keepMutedVideos: true });
+            a.play().then(() => {
+              const b = document.getElementById(a.id.replace('post-audio-', 'audio-btn-'));
+              if (b) { b.innerHTML = '<i class="fas fa-volume-up"></i>'; b.classList.add('playing'); }
+            }).catch(() => {});
+          });
+        } else {
+          audios.forEach(a => {
+            if (!a.paused) {
+              a.pause();
+              const b = document.getElementById(a.id.replace('post-audio-', 'audio-btn-'));
+              if (b) { b.innerHTML = '<i class="fas fa-volume-mute"></i>'; b.classList.remove('playing'); }
+            }
+          });
+          videos.forEach(v => {
+            if (v._vbCacheWarmTimer) { clearTimeout(v._vbCacheWarmTimer); v._vbCacheWarmTimer = null; }
+            if (!v.paused) v.pause();
+          });
+        }
+      });
+    }, { root: document.getElementById('home-page'), threshold: 0.6 });
+
+    feed.querySelectorAll('.post-card').forEach(c => window.feedObserver.observe(c));
+    if (window.vbOffline) window.vbOffline.refreshAllButtons();
+  };
+
+  // Override Reels Loader: Fast Zero-Lag User Lookup + Smart Ordering + Real Thumbnails + Watch-3s Tracking
+  const watchedReelsForDaily = new Set();
+
+  window.loadReels = async function loadReelsV4(targetReelId = null) {
+    const container = document.getElementById('reels-feed-container');
+    if (!container) return;
+
+    if (targetReelId) {
+      window.vbReelsActiveTab = 'foryou';
+      document.getElementById('reels-tab-foryou')?.classList.add('active');
+      document.getElementById('reels-tab-following')?.classList.remove('active');
+    }
+
+    if (!window.allReelsGlobal || window.allReelsGlobal.length === 0) {
+      container.innerHTML = '<div class="spinner" style="margin:48vh auto;"></div>';
+      const snap = await getDocs(query(collection(db, 'reels')));
+      window.allReelsGlobal = [];
+      snap.forEach(d => window.allReelsGlobal.push({ id: d.id, ...d.data() }));
+    }
+
+    let pool = [...(window.allReelsGlobal || [])].filter(r => !isUserBlockedLocally(r.uid));
+    if (window.vbReelsActiveTab === 'following') {
+      const me = (window.allUsers || []).find(u => (u.uid || u.id) === auth.currentUser?.uid);
+      const fol = Array.isArray(me?.following) ? me.following : [];
+      pool = pool.filter(r => fol.includes(r.uid));
+      if (!pool.length) {
+        if (typeof window.vbStopAllMedia === 'function') window.vbStopAllMedia(null);
+        container.innerHTML = `<div class="vb-reels-empty-state"><i class="fa-solid fa-user-group"></i><h3>No Following Reels</h3><button type="button" onclick="window.vbSwitchReelsTab('foryou')">Explore For You</button></div>`;
+        return;
+      }
+    }
+
+    let ordered = orderSmartFeed(pool, 'reel', targetReelId ? [targetReelId] : []);
+    if (typeof window.vbOrderReelsWithAlgo === 'function') ordered = window.vbOrderReelsWithAlgo(ordered);
+    if (targetReelId) {
+      const idx = ordered.findIndex(r => r.id === targetReelId);
+      if (idx > 0) { const [t] = ordered.splice(idx, 1); ordered.unshift(t); }
+    }
+
+    container.innerHTML = '';
+    if (!ordered.length) {
+      container.innerHTML = '<div class="vb-reels-empty-state"><i class="fa-solid fa-clapperboard"></i><h3>No Reels Available</h3></div>';
+      return;
+    }
+
+    let rendered = 0;
+    const renderNextReel = () => {
+      if (rendered >= ordered.length) return;
+      const reel = ordered[rendered++];
+      const reelId = reel.id;
+      const u = (window.allUsers || allUsers || []).find(x => (x.uid || x.id) === reel.uid) || { name: 'User', avatar: 'https://picsum.photos/100', followers: [] };
+      const isLiked = reel.likes && auth.currentUser && reel.likes.includes(auth.currentUser.uid);
+      const isFollowing = u.followers && auth.currentUser && u.followers.includes(auth.currentUser.uid);
+      const isMyReel = auth.currentUser && reel.uid === auth.currentUser.uid;
+      if (window.vbOffline) {
+        window.vbOffline.registerMedia('reel', reelId, { mediaUrl: reel.mediaUrl || '', caption: reel.caption || '', creatorName: u.name || 'Creator', creatorAvatar: u.avatar || '' });
+      }
+      const poster = getBestThumb(reel.mediaUrl || '');
+      const div = document.createElement('div');
+      div.className = 'reel-item';
+      div.id = 'reel-item-' + reelId;
+      div.innerHTML = `
+        <div class="reel-video-wrapper" style="position:relative;width:100%;height:100%;">
+          <video class="reel-video" data-stream-src="${esc(reel.mediaUrl || '')}" data-vb-media-key="reel:${reelId}" ${poster ? `poster="${poster}"` : ''} loop playsinline webkit-playsinline preload="metadata" ${window.isReelsMuted ? 'muted' : ''}></video>
+          <div class="reel-volume-indicator"><i class="fas fa-volume-up"></i></div>
+          <button class="reel-sound-toggle" aria-label="Toggle sound" onclick="event.stopPropagation();window.toggleReelSound(this)" style="position:absolute;top:max(16px, env(safe-area-inset-top));right:14px;z-index:20;border:1px solid rgba(255,255,255,.45);border-radius:50%;width:40px;height:40px;background:rgba(0,0,0,.45);color:#fff;font-size:17px"><i class="fas fa-volume-up"></i></button>
+          <div class="reel-overlay">
+            <div class="reel-info">
+              <div class="reel-user" onclick="event.stopPropagation();window.viewProfile('${reel.uid}');">
+                <img src="${u.avatar || 'https://picsum.photos/100'}">
+                <div style="display:flex;align-items:center;gap:8px;">
+                  <span style="font-weight:600;font-size:14px;text-shadow:1px 1px 2px #000;">${esc(u.name || 'User')}</span>
+                  ${!isMyReel ? `<button class="reel-follow-btn" onclick="event.stopPropagation();window.toggleReelFollow('${reel.uid}',this);">${isFollowing ? 'Following' : 'Follow'}</button>` : ''}
+                </div>
+              </div>
+              <div style="font-size:13px;text-shadow:1px 1px 2px #000;margin-top:4px;">${esc(reel.caption || '')}</div>
+            </div>
+            <div class="reel-actions">
+              <div class="reel-action-btn like-btn-wrap" onclick="event.stopPropagation();window.toggleReelLike('${reelId}',this)">
+                <i class="${isLiked ? 'fa-solid' : 'fa-regular'} fa-heart" style="color:${isLiked ? '#ef4444' : '#fff'};"></i>
+                <span class="likes-count">${(reel.likes || []).length}</span>
+              </div>
+              <div class="reel-action-btn" onclick="event.stopPropagation();window.openReelComments('${reelId}')">
+                <i class="fa-regular fa-comment"></i>
+                <span class="comments-count">${(reel.comments || []).length}</span>
+              </div>
+              <div class="reel-action-btn" onclick="event.stopPropagation();window.openShareModal('${reelId}','reel')">
+                <i class="fa-regular fa-paper-plane"></i>
+                <span>Share</span>
+              </div>
+              <div class="reel-action-btn vb-reel-offline-action" data-vb-ol-btn="reel:${reelId}" onclick="event.stopPropagation();window.vbOffline && window.vbOffline.handleButtonClick('reel','${reelId}')">
+                <i class="fa-solid fa-cloud-arrow-down"></i>
+                <span>Offline</span>
+              </div>
+              ${isMyReel
+                ? `<div class="reel-action-btn" onclick="event.stopPropagation();window.askDeleteReel('${reelId}')" style="margin-top:4px;color:#ff6b6b;"><i class="fa-solid fa-trash-can" style="font-size:20px;"></i></div>`
+                : `<div class="reel-action-btn" onclick="event.stopPropagation();window.reportReel('${reelId}','${reel.uid}')" style="color:#fff;"><i class="fa-solid fa-flag" style="font-size:19px;"></i></div>`}
+            </div>
+          </div>
+        </div>`;
+      container.appendChild(div);
+
+      const vidWrap = div.querySelector('.reel-video-wrapper');
+      const vid = div.querySelector('.reel-video');
+      const volInd = div.querySelector('.reel-volume-indicator');
+      const likeBtn = div.querySelector('.like-btn-wrap');
+      let lastTap = 0, tapTimeout = null;
+      vidWrap.addEventListener('click', (e) => {
+        if (e.target.closest('.reel-actions,.reel-user,.reel-follow-btn')) return;
+        const now = Date.now();
+        if (now - lastTap < 300) {
+          clearTimeout(tapTimeout);
+          const isCurLiked = likeBtn.querySelector('i').classList.contains('fa-solid');
+          const r = vidWrap.getBoundingClientRect();
+          const h = document.createElement('div');
+          h.className = 'like-animation';
+          h.innerHTML = `<svg viewBox="0 0 24 24" fill="#ef4444"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>`;
+          h.style.left = (e.clientX - r.left) + 'px';
+          h.style.top = (e.clientY - r.top) + 'px';
+          h.style.position = 'absolute';
+          vidWrap.appendChild(h);
+          setTimeout(() => h.remove(), 600);
+          if (!isCurLiked) window.toggleReelLike(reelId, likeBtn);
+        } else {
+          tapTimeout = setTimeout(() => {
+            window.isReelsMuted = !window.isReelsMuted;
+            vid.muted = window.isReelsMuted;
+            volInd.innerHTML = window.isReelsMuted ? '<i class="fas fa-volume-mute"></i>' : '<i class="fas fa-volume-up"></i>';
+            volInd.classList.add('show');
+            setTimeout(() => volInd.classList.remove('show'), 900);
+          }, 260);
+        }
+        lastTap = now;
+      });
+      if (window.reelObserver) window.reelObserver.observe(div);
+      if (window.vbOffline) window.vbOffline.refreshAllButtons();
+    };
+
+    if (window.reelObserver) window.reelObserver.disconnect();
+    window.reelObserver = new IntersectionObserver((entries) => {
+      entries.forEach(entry => {
+        const v = entry.target.querySelector('video.reel-video');
+        const rid = entry.target.id.replace('reel-item-', '');
+        if (entry.isIntersecting) {
+          if (v) {
+            markFeedItemSeen('reel', rid);
+            v.preload = 'auto';
+            v.muted = window.isReelsMuted;
+            window.vbStopAllMedia(v, { keepMutedVideos: false });
+            const soundBtn = entry.target.querySelector('.reel-sound-toggle');
+            if (soundBtn) soundBtn.innerHTML = window.isReelsMuted ? '<i class="fas fa-volume-mute"></i>' : '<i class="fas fa-volume-up"></i>';
+            const rawUrl = v.dataset.streamSrc || v.getAttribute('src') || '';
+            if (rawUrl && window.vbVideoCache) {
+              window.vbVideoCache.attachAndPlay(v, rawUrl, { mediaKey: `reel:${rid}`, isReel: true, autoCacheDelayMs: 650, onPlayingFallbackMute: () => { window.isReelsMuted = false; } });
+            } else if (v.paused) {
+              v.play().catch(() => { v.muted = true; v.play().catch(() => {}); });
+            }
+            captureThumbOnce(v, rawUrl);
+
+            clearTimeout(v._vbWatchRewardTimer);
+            if (!watchedReelsForDaily.has(rid)) {
+              v._vbWatchRewardTimer = setTimeout(() => {
+                if (!v.paused && document.getElementById('reels-page')?.classList.contains('active')) {
+                  watchedReelsForDaily.add(rid);
+                  window.vbRecordDailyEngagement('reelWatch');
+                }
+              }, 3000);
+            }
+
+            if (!entry.target.nextElementSibling) renderNextReel();
+            if (entry.target.nextElementSibling && !entry.target.nextElementSibling.nextElementSibling) renderNextReel();
+            const n1 = entry.target.nextElementSibling;
+            const n2 = n1 ? n1.nextElementSibling : null;
+            const urls = [n1, n2].map(el => el?.querySelector('video.reel-video')?.dataset?.streamSrc).filter(Boolean);
+            if (urls.length && window.vbVideoCache) window.vbVideoCache.prefetchSequence(urls);
+          }
+        } else if (v) {
+          clearTimeout(v._vbWatchRewardTimer);
+          if (v._vbCacheWarmTimer) { clearTimeout(v._vbCacheWarmTimer); v._vbCacheWarmTimer = null; }
+          if (!v.paused) { v.pause(); v.currentTime = 0; }
+        }
+      });
+    }, { root: container, threshold: 0.65 });
+
+    renderNextReel();
+    renderNextReel();
+    renderNextReel();
+    if (targetReelId) document.getElementById('reel-item-' + targetReelId)?.scrollIntoView({ block: 'start', behavior: 'auto' });
+  };
+
+  /* =========================================================
+     5. DAILY ENGAGEMENT REWARDS (12:00 AM RESET + CARRYOVER)
+        & UNIVERSAL AD-GATED CLAIM SYSTEM
+     ========================================================= */
+  const DAILY_ENG_TASKS = [
+    { id: 'watch_10',   cat: 'reelWatch',   target: 10,  coins: 20,  icon: 'fa-clapperboard',     title: 'Watch 10 Reels',   unit: 'reels' },
+    { id: 'watch_50',   cat: 'reelWatch',   target: 50,  coins: 100, icon: 'fa-clapperboard',     title: 'Watch 50 Reels',   unit: 'reels' },
+    { id: 'watch_100',  cat: 'reelWatch',   target: 100, coins: 500, icon: 'fa-clapperboard',     title: 'Watch 100 Reels',  unit: 'reels' },
+    { id: 'comment_1',  cat: 'comment',     target: 1,   coins: 10,  icon: 'fa-comment',          title: '1 Comment',        unit: 'comments' },
+    { id: 'comment_10', cat: 'comment',     target: 10,  coins: 200, icon: 'fa-comment',          title: '10 Comments',      unit: 'comments' },
+    { id: 'comment_50', cat: 'comment',     target: 50,  coins: 500, icon: 'fa-comment',          title: '50 Comments',      unit: 'comments' },
+    { id: 'share_10',   cat: 'share',       target: 10,  coins: 50,  icon: 'fa-share-nodes',      title: 'Share 10 Videos',  unit: 'shares' },
+    { id: 'share_50',   cat: 'share',       target: 50,  coins: 250, icon: 'fa-share-nodes',      title: 'Share 50 Videos',  unit: 'shares' },
+    { id: 'share_100',  cat: 'share',       target: 100, coins: 500, icon: 'fa-share-nodes',      title: 'Share 100 Videos', unit: 'shares' },
+    { id: 'offline_10', cat: 'offlineSave', target: 10,  coins: 100, icon: 'fa-cloud-arrow-down', title: '10 Offline Saves', unit: 'saves' }
+  ];
+
+  let engState = {
+    dateKey: todayLocalKey(),
+    counts: { reelWatch: 0, comment: 0, share: 0, offlineSave: 0 },
+    claimedToday: {},
+    pendingClaims: [],
+    bonusQueue: { loginReady: false, loginClaimedDate: '', timerReadyCount: 0, dailyCreatorReady: false, dailyCreatorClaimedDate: '' }
+  };
+
+  let pendingAdClaim = null;
+  let midnightTimer = null;
+
+  function ensureMidnightRollover() {
+    const tk = todayLocalKey();
+    if (engState.dateKey === tk) return false;
+    const existingKeys = new Set((engState.pendingClaims || []).map(p => p.uidKey));
+    DAILY_ENG_TASKS.forEach(t => {
+      const c = Number(engState.counts?.[t.cat] || 0);
+      if (c >= t.target && !engState.claimedToday?.[t.id]) {
+        const uidKey = `${engState.dateKey}:${t.id}`;
+        if (!existingKeys.has(uidKey)) {
+          engState.pendingClaims.push({
+            uidKey,
+            taskId: t.id,
+            title: t.title,
+            coins: t.coins,
+            completedDate: engState.dateKey
+          });
+          existingKeys.add(uidKey);
+        }
+      }
+    });
+    if (engState.bonusQueue?.dailyCreatorReady && engState.bonusQueue?.dailyCreatorClaimedDate !== engState.dateKey) {
+      const uk = `${engState.dateKey}:daily_creator`;
+      if (!existingKeys.has(uk)) {
+        engState.pendingClaims.push({ uidKey: uk, taskId: 'daily_creator', title: 'Daily Post Milestone Bonus', coins: 100, completedDate: engState.dateKey });
+      }
+    }
+    engState.dateKey = tk;
+    engState.counts = { reelWatch: 0, comment: 0, share: 0, offlineSave: 0 };
+    engState.claimedToday = {};
+    engState.bonusQueue.dailyCreatorReady = false;
+    if (engState.bonusQueue.loginClaimedDate !== tk) engState.bonusQueue.loginReady = true;
+    saveEngState();
+    return true;
+  }
+
+  async function saveEngState() {
+    const uid = auth.currentUser?.uid;
+    if (!uid) return;
+    try { localStorage.setItem(`vb_daily_eng_${uid}`, JSON.stringify(engState)); } catch (e) {}
+    try { await setDoc(doc(db, 'users', uid), { dailyEngagement: engState }, { merge: true }); } catch (e) {}
+    updateWidgetClaimBadge();
+  }
+
+  async function loadEngState(user) {
+    if (!user) return;
+    const tk = todayLocalKey();
+    try {
+      const local = JSON.parse(localStorage.getItem(`vb_daily_eng_${user.uid}`) || 'null');
+      if (local && typeof local === 'object') engState = { ...engState, ...local };
+    } catch (e) {}
+    try {
+      const snap = await getDoc(doc(db, 'users', user.uid));
+      if (snap.exists()) {
+        const d = snap.data() || {};
+        if (d.dailyEngagement && typeof d.dailyEngagement === 'object') {
+          engState = {
+            dateKey: d.dailyEngagement.dateKey || tk,
+            counts: { reelWatch: 0, comment: 0, share: 0, offlineSave: 0, ...(d.dailyEngagement.counts || {}) },
+            claimedToday: { ...(d.dailyEngagement.claimedToday || {}) },
+            pendingClaims: Array.isArray(d.dailyEngagement.pendingClaims) ? d.dailyEngagement.pendingClaims : [],
+            bonusQueue: {
+              loginReady: false, loginClaimedDate: '', timerReadyCount: 0, dailyCreatorReady: false, dailyCreatorClaimedDate: '',
+              ...(d.dailyEngagement.bonusQueue || {})
+            }
+          };
+        }
+        if (Array.isArray(d.engagedFeedItems)) {
+          d.engagedFeedItems.forEach(k => engagedSet.add(k));
+        }
+        if (!d.levelSeasonV2 || d.levelSeasonV2.seasonId !== LEVEL_SEASON_ID) {
+          const fresh = { seasonId: LEVEL_SEASON_ID, level: 1, points: 0, totalXp: 0, startedAt: Date.now(), updatedAt: Date.now() };
+          await setDoc(doc(db, 'users', user.uid), { levelSeasonV2: fresh }, { merge: true }).catch(() => {});
+          const uObj = (window.allUsers || []).find(x => (x.uid || x.id) === user.uid);
+          if (uObj) uObj.levelSeasonV2 = fresh;
+        }
+      }
+    } catch (e) {}
+    if (engState.bonusQueue.loginClaimedDate !== tk) engState.bonusQueue.loginReady = true;
+    ensureMidnightRollover();
+    saveEngState();
+    renderExtraTabUI();
+    renderBonusHubUI();
+  }
+
+  window.vbRecordDailyEngagement = async (cat) => {
+    const user = auth.currentUser;
+    if (!user || !['reelWatch', 'comment', 'share', 'offlineSave'].includes(cat)) return;
+    ensureMidnightRollover();
+    engState.counts[cat] = Number(engState.counts[cat] || 0) + 1;
+    const xpMap = { reelWatch: 2, comment: 4, share: 5, offlineSave: 5 };
+    window.vbAwardActivityXp(xpMap[cat] || 2);
+    await saveEngState();
+    renderExtraTabUI();
+  };
+
+  function updateWidgetClaimBadge() {
+    const widget = document.getElementById('premium-earning-widget');
+    if (!widget) return;
+    let badge = document.getElementById('vb-widget-claim-dot');
+    if (!badge) {
+      badge = document.createElement('span');
+      badge.id = 'vb-widget-claim-dot';
+      badge.className = 'vb-widget-claim-dot';
+      widget.appendChild(badge);
+    }
+    const readyExtra = DAILY_ENG_TASKS.filter(t => Number(engState.counts[t.cat] || 0) >= t.target && !engState.claimedToday[t.id]).length;
+    const readyCount = readyExtra + (engState.pendingClaims?.length || 0) + (engState.bonusQueue?.timerReadyCount || 0) + (engState.bonusQueue?.loginReady ? 1 : 0) + (engState.bonusQueue?.dailyCreatorReady ? 1 : 0);
+    badge.textContent = readyCount > 9 ? '9+' : String(readyCount);
+    badge.classList.toggle('show', readyCount > 0);
+    const dot = document.getElementById('vb-mission-dot');
+    if (dot && readyCount > 0) dot.classList.add('show');
+  }
+
+  window.vbRequestAdClaim = (payload) => {
+    if (!payload || !auth.currentUser) return;
+    if (!hasNativeAds()) return;
+    pendingAdClaim = payload;
+    window.AndroidAds.showRewarded('vb_claim');
+  };
+
+  async function creditClaimCoins(coins, reason) {
+    const user = auth.currentUser;
+    if (!user || !coins || coins <= 0) return false;
+    window._vbAdVerifiedCredit = true;
+    try {
+      const ok = typeof window.addGolpoCoins === 'function'
+        ? await window.addGolpoCoins(coins, reason, true)
+        : false;
+      window.vbAwardActivityXp(6);
+      return ok !== false;
+    } finally {
+      window._vbAdVerifiedCredit = false;
+    }
+  }
+
+  // Gate auto-credited Activity Timer, Daily Login & Daily Creator Bonus behind Claim + Ad
+  if (typeof window.addGolpoCoins === 'function' && !window._vbV4CoinGateWrapped) {
+    window._vbV4CoinGateWrapped = true;
+    const origAddCoins = window.addGolpoCoins;
+    window.addGolpoCoins = async (amount, reason, bypass = false) => {
+      if (!window._vbAdVerifiedCredit && (reason === 'Activity Reward' || reason === 'Daily Login' || reason === 'Daily Creator Bonus')) {
+        ensureMidnightRollover();
+        if (reason === 'Activity Reward') {
+          engState.bonusQueue.timerReadyCount = Math.min(20, Number(engState.bonusQueue.timerReadyCount || 0) + 1);
+          window.showToast('🎁 +50 Coins ready! Open Wallet → Bonus to Claim.');
+        } else if (reason === 'Daily Login') {
+          if (engState.bonusQueue.loginClaimedDate !== todayLocalKey()) engState.bonusQueue.loginReady = true;
+        } else if (reason === 'Daily Creator Bonus') {
+          if (engState.bonusQueue.dailyCreatorClaimedDate !== todayLocalKey()) {
+            engState.bonusQueue.dailyCreatorReady = true;
+            window.showToast('🎁 Daily Post Milestone ready! Open Wallet → Extra to Claim.');
+          }
+        }
+        await saveEngState();
+        renderBonusHubUI();
+        renderExtraTabUI();
+        return false;
+      }
+      return origAddCoins(amount, reason, bypass);
+    };
+  }
+
+  const origMilestoneClaim = window.vbClaimCreatorMilestone;
+  if (typeof origMilestoneClaim === 'function') {
+    window.vbClaimCreatorMilestone = (milestoneId) => {
+      window.vbRequestAdClaim({
+        kind: 'milestone',
+        id: milestoneId,
+        onComplete: async () => { await origMilestoneClaim(milestoneId); }
+      });
+    };
+  }
+
+  const origWeeklyClaim = window.vbClaimWeeklyMissionReward;
+  if (typeof origWeeklyClaim === 'function') {
+    window.vbClaimWeeklyMissionReward = () => {
+      window.vbRequestAdClaim({
+        kind: 'weekly',
+        id: 'weekly_3000',
+        onComplete: async () => {
+          window._vbAdVerifiedCredit = true;
+          try { await origWeeklyClaim(); } finally { window._vbAdVerifiedCredit = false; }
+          renderBonusHubUI();
+        }
+      });
+    };
+  }
+
+  window.vbClaimDailyEngTask = (taskId) => {
+    const def = DAILY_ENG_TASKS.find(x => x.id === taskId);
+    if (!def) return;
+    ensureMidnightRollover();
+    if (engState.claimedToday[taskId]) return;
+    if (Number(engState.counts[def.cat] || 0) < def.target) return;
+    window.vbRequestAdClaim({
+      kind: 'daily_eng',
+      id: taskId,
+      onComplete: async () => {
+        engState.claimedToday[taskId] = true;
+        await creditClaimCoins(def.coins, `Daily Extra: ${def.title}`);
+        await saveEngState();
+        renderExtraTabUI();
+      }
+    });
+  };
+
+  window.vbClaimCarryoverReward = (uidKey) => {
+    const idx = (engState.pendingClaims || []).findIndex(x => x.uidKey === uidKey);
+    if (idx < 0) return;
+    const item = engState.pendingClaims[idx];
+    window.vbRequestAdClaim({
+      kind: 'carryover',
+      id: uidKey,
+      onComplete: async () => {
+        engState.pendingClaims = engState.pendingClaims.filter(x => x.uidKey !== uidKey);
+        await creditClaimCoins(item.coins, `Saved Reward: ${item.title}`);
+        await saveEngState();
+        renderExtraTabUI();
+      }
+    });
+  };
+
+  window.vbClaimBonusItem = (bonusType) => {
+    const tk = todayLocalKey();
+    if (bonusType === 'login' && engState.bonusQueue.loginReady) {
+      window.vbRequestAdClaim({
+        kind: 'bonus_login',
+        onComplete: async () => {
+          engState.bonusQueue.loginReady = false;
+          engState.bonusQueue.loginClaimedDate = tk;
+          await creditClaimCoins(10, 'Daily Login Bonus');
+          await saveEngState();
+          renderBonusHubUI();
+        }
+      });
+    } else if (bonusType === 'timer' && Number(engState.bonusQueue.timerReadyCount || 0) > 0) {
+      window.vbRequestAdClaim({
+        kind: 'bonus_timer',
+        onComplete: async () => {
+          engState.bonusQueue.timerReadyCount = Math.max(0, Number(engState.bonusQueue.timerReadyCount || 0) - 1);
+          await creditClaimCoins(50, 'Activity Timer Bonus');
+          await saveEngState();
+          renderBonusHubUI();
+        }
+      });
+    } else if (bonusType === 'daily_creator' && engState.bonusQueue.dailyCreatorReady) {
+      window.vbRequestAdClaim({
+        kind: 'bonus_daily_creator',
+        onComplete: async () => {
+          engState.bonusQueue.dailyCreatorReady = false;
+          engState.bonusQueue.dailyCreatorClaimedDate = tk;
+          await creditClaimCoins(100, 'Daily Post Milestone Bonus');
+          await saveEngState();
+          renderBonusHubUI();
+          renderExtraTabUI();
+        }
+      });
+    } else if (bonusType === 'monthly_verify') {
+      const me = (window.allUsers || []).find(u => (u.uid || u.id) === auth.currentUser?.uid);
+      const st = me?.verificationStatus || 'none';
+      if (st !== 'white' && st !== 'blue') {
+        if (typeof window.openVerificationModal === 'function') window.openVerificationModal();
+        return;
+      }
+      const mKey = `${new Date().getFullYear()}-${new Date().getMonth() + 1}`;
+      if (me?.lastVerificationRewardMonth === mKey) return window.showToast('Monthly bonus already claimed.');
+      const amt = st === 'blue' ? 50000 : 10000;
+      window.vbRequestAdClaim({
+        kind: 'monthly_verify',
+        onComplete: async () => {
+          await updateDoc(doc(db, 'users', auth.currentUser.uid), { lastVerificationRewardMonth: mKey });
+          if (me) me.lastVerificationRewardMonth = mKey;
+          await creditClaimCoins(amt, `${st.toUpperCase()} Monthly Bonus`);
+          renderBonusHubUI();
+        }
+      });
+    }
+  };
+
+  /* =========================================================
+     6. RENDER BONUS TAB (5 BONUSES) & EXTRA TAB (DAILY REWARDS)
+     ========================================================= */
+  function renderBonusHubUI() {
+    const host = document.getElementById('vb-bonus-hub-list');
+    if (!host) return;
+    const tk = todayLocalKey();
+    const me = (window.allUsers || []).find(u => (u.uid || u.id) === auth.currentUser?.uid) || {};
+    const vStatus = me.verificationStatus || 'none';
+    const mKey = `${new Date().getFullYear()}-${new Date().getMonth() + 1}`;
+    const vClaimed = me.lastVerificationRewardMonth === mKey;
+    const timerCnt = Number(engState.bonusQueue?.timerReadyCount || 0);
+    const loginClaimed = engState.bonusQueue?.loginClaimedDate === tk;
+    const dcClaimed = engState.bonusQueue?.dailyCreatorClaimedDate === tk;
+
+    host.innerHTML = `
+      <div class="vb-bonus-card ${engState.bonusQueue?.loginReady ? 'is-ready' : ''}">
+        <div class="vb-bonus-top">
+          <div class="vb-bonus-ico" style="background:#fffbeb;color:#d97706;"><i class="fa-solid fa-sun"></i></div>
+          <div class="vb-bonus-info"><div class="vb-bonus-title">1. Daily Login Bonus</div><div class="vb-bonus-sub">Daily check-in reward</div></div>
+          <div class="vb-bonus-reward">+10 🪙</div>
+        </div>
+        ${loginClaimed
+          ? `<button class="vb-claim-ad-btn claimed" disabled><i class="fa-solid fa-check"></i> Claimed Today</button>`
+          : `<button class="vb-claim-ad-btn ready" onclick="window.vbClaimBonusItem('login')"><i class="fa-solid fa-film"></i> Watch Ad &amp; Claim +10</button>`}
+      </div>
+
+      <div class="vb-bonus-card ${timerCnt > 0 ? 'is-ready' : ''}">
+        <div class="vb-bonus-top">
+          <div class="vb-bonus-ico" style="background:#fef3c7;color:#b45309;"><i class="fa-solid fa-clock"></i></div>
+          <div class="vb-bonus-info"><div class="vb-bonus-title">2. Activity Timer Bonus</div><div class="vb-bonus-sub">${timerCnt > 0 ? `${timerCnt} reward(s) ready` : 'Active 2 min = +50 Coins'}</div></div>
+          <div class="vb-bonus-reward">+50 🪙</div>
+        </div>
+        ${timerCnt > 0
+          ? `<button class="vb-claim-ad-btn ready" onclick="window.vbClaimBonusItem('timer')"><i class="fa-solid fa-film"></i> Watch Ad &amp; Claim (${timerCnt})</button>`
+          : `<button class="vb-claim-ad-btn locked" disabled>In Progress</button>`}
+      </div>
+
+      <div class="vb-bonus-card ${engState.bonusQueue?.dailyCreatorReady ? 'is-ready' : ''}">
+        <div class="vb-bonus-top">
+          <div class="vb-bonus-ico" style="background:#fdf2f8;color:#db2777;"><i class="fa-solid fa-sparkles"></i></div>
+          <div class="vb-bonus-info"><div class="vb-bonus-title">3. Daily Creator Bonus</div><div class="vb-bonus-sub">1 Post + 1 Reel + 1 Story</div></div>
+          <div class="vb-bonus-reward">+100 🪙</div>
+        </div>
+        ${dcClaimed
+          ? `<button class="vb-claim-ad-btn claimed" disabled><i class="fa-solid fa-check"></i> Claimed Today</button>`
+          : engState.bonusQueue?.dailyCreatorReady
+            ? `<button class="vb-claim-ad-btn ready" onclick="window.vbClaimBonusItem('daily_creator')"><i class="fa-solid fa-film"></i> Watch Ad &amp; Claim +100</button>`
+            : `<button class="vb-claim-ad-btn locked" disabled>Complete Today's Uploads</button>`}
+      </div>
+
+      <div class="vb-bonus-card ${window._vbWeeklyMissionReady ? 'is-ready' : ''}">
+        <div class="vb-bonus-top">
+          <div class="vb-bonus-ico" style="background:#eff6ff;color:#2563eb;"><i class="fa-solid fa-trophy"></i></div>
+          <div class="vb-bonus-info"><div class="vb-bonus-title">4. Weekly Challenge Bonus</div><div class="vb-bonus-sub">7 Stories + 3 Posts + 2 Reels</div></div>
+          <div class="vb-bonus-reward">+3,000 🪙</div>
+        </div>
+        <button class="vb-claim-ad-btn ${window._vbWeeklyMissionReady ? 'ready' : 'locked'}" onclick="window.switchUwTab('tasks')"><i class="fa-solid fa-arrow-right"></i> ${window._vbWeeklyMissionReady ? 'Claim in Tasks' : 'View Weekly Progress'}</button>
+      </div>
+
+      <div class="vb-bonus-card ${((vStatus === 'white' || vStatus === 'blue') && !vClaimed) ? 'is-ready' : ''}">
+        <div class="vb-bonus-top">
+          <div class="vb-bonus-ico" style="background:#ecfdf5;color:#059669;"><i class="fa-solid fa-certificate"></i></div>
+          <div class="vb-bonus-info"><div class="vb-bonus-title">5. Monthly Verified Bonus</div><div class="vb-bonus-sub">White: 10K 🪙 • Blue: 50K 🪙 / month</div></div>
+          <div class="vb-bonus-reward">${vStatus === 'blue' ? '50K 🪙' : '10K 🪙'}</div>
+        </div>
+        ${(vStatus === 'white' || vStatus === 'blue')
+          ? (vClaimed
+              ? `<button class="vb-claim-ad-btn claimed" disabled><i class="fa-solid fa-check"></i> Claimed This Month</button>`
+              : `<button class="vb-claim-ad-btn ready" onclick="window.vbClaimBonusItem('monthly_verify')"><i class="fa-solid fa-film"></i> Watch Ad &amp; Claim Monthly</button>`)
+          : `<button class="vb-claim-ad-btn ready" onclick="window.openVerificationModal()"><i class="fa-solid fa-certificate"></i> Apply for Verification</button>`}
+      </div>`;
+  }
+
+  function renderExtraTabUI() {
+    ensureMidnightRollover();
+    const cBox = document.getElementById('vb-daily-carryover-box');
+    if (cBox) {
+      if (engState.pendingClaims && engState.pendingClaims.length > 0) {
+        cBox.className = 'vb-carryover-box';
+        cBox.innerHTML = `
+          <div class="vb-carryover-title"><i class="fa-solid fa-shield-halved"></i> Unclaimed Rewards (Saved)</div>
+          ${engState.pendingClaims.map(p => `
+            <div class="vb-carryover-row">
+              <div><b style="font-size:12.5px;">${esc(p.title)}</b><div style="font-size:10.5px;color:#7d715c;">+${p.coins} 🪙 • Saved</div></div>
+              <button type="button" class="vb-cm-claim-btn ready" onclick="window.vbClaimCarryoverReward('${esc(p.uidKey)}')"><i class="fa-solid fa-film"></i> Claim</button>
+            </div>`).join('')}`;
+      } else {
+        cBox.className = 'hidden';
+        cBox.innerHTML = '';
+      }
+    }
+
+    const list = document.getElementById('vb-daily-engagement-list');
+    if (list) {
+      list.innerHTML = DAILY_ENG_TASKS.map(t => {
+        const raw = Number(engState.counts?.[t.cat] || 0);
+        const cur = Math.min(raw, t.target);
+        const pct = Math.min(100, Math.round((cur / t.target) * 100));
+        const claimed = !!engState.claimedToday?.[t.id];
+        const ready = !claimed && raw >= t.target;
+        const cls = claimed ? 'is-claimed' : (ready ? 'is-ready' : '');
+        const btn = claimed
+          ? `<button type="button" class="vb-cm-claim-btn claimed" disabled><i class="fa-solid fa-check"></i> Claimed</button>`
+          : ready
+            ? `<button type="button" class="vb-cm-claim-btn ready" onclick="window.vbClaimDailyEngTask('${t.id}')"><i class="fa-solid fa-film"></i> Claim +${t.coins}</button>`
+            : `<button type="button" class="vb-cm-claim-btn in-progress" disabled>${cur}/${t.target}</button>`;
+        return `
+          <div class="vb-cm-item ${cls}">
+            <div class="vb-cm-item-top">
+              <div class="vb-cm-ico reel"><i class="fa-solid ${t.icon}"></i></div>
+              <div class="vb-cm-info">
+                <div class="vb-cm-name">${t.title}</div>
+                <div class="vb-cm-prog-text">${cur} / ${t.target} ${t.unit}</div>
+              </div>
+              <div class="vb-cm-reward"><div class="rs">+${t.coins}</div><div class="cn">Coins</div></div>
+            </div>
+            <div class="vb-cm-bar"><div class="vb-cm-fill" style="width:${pct}%"></div></div>
+            <div class="vb-cm-foot"><span class="vb-cm-countdown" style="color:#7d715c;">${claimed ? 'Completed' : (ready ? 'Ready to claim' : `${t.target - cur} left`)}</span>${btn}</div>
+          </div>`;
+      }).join('');
+    }
+
+    const claimWrap = document.getElementById('vb-daily-bonus-claim-wrap');
+    if (claimWrap) {
+      const tk = todayLocalKey();
+      if (engState.bonusQueue?.dailyCreatorClaimedDate === tk) {
+        claimWrap.innerHTML = `<button type="button" class="vb-claim-ad-btn claimed" disabled><i class="fa-solid fa-check"></i> Claimed +100 🪙</button>`;
+      } else if (engState.bonusQueue?.dailyCreatorReady) {
+        claimWrap.innerHTML = `<button type="button" class="vb-claim-ad-btn ready" onclick="window.vbClaimBonusItem('daily_creator')"><i class="fa-solid fa-film"></i> Watch Ad &amp; Claim +100 🪙</button>`;
+      } else {
+        claimWrap.innerHTML = '';
+      }
+    }
+    const postRow = document.getElementById('vb-extra-post-limit-row');
+    if (postRow && currentUser) {
+      const todayStr = new Date().toDateString();
+      let cnt = 0;
+      (window.allPosts || allPosts || []).forEach(p => {
+        if (p.uid === currentUser.uid && p.timestamp) {
+          const ps = p.timestamp.toMillis ? new Date(p.timestamp.toMillis()).toDateString() : new Date(p.timestamp).toDateString();
+          if (ps === todayStr) cnt++;
+        }
+      });
+      const lim = 3 + (window.vbExtraPostsToday || 0);
+      postRow.innerHTML = `<span>Today's Posts: <b>${cnt}/${lim}</b></span><button type="button" class="vb-cm-claim-btn ready" style="padding:6px 11px;font-size:11px;" onclick="window.vbPromptExtraPostAd()"><i class="fa-solid fa-plus"></i> +1 Post</button>`;
+    }
+  }
+
+  function startMidnightCountdown() {
+    if (midnightTimer) clearInterval(midnightTimer);
+    midnightTimer = setInterval(() => {
+      if (ensureMidnightRollover()) {
+        renderExtraTabUI();
+        renderBonusHubUI();
+      }
+      const el = document.getElementById('vb-eng-reset-timer');
+      if (!el) return;
+      const now = new Date();
+      const nextMid = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 0);
+      const sec = Math.max(0, Math.floor((nextMid.getTime() - now.getTime()) / 1000));
+      const h = String(Math.floor(sec / 3600)).padStart(2, '0');
+      const m = String(Math.floor((sec % 3600) / 60)).padStart(2, '0');
+      const s = String(sec % 60).padStart(2, '0');
+      el.textContent = `${h}:${m}:${s}`;
+    }, 1000);
+  }
+
+  /* =========================================================
+     7. COMPACT 4-TAB WALLET NAVIGATION & CLEAN AD CALLBACKS
+     ========================================================= */
+  window.switchUwTab = (tabName) => {
+    const target = (tabName === 'history') ? 'dash' : tabName;
+    document.querySelectorAll('.uw-pill').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.uw-tab-content').forEach(c => c.classList.remove('active'));
+    document.getElementById(`pill-${target}`)?.classList.add('active');
+    document.getElementById(`uw-tab-${target}`)?.classList.add('active');
+    const wb = document.getElementById('uw-withdraw-box');
+    if (wb) wb.style.display = (target === 'dash') ? 'block' : 'none';
+
+    if (target === 'dash') {
+      if (typeof window.loadHistory === 'function') window.loadHistory();
+      if (typeof window.vbRenderLiveWithdrawalTracking === 'function') window.vbRenderLiveWithdrawalTracking();
+      if (tabName === 'history') {
+        setTimeout(() => document.getElementById('vb-wallet-history-section')?.scrollIntoView({ behavior: 'smooth' }), 180);
+      }
+    } else if (target === 'tasks') {
+      if (typeof window.vbLoadCreatorMilestones === 'function') window.vbLoadCreatorMilestones();
+      if (typeof window.vbLoadWeeklyMission === 'function') window.vbLoadWeeklyMission();
+    } else if (target === 'bonus') {
+      renderBonusHubUI();
+    } else if (target === 'extra') {
+      renderExtraTabUI();
+    }
+  };
+
+  window.openWeeklyMissionShortcut = () => {
+    if (typeof window.openUltraWallet === 'function') {
+      window.openUltraWallet();
+      window.switchUwTab('extra');
+    }
+  };
+
+  const prevOnUnityAdResult = window.onUnityAdResult;
+  window.onUnityAdResult = async (adType, reason, status) => {
+    if (adType === 'rewarded' && reason === 'vb_claim') {
+      const job = pendingAdClaim;
+      pendingAdClaim = null;
+      if (status === 'completed' && job && typeof job.onComplete === 'function') {
+        await job.onComplete();
+      } else if (status === 'skipped') {
+        window.showToast('Watch the full ad to claim your reward.');
+      }
+      return;
+    }
+    if (adType === 'rewarded' && status !== 'completed' && status !== 'skipped') {
+      return;
+    }
+    if (typeof prevOnUnityAdResult === 'function') {
+      return prevOnUnityAdResult(adType, reason, status);
+    }
+  };
+
+  /* =========================================================
+     8. HOOK LIKES, COMMENTS, SHARES & OFFLINE SAVES
+     ========================================================= */
+  if (typeof window.togglePostLike === 'function') {
+    const _orig = window.togglePostLike;
+    window.togglePostLike = async (postId, ownerUid, isCurrentlyLiked) => {
+      await _orig(postId, ownerUid, isCurrentlyLiked);
+      if (!isCurrentlyLiked) markEngagedForever('post', postId);
+    };
+  }
+  if (typeof window.toggleReelLike === 'function') {
+    const _orig = window.toggleReelLike;
+    window.toggleReelLike = (reelId, btn) => {
+      const wasLiked = btn?.querySelector('i')?.classList.contains('fa-solid');
+      _orig(reelId, btn);
+      if (!wasLiked) markEngagedForever('reel', reelId);
+    };
+  }
+  if (typeof window.vbSubmitPostComment === 'function') {
+    const _orig = window.vbSubmitPostComment;
+    window.vbSubmitPostComment = async () => {
+      const inp = document.getElementById('new-comment-text');
+      const hasTxt = !!inp?.value?.trim();
+      const pid = document.querySelector('#comments-modal')?.dataset?.postId;
+      await _orig();
+      if (hasTxt) {
+        if (pid) markEngagedForever('post', pid);
+        window.vbRecordDailyEngagement('comment');
+      }
+    };
+  }
+  if (typeof window.vbSubmitReelComment === 'function') {
+    const _orig = window.vbSubmitReelComment;
+    window.vbSubmitReelComment = async () => {
+      const inp = document.getElementById('new-reel-comment-text');
+      const hasTxt = !!inp?.value?.trim();
+      const rid = window.currentReelId;
+      await _orig();
+      if (hasTxt) {
+        if (rid) markEngagedForever('reel', rid);
+        window.vbRecordDailyEngagement('comment');
+      }
+    };
+    window.postReelComment = window.vbSubmitReelComment;
+  }
+  if (typeof window.sendSharedPost === 'function') {
+    const _orig = window.sendSharedPost;
+    window.sendSharedPost = async (tUid) => {
+      await _orig(tUid);
+      window.vbRecordDailyEngagement('share');
+    };
+  }
+  if (typeof window.vbShareLink === 'function') {
+    const _orig = window.vbShareLink;
+    window.vbShareLink = async (title, text) => {
+      await _orig(title, text);
+      window.vbRecordDailyEngagement('share');
+    };
+  }
+  if (window.vbOffline && typeof window.vbOffline.saveVideo === 'function') {
+    const _origSave = window.vbOffline.saveVideo.bind(window.vbOffline);
+    window.vbOffline.saveVideo = async (meta) => {
+      const mType = meta?.mediaType || 'reel';
+      const mId = meta?.mediaId;
+      const hadBefore = (mId && window.vbOffline.isSaved) ? window.vbOffline.isSaved(mType, mId) : false;
+      await _origSave(meta);
+      const hasNow = (mId && window.vbOffline.isSaved) ? window.vbOffline.isSaved(mType, mId) : false;
+      if (!hadBefore && hasNow) window.vbRecordDailyEngagement('offlineSave');
+    };
+  }
+
+  onAuthStateChanged(auth, (user) => {
+    if (user) {
+      loadFeedPrefs(user.uid);
+      loadEngState(user);
+      startMidnightCountdown();
+      setTimeout(() => {
+        myLevelV4 = window.vbGetUserLevelInfo(user.uid).level;
+        window.vbRenderProfileLevelUI();
+      }, 1000);
+    } else {
+      engagedSet = new Set();
+      seenSet = new Set();
+      if (midnightTimer) { clearInterval(midnightTimer); midnightTimer = null; }
+    }
+  });
+})();
+// =========================================================================
+// VIBELY V4.1 SHORTCUT CHAIN-OVERRIDE
+// 1. Force Update Lock for Old APK -> Redirects to New V1.01 APK Download
+// 2. Withdraw & KYC Fix: Smart 20-Ad Flow + Auto-Filled Level Limit & Fee
+// =========================================================================
+(function initVibelyV41ForceUpdateAndWithdrawFix() {
+  const REQUIRED_APK_TAG = 'VibelyAPK/1.01';
+  const APK_DOWNLOAD_URL = 'https://github.com/ffgaming7866686-commits/Insta-Story-/releases/download/V1.01/Vibely.apk';
+
+  /* =========================================================
+     PART 1: FORCE UPDATE LOCK (OLD APK -> NEW V1.01 APK)
+     ========================================================= */
+  const isNewApk =
+    (navigator.userAgent || '').indexOf(REQUIRED_APK_TAG) !== -1 ||
+    (location.search || '').indexOf('vb_apk=101') !== -1;
+
+  function renderForceUpdateScreen() {
+    if (document.getElementById('vb-force-update-screen')) return;
+    if (typeof window.vbStopAllMedia === 'function') window.vbStopAllMedia(null);
+
+    const sp = document.getElementById('splash-screen');
+    if (sp) sp.style.display = 'none';
+
+    const style = document.createElement('style');
+    style.id = 'vb-force-update-style';
+    style.textContent = `
+      #vb-force-update-screen{
+        position:fixed;inset:0;width:100vw;height:100dvh;z-index:2147483647;
+        background:radial-gradient(circle at 50% 25%,#2d210b 0%,#140f07 58%,#080603 100%);
+        display:flex;align-items:center;justify-content:center;padding:22px;text-align:center;
+        font-family:'Poppins',sans-serif;overscroll-behavior:none;touch-action:none;
+      }
+      .vb-fu-card{
+        width:100%;max-width:355px;padding:30px 22px 24px;border-radius:26px;
+        background:linear-gradient(180deg,rgba(38,28,12,.97) 0%,rgba(16,12,6,.99) 100%);
+        border:1.5px solid rgba(246,220,122,.52);
+        box-shadow:0 24px 64px rgba(0,0,0,.75),0 0 36px rgba(212,175,55,.22);
+      }
+      .vb-fu-icon{
+        width:74px;height:74px;margin:0 auto 18px;border-radius:50%;
+        background:linear-gradient(145deg,#2c200b,#110c05);
+        border:1.5px solid rgba(246,220,122,.68);
+        display:flex;align-items:center;justify-content:center;
+        color:#f6dc7a;font-size:30px;box-shadow:inset 0 0 18px rgba(212,175,55,.25);
+      }
+      .vb-fu-badge{
+        display:inline-block;padding:4px 12px;border-radius:999px;margin-bottom:10px;
+        background:rgba(212,175,55,.16);border:1px solid rgba(246,220,122,.42);
+        color:#f7df85;font-size:10.5px;font-weight:700;letter-spacing:.7px;
+      }
+      .vb-fu-title{font-size:21px;font-weight:800;color:#fff4cc;margin-bottom:8px;}
+      .vb-fu-desc{font-size:13px;color:#e5d8b8;line-height:1.6;margin-bottom:14px;}
+      .vb-fu-note{
+        font-size:11.5px;color:#f6dc7a;line-height:1.5;margin-bottom:18px;
+        background:rgba(246,220,122,.08);border:1px dashed rgba(246,220,122,.35);
+        border-radius:12px;padding:9px 11px;
+      }
+      .vb-fu-btn{
+        display:flex;align-items:center;justify-content:center;gap:8px;
+        width:100%;padding:14px 16px;border-radius:14px;border:none;text-decoration:none;
+        background:linear-gradient(125deg,#a67c00 0%,#d4af37 48%,#f7df85 70%,#b8860b 100%);
+        color:#1f1606;font-size:14.5px;font-weight:800;cursor:pointer;
+        box-shadow:0 10px 26px rgba(184,134,11,.38);
+      }
+      .vb-fu-btn:active{transform:scale(.97);}
+      .vb-fu-copy{
+        margin-top:10px;width:100%;padding:10px 14px;border-radius:12px;
+        border:1px solid rgba(246,220,122,.34);background:rgba(255,255,255,.05);
+        color:#d9c27d;font-size:12px;font-weight:600;cursor:pointer;
+      }
+    `;
+    document.head.appendChild(style);
+
+    const wrap = document.createElement('div');
+    wrap.id = 'vb-force-update-screen';
+    wrap.setAttribute('role', 'alertdialog');
+    wrap.setAttribute('aria-modal', 'true');
+    wrap.innerHTML = `
+      <div class="vb-fu-card">
+        <div class="vb-fu-icon"><i class="fa-solid fa-cloud-arrow-down"></i></div>
+        <div class="vb-fu-badge">NEW VERSION V1.01 AVAILABLE</div>
+        <div class="vb-fu-title">Update Required</div>
+        <div class="vb-fu-desc">
+          This old version of Vibely is no longer supported. Please download and install the latest version to continue using the app.
+        </div>
+        <div class="vb-fu-note">
+          <i class="fa-solid fa-shield-halved"></i>
+          Your account, posts &amp; coins are safe. If installation fails, uninstall the old app first and install the new APK.
+        </div>
+        <a id="vb-fu-download-btn" class="vb-fu-btn" href="${APK_DOWNLOAD_URL}" target="_blank" rel="noopener noreferrer">
+          <i class="fa-solid fa-download"></i> Update Now (Download APK)
+        </a>
+        <button type="button" id="vb-fu-copy-btn" class="vb-fu-copy">
+          <i class="fa-regular fa-copy"></i> Copy Download Link
+        </button>
+      </div>
+    `;
+    document.body.appendChild(wrap);
+
+    const dlBtn = document.getElementById('vb-fu-download-btn');
+    if (dlBtn) {
+      dlBtn.addEventListener('click', () => {
+        try { window.location.href = APK_DOWNLOAD_URL; } catch (e) {}
+      });
+    }
+    const copyBtn = document.getElementById('vb-fu-copy-btn');
+    if (copyBtn) {
+      copyBtn.addEventListener('click', () => {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(APK_DOWNLOAD_URL).then(() => {
+            copyBtn.innerHTML = '<i class="fa-solid fa-check"></i> Link Copied! Paste in Chrome';
+          }).catch(() => {});
+        } else {
+          copyBtn.textContent = APK_DOWNLOAD_URL;
+        }
+      });
+    }
+  }
+
+  if (!isNewApk) {
+    renderForceUpdateScreen();
+    new MutationObserver(() => {
+      if (!document.getElementById('vb-force-update-screen')) renderForceUpdateScreen();
+    }).observe(document.body, { childList: true });
+    return;
+  }
+
+  /* =========================================================
+     PART 2: WITHDRAW & KYC FLOW FIX
+     - 20 Ads Unlock now auto-fills Level Limit, Amount, Hint & 10% Fee
+     - Bottom "Withdraw via UPI" button guides directly to 20-Ad Unlock
+       when 15-Day Story Streak is incomplete
+     ========================================================= */
+  const REQUIRED_STREAK = 15;
+  const ADS_TARGET = 20;
+
+  function readWithdrawAdsState(uid) {
+    let count = 0, unlocked = false;
+    if (uid) {
+      try {
+        const parsed = JSON.parse(localStorage.getItem(`vb_wd_ads_${uid}`) || 'null');
+        if (parsed) {
+          count = Math.min(ADS_TARGET, Number(parsed.count || 0));
+          unlocked = !!parsed.unlocked || count >= ADS_TARGET;
+        }
+      } catch (e) {}
+    }
+    // Cross-device sync check via rendered Unity/Start.io card
+    const altBox = document.getElementById('vb-unity-withdraw-alt');
+    if (!unlocked && altBox && altBox.textContent.indexOf('1 Withdraw Ready') !== -1) {
+      unlocked = true;
+      count = ADS_TARGET;
+    }
+    return { count, unlocked };
+  }
+
+  async function openPreparedKycModal(user, bypassStreak) {
+    const lvl = typeof window.vbGetUserLevelInfo === 'function'
+      ? window.vbGetUserLevelInfo(user.uid)
+      : { level: 1, name: 'Starter', icon: 'fa-seedling', minWithdraw: 5, maxWithdraw: 100, limitLabel: 'Up to ₹100' };
+
+    const uSnap = await getDoc(doc(db, 'users', user.uid));
+    const coins = uSnap.exists() ? Number(uSnap.data()?.walletBalance || 0) : 0;
+    if (typeof window.vbSyncWalletBalance === 'function') window.vbSyncWalletBalance(coins);
+    const availINR = Math.floor((coins / 100) * 100) / 100;
+
+    if (availINR < lvl.minWithdraw) {
+      window.showToast(`Level ${lvl.level} minimum withdrawal is ₹${lvl.minWithdraw}. Available: ₹${availINR.toFixed(2)}.`);
+      return;
+    }
+
+    const activeSnap = await getDocs(query(collection(db, 'withdraw_requests'), where('uid', '==', user.uid)));
+    const hasUnpaid = activeSnap.docs.some(d => ['Pending', 'Processing', 'In Progress'].includes(d.data()?.status || 'Pending'));
+    if (hasUnpaid) {
+      window.showToast('You already have an active withdrawal. Please wait until it is Paid.');
+      document.getElementById('vb-live-withdraw-tracker')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
+
+    const maxAllowed = lvl.maxWithdraw === Infinity ? availINR : Math.min(availINR, lvl.maxWithdraw);
+    const pill = document.getElementById('vb-withdraw-limit-pill');
+    const amtInput = document.getElementById('withdraw-amount');
+    const hint = document.getElementById('vb-withdraw-amount-hint');
+
+    if (pill) {
+      const modeTag = bypassStreak ? ' • <b>20 Ads Unlocked ✓</b>' : '';
+      pill.innerHTML = `<i class="fa-solid ${lvl.icon}"></i> <b>Level ${lvl.level} (${lvl.name})</b> • Limit: <b>${lvl.limitLabel}</b>${modeTag}<br>Available: <b>₹${availINR.toFixed(2)}</b> (${coins.toLocaleString()} Coins)`;
+    }
+    if (amtInput) {
+      amtInput.min = String(lvl.minWithdraw);
+      amtInput.max = String(Math.floor(maxAllowed));
+      amtInput.value = String(Math.floor(maxAllowed));
+    }
+    if (hint) {
+      hint.textContent = lvl.maxWithdraw === Infinity
+        ? `Enter ₹${lvl.minWithdraw} or more (up to ₹${Math.floor(availINR)} available).`
+        : `Enter between ₹${lvl.minWithdraw} and ₹${Math.floor(maxAllowed)} (Level ${lvl.level} limit).`;
+    }
+
+    window.vbBypassStreakForWithdraw = !!bypassStreak;
+    if (typeof window.vbUpdateWithdrawFeePreview === 'function') window.vbUpdateWithdrawFeePreview();
+    document.getElementById('withdraw-kyc-modal')?.classList.remove('hidden');
+  }
+
+  // Fix 1: 20 Ads Unlock now fills Level Limit Pill, Amount, Hint & 10% Fee Preview automatically
+  window.vbUseAdUnlockedWithdraw = async () => {
+    const user = auth.currentUser;
+    if (!user) return;
+    const adSt = readWithdrawAdsState(user.uid);
+    if (!adSt.unlocked) {
+      window.showToast(`Watch ${ADS_TARGET - adSt.count} more ads to unlock instant withdraw.`);
+      return;
+    }
+    try {
+      await openPreparedKycModal(user, true);
+    } catch (e) {
+      window.showToast('Could not open withdrawal form. Try again.');
+    }
+  };
+
+  // Fix 2: Bottom Withdraw Button seamlessly guides <15-day streak users straight to 20-Ad Unlock
+  window.requestWithdraw = async () => {
+    const user = auth.currentUser;
+    if (!user) return;
+    const adSt = readWithdrawAdsState(user.uid);
+    const streak = typeof window.vbGetCurrentStoryStreak === 'function' ? window.vbGetCurrentStoryStreak() : 0;
+
+    if (adSt.unlocked) {
+      try { await openPreparedKycModal(user, true); }
+      catch (e) { window.showToast('Could not open withdrawal form. Try again.'); }
+      return;
+    }
+
+    if (streak >= REQUIRED_STREAK) {
+      try { await openPreparedKycModal(user, false); }
+      catch (e) { window.showToast('Could not open withdrawal form. Try again.'); }
+      return;
+    }
+
+    document.getElementById('vb-unity-withdraw-alt')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    if (typeof window.openProConfirm === 'function') {
+      window.openProConfirm(
+        `15-Day Story Streak needed (${streak}/15). Watch 20 short ads instead to unlock Instant Withdraw? (${adSt.count}/20 done)`,
+        () => {
+          if (typeof window.vbWatchWithdrawAd === 'function') window.vbWatchWithdrawAd();
+        }
+      );
+    } else if (typeof window.vbWatchWithdrawAd === 'function') {
+      window.vbWatchWithdrawAd();
+    }
+  };
+
+  // Sync bottom Withdraw button state when 20 ads are completed
+  const origRefreshElig = window.vbRefreshWalletEligibilityUI;
+  window.vbRefreshWalletEligibilityUI = () => {
+    if (typeof origRefreshElig === 'function') origRefreshElig();
+    const user = auth.currentUser;
+    if (!user) return;
+    const adSt = readWithdrawAdsState(user.uid);
+    const mainBtn = document.getElementById('vb-main-withdraw-btn');
+    if (mainBtn && adSt.unlocked && mainBtn.textContent.indexOf('Track Live') === -1) {
+      mainBtn.classList.remove('is-locked');
+      mainBtn.innerHTML = '<i class="fa-solid fa-unlock-keyhole"></i> Withdraw via UPI (20 Ads Ready)';
+    }
+  };
 })();
