@@ -3809,3 +3809,432 @@ body.vb-dark-mode .vb-wd-fee-card{
 body.vb-dark-mode .vb-wd-fee-notice{color:#f6dc7a !important;}
 body.vb-dark-mode .vb-wd-fee-row{color:#e2d6bc !important;}
 body.vb-dark-mode .vb-wd-track-grid{background:rgba(255,255,255,.04) !important;}
+/* =========================================================
+   VIBELY V4 FINAL UPGRADE — FULLSCREEN UPLOAD STUDIO,
+   COMPACT 4-TAB WALLET, DAILY EXTRA REWARDS & SMOOTH REELS
+   ========================================================= */
+
+/* 1. Hide Default Browser Video Play Icon & Polish Thumbnails */
+video::-webkit-media-controls-start-playback-button,
+video::-webkit-media-controls-overlay-play-button{
+  display:none !important;
+  -webkit-appearance:none !important;
+  opacity:0 !important;
+}
+.home-reel-video,
+.reel-video{
+  background:radial-gradient(circle at 50% 40%, #1d160b 0%, #09080c 100%) !important;
+}
+.vb-ig-buffer{
+  background:transparent !important;
+}
+.vb-ig-ring{
+  width:34px !important;
+  height:34px !important;
+  border-width:2.5px !important;
+  opacity:.82;
+}
+
+/* 2. Full-Screen Native Upload Studio (No Cramped Popup) */
+#preview-modal.vb-fullscreen-studio{
+  padding:0 !important;
+  align-items:stretch !important;
+  justify-content:stretch !important;
+  background:#0c0a07 !important;
+  backdrop-filter:none !important;
+  z-index:2147482500 !important;
+}
+.vb-studio-shell{
+  width:100vw;
+  height:100dvh;
+  max-width:none !important;
+  max-height:none !important;
+  border-radius:0 !important;
+  padding:0 !important;
+  background:#0e0b07;
+  color:#f5ebd6;
+  display:flex;
+  flex-direction:column;
+  overflow:hidden;
+}
+.vb-studio-topbar{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  padding:calc(env(safe-area-inset-top, 0px) + 10px) 14px 10px;
+  background:#15110a;
+  border-bottom:1px solid rgba(212,175,55,.24);
+  flex-shrink:0;
+}
+.vb-studio-back-btn{
+  width:38px;
+  height:38px;
+  border-radius:50%;
+  border:1px solid rgba(246,220,122,.35);
+  background:rgba(255,255,255,.07);
+  color:#f8e391;
+  font-size:16px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  cursor:pointer;
+}
+.vb-studio-title{
+  font-size:15.5px;
+  font-weight:700;
+  color:#f8e391;
+  letter-spacing:.3px;
+}
+.vb-studio-pub-mini{
+  padding:8px 16px;
+  border-radius:999px;
+  border:none;
+  background:var(--gold-gradient);
+  color:#1f1606;
+  font-size:12.5px;
+  font-weight:800;
+  cursor:pointer;
+}
+.vb-studio-stage{
+  flex:1;
+  min-height:0;
+  background:#060504;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  overflow:hidden;
+  padding:8px;
+}
+.vb-studio-media{
+  width:100% !important;
+  height:100% !important;
+  max-height:100% !important;
+  margin:0 !important;
+  border-radius:14px !important;
+  background:#060504 !important;
+}
+.vb-studio-media img,
+.vb-studio-media video{
+  width:100% !important;
+  height:100% !important;
+  max-height:100% !important;
+  object-fit:contain !important;
+}
+.vb-studio-controls{
+  flex-shrink:0;
+  background:#16110a;
+  border-top:1px solid rgba(212,175,55,.26);
+  padding:12px 14px calc(14px + env(safe-area-inset-bottom, 0px));
+  display:flex;
+  flex-direction:column;
+  gap:10px;
+  max-height:42dvh;
+  overflow-y:auto;
+}
+.vb-studio-tool-row{
+  display:flex;
+  gap:8px;
+}
+.vb-studio-music-btn{
+  flex:1;
+  padding:10px 14px;
+  border-radius:12px;
+  border:1px dashed rgba(246,220,122,.48);
+  background:rgba(212,175,55,.1);
+  color:#f8e391;
+  font-size:13px;
+  font-weight:700;
+  cursor:pointer;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:8px;
+}
+.vb-studio-caption{
+  width:100%;
+  padding:12px 14px;
+  border-radius:12px;
+  border:1px solid rgba(212,175,55,.35) !important;
+  background:#221a0f !important;
+  color:#f5ebd6 !important;
+  font-size:13.5px;
+  outline:none;
+}
+.vb-studio-publish-btn{
+  padding:13px !important;
+  border-radius:14px !important;
+}
+
+/* Full-screen support for Music & Photo Crop modals during upload */
+.modal-overlay.vb-fullscreen-sheet{
+  padding:0 !important;
+  align-items:stretch !important;
+  justify-content:stretch !important;
+}
+.modal-overlay.vb-fullscreen-sheet .modal-content{
+  width:100vw !important;
+  max-width:none !important;
+  height:100dvh !important;
+  max-height:100dvh !important;
+  border-radius:0 !important;
+  padding-top:calc(env(safe-area-inset-top, 0px) + 18px) !important;
+  padding-bottom:calc(env(safe-area-inset-bottom, 0px) + 18px) !important;
+}
+
+/* 3. Compact 4-Tab Wallet & Header Actions */
+.uw-header-actions{
+  display:flex;
+  align-items:center;
+  gap:8px;
+}
+.uw-info-btn{
+  width:38px;
+  height:38px;
+  border-radius:50%;
+  border:1px solid rgba(212,175,55,.35);
+  background:#fdf7e3;
+  color:#996515;
+  font-size:16px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  cursor:pointer;
+}
+.uw-pills-4 .uw-pill{
+  padding:10px 4px !important;
+  font-size:12.5px !important;
+  white-space:nowrap;
+}
+.uw-body{
+  padding:16px 16px 110px !important;
+}
+.uw-balance-card{
+  padding:24px 20px !important;
+  margin-bottom:16px !important;
+}
+.uw-bal-amount{
+  font-size:40px !important;
+  margin-bottom:10px !important;
+}
+.uw-stats-grid{
+  gap:12px !important;
+  margin-bottom:16px !important;
+}
+.uw-stat-box{
+  padding:14px !important;
+  border-radius:18px !important;
+}
+.vb-wallet-history-section{
+  margin-top:18px;
+}
+.vb-wh-head{
+  font-size:14px;
+  font-weight:800;
+  color:#1c1710;
+  margin-bottom:10px;
+  display:flex;
+  align-items:center;
+}
+
+/* 4. Bonus Hub & Extra Daily Engagement Cards */
+.vb-bonus-hub-list{
+  display:flex;
+  flex-direction:column;
+  gap:12px;
+}
+.vb-bonus-card{
+  background:#fff;
+  border:1.5px solid rgba(212,175,55,.34);
+  border-radius:18px;
+  padding:14px;
+  box-shadow:0 6px 18px rgba(153,101,21,.07);
+}
+.vb-bonus-card.is-ready{
+  border-color:#d4af37;
+  background:linear-gradient(145deg,#fffdf5,#fcf3d4);
+}
+.vb-bonus-top{
+  display:flex;
+  align-items:center;
+  gap:11px;
+  margin-bottom:10px;
+}
+.vb-bonus-ico{
+  width:42px;
+  height:42px;
+  border-radius:13px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  font-size:18px;
+  flex-shrink:0;
+}
+.vb-bonus-info{flex:1;min-width:0;}
+.vb-bonus-title{font-size:14px;font-weight:800;color:#1c1710;}
+.vb-bonus-sub{font-size:11.5px;color:#7d715c;margin-top:2px;}
+.vb-bonus-reward{
+  font-size:14px;
+  font-weight:900;
+  color:#996515;
+  background:#fdf6df;
+  border:1px solid rgba(212,175,55,.45);
+  padding:5px 10px;
+  border-radius:10px;
+  white-space:nowrap;
+}
+.vb-claim-ad-btn{
+  width:100%;
+  padding:10px 14px;
+  border-radius:12px;
+  border:none;
+  font-size:12.5px;
+  font-weight:800;
+  cursor:pointer;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:7px;
+  transition:transform .15s ease;
+}
+.vb-claim-ad-btn:active{transform:scale(.96);}
+.vb-claim-ad-btn.ready{
+  background:var(--gold-gradient);
+  color:#1f1606;
+  box-shadow:0 6px 16px rgba(184,134,11,.32);
+}
+.vb-claim-ad-btn.locked{
+  background:#f1ece0;
+  color:#7d715c;
+  cursor:default;
+}
+.vb-claim-ad-btn.claimed{
+  background:#dcfce7;
+  color:#15803d;
+  border:1px solid #86efac;
+  cursor:default;
+}
+
+/* Extra Daily Engagement Card & Carryover Banner */
+.vb-carryover-box{
+  background:linear-gradient(145deg,#fff8e1,#fce9b5);
+  border:1.5px solid #d4af37;
+  border-radius:18px;
+  padding:14px;
+  margin-bottom:14px;
+  box-shadow:0 8px 22px rgba(184,134,11,.18);
+}
+.vb-carryover-title{
+  font-size:13.5px;
+  font-weight:800;
+  color:#7a4e05;
+  margin-bottom:10px;
+  display:flex;
+  align-items:center;
+  gap:7px;
+}
+.vb-carryover-row{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  padding:9px 11px;
+  border-radius:12px;
+  background:rgba(255,255,255,.85);
+  margin-bottom:8px;
+}
+.vb-carryover-row:last-child{margin-bottom:0;}
+.vb-eng-card{
+  background:linear-gradient(160deg,#ffffff 0%,#fdf8e9 100%);
+  border:1.5px solid rgba(212,175,55,.48);
+  border-radius:20px;
+  padding:15px;
+  margin-bottom:14px;
+  box-shadow:0 10px 26px rgba(153,101,21,.09);
+}
+.vb-eng-head{
+  display:flex;
+  justify-content:space-between;
+  align-items:flex-start;
+  gap:10px;
+  margin-bottom:12px;
+}
+.vb-eng-reset-pill{
+  display:inline-flex;
+  align-items:center;
+  gap:5px;
+  padding:5px 10px;
+  border-radius:999px;
+  background:#1d1609;
+  color:#f6dc7a;
+  font-size:11px;
+  font-weight:800;
+  white-space:nowrap;
+  flex-shrink:0;
+}
+.vb-eng-list{
+  display:flex;
+  flex-direction:column;
+  gap:8px;
+}
+.vb-extra-post-card{
+  background:#fff;
+  border:1.5px solid rgba(212,175,55,.35);
+  border-radius:18px;
+  padding:15px;
+  box-shadow:0 6px 20px rgba(153,101,21,.06);
+}
+.vb-extra-post-limit-row{
+  margin-top:12px;
+  padding-top:10px;
+  border-top:1px dashed rgba(212,175,55,.35);
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  font-size:12px;
+  font-weight:700;
+  color:#5c4412;
+}
+.vb-widget-claim-dot{
+  position:absolute;
+  top:-3px;
+  right:-3px;
+  min-width:19px;
+  height:19px;
+  padding:0 5px;
+  border-radius:999px;
+  background:#10b981;
+  color:#fff;
+  font-size:10px;
+  font-weight:800;
+  line-height:19px;
+  text-align:center;
+  border:2px solid #1d1609;
+  display:none;
+}
+.vb-widget-claim-dot.show{display:block;animation:pulse 1.3s infinite;}
+
+/* Dark Mode for V4 Wallet & Bonus/Extra Cards */
+body.vb-dark-mode .uw-info-btn{background:#241c10;color:#f6dc7a;border-color:rgba(212,175,55,.35);}
+body.vb-dark-mode .vb-wh-head,
+body.vb-dark-mode .vb-bonus-title{color:#f5ebd6 !important;}
+body.vb-dark-mode .vb-bonus-card,
+body.vb-dark-mode .vb-eng-card,
+body.vb-dark-mode .vb-extra-post-card{
+  background:#1a140c !important;
+  border-color:rgba(212,175,55,.32) !important;
+}
+body.vb-dark-mode .vb-bonus-card.is-ready{
+  background:linear-gradient(145deg,#2a200f,#1c1509) !important;
+  border-color:#d4af37 !important;
+}
+body.vb-dark-mode .vb-bonus-sub,
+body.vb-dark-mode .vb-extra-post-limit-row{color:#c9bba0 !important;}
+body.vb-dark-mode .vb-bonus-reward{background:#2a2010;color:#f6dc7a;}
+body.vb-dark-mode .vb-carryover-box{
+  background:linear-gradient(145deg,#2c210b,#1b1407) !important;
+  border-color:#d4af37 !important;
+}
+body.vb-dark-mode .vb-carryover-title{color:#f6dc7a !important;}
+body.vb-dark-mode .vb-carryover-row{background:rgba(0,0,0,.35) !important;color:#f5ebd6 !important;}

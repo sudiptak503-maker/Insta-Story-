@@ -6,7 +6,7 @@
 // - Reduces Telegram / Cloudflare Worker bandwidth & repeat-load lag
 // =========================================================
 
-const SHELL_CACHE = 'vibely-shell-v3';
+const SHELL_CACHE = 'vibely-shell-v4';
 const VENDOR_CACHE = 'vibely-vendor-v1';
 const MEDIA_CACHE = 'vibely-media-cache-v1';
 const VIDEO_AUTO_CACHE = 'vibely-video-cache-v1';

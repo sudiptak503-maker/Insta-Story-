@@ -43,7 +43,7 @@
       </div>
     </div>
     <div id="offline-title" class="offline-title">No Internet Connection</div>
-    <p class="offline-msg-en">Your internet connection is turned off. Please enable Mobile Data or Wi-Fi to continue using Vibely.</p>
+    <p class="offline-msg-en">Turn on Mobile Data or Wi-Fi to continue.</p>
     <div id="offline-status-pill" class="offline-status-pill">
       <span class="offline-dot"></span>
       <span id="offline-status-text">Offline • Turn on internet</span>
@@ -168,7 +168,7 @@
 </div>
 <div class="explore-grid profile-grid hidden" id="explore-grid"></div>
 <div id="explore-default" style="padding:16px;">
-<p style="font-size:13px;color:#8892a6;text-align:center;padding:20px;">Search for users to discover posts and reels.</p>
+<p style="font-size:12.5px;color:#8892a6;text-align:center;padding:18px;">Search creators, posts &amp; reels</p>
 </div>
 </div>
 
@@ -609,49 +609,63 @@
 <!-- UPLOAD MENU -->
 <div id="upload-menu-modal" class="modal-overlay hidden" onclick="closeModals(event)">
 <div class="modal-content" onclick="event.stopPropagation()">
-<div class="modal-title">Create New</div>
-<button class="modal-option-btn" onclick="triggerFileSelect('post')"><i class="fa-solid fa-table-cells" style="color:#c59b27;"></i> Post (Photo only)</button>
-<button class="modal-option-btn" onclick="triggerFileSelect('story')"><i class="fa-solid fa-circle-notch" style="color:#c59b27;"></i> Story (Photo/Video)</button>
-<button class="modal-option-btn" onclick="window.triggerReelSelect()"><i class="fa-solid fa-film" style="color:#c59b27;"></i> Upload Reel (Video only)</button>
+<div class="modal-title">Create</div>
+<button class="modal-option-btn" onclick="triggerFileSelect('post')"><i class="fa-solid fa-table-cells" style="color:#c59b27;"></i> New Post</button>
+<button class="modal-option-btn" onclick="triggerFileSelect('story')"><i class="fa-solid fa-circle-notch" style="color:#c59b27;"></i> New Story</button>
+<button class="modal-option-btn" onclick="window.triggerReelSelect()"><i class="fa-solid fa-film" style="color:#c59b27;"></i> New Reel</button>
 <input type="file" id="mediaFile" accept="video/*,image/*" style="display:none;" onchange="showPreviewModal()">
 </div>
 </div>
 
-<!-- PREVIEW MODAL -->
-<div id="preview-modal" class="modal-overlay center hidden" onclick="closeModals(event)">
-<div class="modal-content" onclick="event.stopPropagation()">
-<div class="modal-title" id="preview-title">New Post</div>
-<div class="preview-container" id="preview-container"></div>
-<div id="vb-photo-filter-strip" class="vb-photo-filter-strip hidden"></div>
-<div id="vb-story-cf-toggle-wrap" class="vb-story-cf-toggle hidden">
-  <span style="font-size:12.5px;font-weight:600;display:flex;align-items:center;gap:6px;"><i class="fa-solid fa-star" style="color:#22c55e;"></i> Close Friends Only</span>
-  <label class="vb-switch">
-    <input type="checkbox" id="vb-story-cf-checkbox" onchange="window.vbStoryCloseFriendsOnly=this.checked;">
-    <span class="vb-slider"></span>
-  </label>
-</div>
-<div id="selected-music-container" style="display:none;" class="selected-music-badge">
-<div style="display:flex;align-items:center;gap:6px;overflow:hidden;">
-<i class="fas fa-music"></i> <span id="selected-music-name" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:180px;">Song Name</span>
-</div>
-<i class="fas fa-times-circle" style="cursor:pointer;font-size:16px;color:#ef4444;" onclick="removeSelectedMusic()"></i>
-</div>
-<button class="modal-option-btn" onclick="openMusicModal()" style="justify-content:center;border:1.5px dashed #cbd5e1;border-radius:12px;margin-bottom:16px;color:#1a1a2e;">
-<i class="fas fa-music" style="color:#c59b27;"></i> Add Music
-</button>
-<input type="text" class="edit-field" style="width:100%;padding:12px;margin-bottom:16px;" id="upload-caption" placeholder="Write a caption...">
-<button class="publish-btn" onclick="publishMedia()">Publish</button>
-</div>
+<!-- FULL-SCREEN UPLOAD STUDIO (NO POPUP) -->
+<div id="preview-modal" class="modal-overlay vb-fullscreen-studio hidden">
+  <div class="vb-studio-shell" onclick="event.stopPropagation()">
+    <div class="vb-studio-topbar">
+      <button type="button" class="vb-studio-back-btn" aria-label="Back" onclick="closeModals()">
+        <i class="fa-solid fa-arrow-left"></i>
+      </button>
+      <div class="vb-studio-title" id="preview-title">New Post</div>
+      <button type="button" class="vb-studio-pub-mini" onclick="publishMedia()">Publish</button>
+    </div>
+    <div class="vb-studio-stage">
+      <div class="preview-container vb-studio-media" id="preview-container"></div>
+    </div>
+    <div class="vb-studio-controls">
+      <div id="vb-photo-filter-strip" class="vb-photo-filter-strip hidden"></div>
+      <div id="vb-story-cf-toggle-wrap" class="vb-story-cf-toggle hidden">
+        <span style="font-size:12.5px;font-weight:600;display:flex;align-items:center;gap:6px;"><i class="fa-solid fa-star" style="color:#22c55e;"></i> Close Friends</span>
+        <label class="vb-switch">
+          <input type="checkbox" id="vb-story-cf-checkbox" onchange="window.vbStoryCloseFriendsOnly=this.checked;">
+          <span class="vb-slider"></span>
+        </label>
+      </div>
+      <div id="selected-music-container" style="display:none;" class="selected-music-badge">
+        <div style="display:flex;align-items:center;gap:6px;overflow:hidden;">
+          <i class="fas fa-music"></i> <span id="selected-music-name" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:210px;">Song Name</span>
+        </div>
+        <i class="fas fa-times-circle" style="cursor:pointer;font-size:16px;color:#ef4444;" onclick="removeSelectedMusic()"></i>
+      </div>
+      <div class="vb-studio-tool-row">
+        <button type="button" class="vb-studio-music-btn" onclick="openMusicModal()">
+          <i class="fas fa-music"></i> Add Music
+        </button>
+      </div>
+      <input type="text" class="vb-studio-caption" id="upload-caption" placeholder="Write a caption...">
+      <button type="button" class="publish-btn vb-studio-publish-btn" onclick="publishMedia()">
+        <i class="fa-solid fa-paper-plane" style="margin-right:6px;"></i> Publish Now
+      </button>
+    </div>
+  </div>
 </div>
 
 <!-- MUSIC MODAL -->
-<div id="music-modal" class="modal-overlay hidden" style="z-index:2200;" onclick="if(event.target===this) closeMusicModal()">
+<div id="music-modal" class="modal-overlay vb-fullscreen-sheet hidden" style="z-index:2147482680;" onclick="if(event.target===this) closeMusicModal()">
 <div class="modal-content music-modal-content" onclick="event.stopPropagation()">
 <div class="modal-title" style="display:flex;justify-content:space-between;align-items:center;">
 <span><i class="fas fa-music"></i> Cloud Music Library <small id="music-count-pill" style="font-size:11px;color:#996515;font-weight:600;margin-left:4px;"></small></span>
 <i class="fas fa-times" style="cursor:pointer;color:#8892a6;font-size:18px;" onclick="closeMusicModal()"></i>
 </div>
-<p style="font-size:11px;color:#8892a6;margin-bottom:12px;text-align:left;">Play to preview, then tap <b>Save</b> to attach audio to your photo/story.</p>
+
 <button class="modal-option-btn" onclick="document.getElementById('localAudioInput').click()" style="background:rgba(212,175,55,.08);color:#c59b27;justify-content:center;border-radius:12px;margin-bottom:16px;">
 <i class="fas fa-folder-open"></i> Use Your Own Audio
 </button>
@@ -664,7 +678,7 @@
 
 
 <!-- UNIVERSAL PHOTO & PROMOTION CROP MODAL -->
-<div id="photo-crop-modal" class="modal-overlay center hidden" onclick="if(event.target===this) closePhotoCropper()">
+<div id="photo-crop-modal" class="modal-overlay vb-fullscreen-sheet hidden" onclick="if(event.target===this) closePhotoCropper()">
 <div class="modal-content" onclick="event.stopPropagation()" style="max-width:370px;">
 <div class="modal-title" style="display:flex;justify-content:space-between;align-items:center;">
 <span id="photo-crop-title"><i class="fa-solid fa-crop-simple" style="color:#c59b27;margin-right:6px;"></i> Crop Photo</span>
@@ -858,226 +872,249 @@
   </div>
 </div>
 
-<!-- 100% FULL-SCREEN NATIVE WALLET PAGE -->
+<!-- 100% FULL-SCREEN NATIVE WALLET PAGE (COMPACT 4-TAB DESIGN) -->
 <div id="ultra-wallet-page">
-    
-    <!-- App-like Header -->
+
+    <!-- Clean App Header -->
     <div class="uw-header">
         <div class="uw-header-title">
-            <i class="fa-solid fa-wallet" style="color:#c59b27; font-size: 24px;"></i> Vibely Wallet
+            <i class="fa-solid fa-wallet" style="color:#c59b27; font-size: 22px;"></i> Wallet
         </div>
-        <div class="uw-close-btn" onclick="window.closeUltraWallet()">
-            <i class="fa-solid fa-chevron-down"></i>
+        <div class="uw-header-actions">
+            <button type="button" class="uw-info-btn" id="pill-about" aria-label="Wallet Rules" title="Rules" onclick="window.switchUwTab('about')">
+                <i class="fa-solid fa-circle-info"></i>
+            </button>
+            <div class="uw-close-btn" onclick="window.closeUltraWallet()">
+                <i class="fa-solid fa-chevron-down"></i>
+            </div>
         </div>
     </div>
 
-    <!-- Pill Tabs -->
+    <!-- 4 Compact Pill Tabs: Wallet | Tasks | Bonus | Extra -->
     <div class="uw-tabs-container">
-        <div class="uw-tabs-pills">
-            <div class="uw-pill active" id="pill-dash" onclick="window.switchUwTab('dash')">Overview</div>
-            <div class="uw-pill" id="pill-history" onclick="window.switchUwTab('history')">History</div>
-            <div class="uw-pill" id="pill-about" onclick="window.switchUwTab('about')">Rules</div>
+        <div class="uw-tabs-pills uw-pills-4">
+            <div class="uw-pill active" id="pill-dash" onclick="window.switchUwTab('dash')">Wallet</div>
+            <div class="uw-pill" id="pill-tasks" onclick="window.switchUwTab('tasks')">Tasks</div>
+            <div class="uw-pill" id="pill-bonus" onclick="window.switchUwTab('bonus')">Bonus</div>
+            <div class="uw-pill" id="pill-extra" onclick="window.switchUwTab('extra')">Extra</div>
         </div>
     </div>
 
     <!-- Scrollable Body -->
     <div class="uw-body">
-        
-        <!-- DASHBOARD TAB -->
+
+        <!-- 1. WALLET TAB: Balance + Withdraw + History ONLY -->
         <div id="uw-tab-dash" class="uw-tab-content active">
-            <!-- 3D Balance Card -->
             <div class="uw-balance-card">
                 <i class="fa-solid fa-coins uw-coin-bg"></i>
-                <div class="uw-bal-label">Total Available Balance</div>
+                <div class="uw-bal-label">Balance</div>
                 <div class="uw-bal-amount">
                     <span id="pw-balance">0</span>
-                    <i class="fa-solid fa-circle-check" style="font-size:24px; color:#fbbf24; filter:drop-shadow(0 2px 4px rgba(0,0,0,0.3));"></i>
+                    <i class="fa-solid fa-circle-check" style="font-size:22px; color:#fbbf24;"></i>
                 </div>
                 <div class="uw-inr-badge">
-                    <i class="fa-solid fa-indian-rupee-sign"></i> <span id="pw-inr">0.00</span> INR Value
+                    <i class="fa-solid fa-indian-rupee-sign"></i> <span id="pw-inr">0.00</span> INR
                 </div>
             </div>
 
-            <!-- Stats Grid -->
             <div class="uw-stats-grid">
                 <div class="uw-stat-box">
                     <div class="uw-stat-icon" style="background:#fffbeb; color:#f59e0b;"><i class="fa-solid fa-bolt"></i></div>
-                    <div class="lbl">Today's Earned</div>
+                    <div class="lbl">Today</div>
                     <div class="val"><span id="pw-daily">0</span> <span style="font-size:12px; color:#94a3b8; font-weight:600;">/ 1,000</span></div>
                 </div>
                 <div class="uw-stat-box">
                     <div class="uw-stat-icon" style="background:#f0fdf4; color:#10b981;"><i class="fa-solid fa-arrow-right-arrow-left"></i></div>
-                    <div class="lbl">Exchange Rate</div>
+                    <div class="lbl">Rate</div>
                     <div class="val">1K 🪙 = ₹10</div>
                 </div>
             </div>
 
-            <!-- LIVE ACTIVE WITHDRAWAL TRACKER (Auto-shown when a request exists) -->
+            <!-- Live Active Withdrawal Tracker -->
             <div id="vb-live-withdraw-tracker" class="hidden"></div>
 
-            <!-- WITHDRAWAL ELIGIBILITY CARD (15-Day Streak + Level Limit + 10% Fee) -->
+            <!-- Compact Withdrawal Eligibility (15-Day Streak + 20 Ads Alternative) -->
             <div id="vb-withdraw-eligibility-card" class="vb-wd-elig-card">
                 <div class="vb-wd-elig-head">
                     <div>
-                        <div class="vb-wd-elig-title"><i class="fa-solid fa-fire" style="color:#f59e0b;"></i> Withdrawal Eligibility</div>
-                        <div class="vb-wd-elig-sub" id="vb-wd-streak-sub">Maintain a 15-day consecutive Story Streak to unlock withdrawals</div>
+                        <div class="vb-wd-elig-title"><i class="fa-solid fa-fire" style="color:#f59e0b;"></i> Withdraw Unlock</div>
+                        <div class="vb-wd-elig-sub" id="vb-wd-streak-sub">15-day Story Streak required</div>
                     </div>
                     <span id="vb-wd-streak-badge" class="vb-wd-streak-badge locked">0 / 15 Days</span>
                 </div>
                 <div class="vb-wd-streak-bar"><div id="vb-wd-streak-fill" class="vb-wd-streak-fill" style="width:0%"></div></div>
                 <div class="vb-wd-elig-meta">
-                    <span id="vb-wd-level-badge"><i class="fa-solid fa-layer-group"></i> Level 1 • Limit: Up to ₹100</span>
-                    <span><i class="fa-solid fa-percent"></i> 10% Platform &amp; Server Fee</span>
+                    <span id="vb-wd-level-badge"><i class="fa-solid fa-layer-group"></i> Level 1 • Up to ₹100</span>
+                    <span><i class="fa-solid fa-percent"></i> 10% Fee</span>
                 </div>
             </div>
 
-            <div id="vb-daily-bonus-card" style="background:#fff;border:1px solid #f0e2b6;border-radius:18px;padding:16px;margin:16px 0;box-shadow:0 8px 24px rgba(70,55,160,.07)">
-                <div style="display:flex;justify-content:space-between;align-items:center;gap:10px">
-                    <div><div style="font-size:15px;font-weight:800;color:#27234f">Daily Creator Bonus</div><div style="font-size:12px;color:#7b7895;margin-top:4px">Upload 1 post + 1 reel + 1 story</div></div>
-                    <div style="font-size:19px;font-weight:900;color:#c59b27">+100 🪙</div>
+            <!-- Wallet History (Withdrawals + Transactions) -->
+            <div id="vb-wallet-history-section" class="vb-wallet-history-section">
+                <div class="vb-wh-head">
+                    <span><span class="vb-live-pulse-dot" style="margin-right:6px;"></span>Withdrawals</span>
                 </div>
-                <div id="vb-daily-bonus-status" style="font-size:12px;font-weight:700;color:#b8860b;margin-top:12px">○ Post   ○ Reel   ○ Story</div>
-                <div style="font-size:10px;color:#9290a8;margin-top:6px">Complete all three in one day to collect your bonus once.</div>
+                <div id="vb-history-withdrawals-container" style="margin-bottom:16px;"></div>
+
+                <div class="vb-wh-head">
+                    <span><i class="fa-solid fa-clock-rotate-left" style="color:#c59b27;margin-right:6px;"></i>Wallet History</span>
+                </div>
+                <div id="history-list-container">
+                    <div class="spinner" style="margin:20px auto;"></div>
+                </div>
             </div>
-            <!-- ONE-TIME CREATOR MILESTONE MISSIONS (REELS, STORY STREAK, POSTS) -->
-            <div id="vb-onetime-missions-card" class="vb-cm-card">
+        </div>
+
+        <!-- 2. TASKS TAB: All App Missions & Creator Tasks -->
+        <div id="uw-tab-tasks" class="uw-tab-content">
+            <!-- One-Time Creator Milestone Missions -->
+            <div id="vb-onetime-missions-card" class="vb-cm-card" style="margin-top:0;">
                 <div class="vb-cm-head">
                     <div>
-                        <div class="vb-cm-badge"><i class="fa-solid fa-crown"></i> ONE-TIME MISSIONS</div>
-                        <div class="vb-cm-title">Creator Milestone Missions</div>
-                        <div class="vb-cm-sub">Claim instantly within 24 hours of completion</div>
+                        <div class="vb-cm-badge"><i class="fa-solid fa-crown"></i> MILESTONES</div>
+                        <div class="vb-cm-title">Creator Tasks</div>
                     </div>
                     <div class="vb-cm-total-pill">Up to <b>₹487</b></div>
                 </div>
 
-                <!-- Category Filter Pills -->
                 <div class="vb-cm-filter-row" role="tablist">
                     <button type="button" class="vb-cm-filter-btn active" data-cmf="all" onclick="window.vbSetMilestoneFilter('all',this)">All</button>
                     <button type="button" class="vb-cm-filter-btn" data-cmf="reel" onclick="window.vbSetMilestoneFilter('reel',this)">🎬 Reels</button>
-                    <button type="button" class="vb-cm-filter-btn" data-cmf="story" onclick="window.vbSetMilestoneFilter('story',this)">🔥 Story Streak</button>
+                    <button type="button" class="vb-cm-filter-btn" data-cmf="story" onclick="window.vbSetMilestoneFilter('story',this)">🔥 Streak</button>
                     <button type="button" class="vb-cm-filter-btn" data-cmf="post" onclick="window.vbSetMilestoneFilter('post',this)">📸 Posts</button>
                 </div>
 
-                <!-- Dynamic Milestone List -->
                 <div id="vb-cm-list" class="vb-cm-list">
                     <div class="spinner" style="margin:18px auto;"></div>
                 </div>
-
-                <div class="vb-cm-rule-note">
-                    <i class="fa-solid fa-circle-info"></i>
-                    <span>Each milestone can be claimed <b>once per account</b> immediately upon completion. Rewards must be claimed within <b>24 hours</b> or they expire automatically. (₹1 = 100 Coins)</span>
-                </div>
             </div>
 
-            <!-- WEEKLY MISSION CARD (3,000 COINS REWARD) -->
+            <!-- Weekly Mission Card (3,000 Coins) -->
             <div id="vb-weekly-mission-card" class="vb-wm-card">
                 <div class="vb-wm-head">
                     <div>
-                        <div class="vb-wm-badge"><i class="fa-solid fa-trophy"></i> WEEKLY MISSION</div>
-                        <div class="vb-wm-title">7-Day Creator Challenge</div>
-                        <div class="vb-wm-sub" id="vb-wm-week-label">Complete all 3 tasks this week</div>
+                        <div class="vb-wm-badge"><i class="fa-solid fa-trophy"></i> WEEKLY</div>
+                        <div class="vb-wm-title">7-Day Challenge</div>
+                        <div class="vb-wm-sub" id="vb-wm-week-label">Complete all 3 tasks</div>
                     </div>
                     <div class="vb-wm-reward">+3,000 🪙</div>
                 </div>
 
-                <!-- Mission 1: 7 Daily Stories -->
                 <div class="vb-wm-task">
                     <div class="vb-wm-task-top">
-                        <span><i class="fa-solid fa-circle-notch" style="color:#d4af37;"></i> 1. Daily Story (1 story per day for 7 days)</span>
+                        <span><i class="fa-solid fa-circle-notch" style="color:#d4af37;"></i> Daily Story (7 days)</span>
                         <b id="vb-wm-story-count">0 / 7</b>
                     </div>
                     <div class="vb-wm-bar"><div class="vb-wm-fill" id="vb-wm-story-bar" style="width:0%"></div></div>
                     <div class="vb-wm-days" id="vb-wm-story-days"></div>
                 </div>
 
-                <!-- Mission 2: 3 Posts in 7 Days -->
                 <div class="vb-wm-task">
                     <div class="vb-wm-task-top">
-                        <span><i class="fa-solid fa-image" style="color:#3b82f6;"></i> 2. Weekly Posts (At least 3 posts in 7 days)</span>
+                        <span><i class="fa-solid fa-image" style="color:#3b82f6;"></i> Weekly Posts</span>
                         <b id="vb-wm-post-count">0 / 3</b>
                     </div>
                     <div class="vb-wm-bar"><div class="vb-wm-fill" id="vb-wm-post-bar" style="width:0%"></div></div>
                 </div>
 
-                <!-- Mission 3: 2 Reels in 1 Week -->
                 <div class="vb-wm-task">
                     <div class="vb-wm-task-top">
-                        <span><i class="fa-solid fa-clapperboard" style="color:#ec4899;"></i> 3. Weekly Reels (At least 2 reels in 1 week)</span>
+                        <span><i class="fa-solid fa-clapperboard" style="color:#ec4899;"></i> Weekly Reels</span>
                         <b id="vb-wm-reel-count">0 / 2</b>
                     </div>
                     <div class="vb-wm-bar"><div class="vb-wm-fill" id="vb-wm-reel-bar" style="width:0%"></div></div>
                 </div>
 
                 <button type="button" id="vb-wm-claim-btn" class="vb-wm-claim-btn" disabled onclick="window.vbClaimWeeklyMissionReward()">
-                    <i class="fa-solid fa-lock"></i> Complete All 3 Tasks to Unlock 3,000 Coins
+                    <i class="fa-solid fa-lock"></i> Complete All 3 Tasks
                 </button>
             </div>
         </div>
 
-        <!-- HISTORY TAB -->
-        <div id="uw-tab-history" class="uw-tab-content">
-            <h3 style="font-size:16px; margin-bottom:12px; color:#0f172a; font-weight:800; display:flex; align-items:center; gap:8px;">
-              <span class="vb-live-pulse-dot"></span> Live Withdrawal Tracking
-            </h3>
-            <div id="vb-history-withdrawals-container" style="margin-bottom:20px;"></div>
-            <h3 style="font-size:16px; margin-bottom:14px; color:#0f172a; font-weight:800;">Recent Transactions</h3>
-            <div id="history-list-container">
-                <div class="spinner" style="margin:20px auto;"></div>
+        <!-- 3. BONUS TAB: 5 App Bonus Programs (Watch Ad to Claim) -->
+        <div id="uw-tab-bonus" class="uw-tab-content">
+            <div id="vb-bonus-hub-list" class="vb-bonus-hub-list">
+                <div class="spinner" style="margin:24px auto;"></div>
             </div>
         </div>
 
-        <!-- ABOUT / RULES TAB -->
+        <!-- 4. EXTRA TAB: Daily Engagement Rewards (12 AM Reset + Carryover) & Daily Post Milestones -->
+        <div id="uw-tab-extra" class="uw-tab-content">
+            <!-- Carryover Unclaimed Rewards (Never Reset Until Claimed) -->
+            <div id="vb-daily-carryover-box" class="hidden"></div>
+
+            <!-- Daily Engagement Rewards -->
+            <div id="vb-daily-engagement-card" class="vb-eng-card">
+                <div class="vb-eng-head">
+                    <div>
+                        <div class="vb-cm-badge"><i class="fa-solid fa-fire-flame-curved"></i> DAILY EXTRA</div>
+                        <div class="vb-cm-title">Daily Engagement Rewards</div>
+                    </div>
+                    <div id="vb-eng-reset-pill" class="vb-eng-reset-pill">
+                        <i class="fa-regular fa-clock"></i> <span id="vb-eng-reset-timer">00:00:00</span>
+                    </div>
+                </div>
+                <div id="vb-daily-engagement-list" class="vb-eng-list">
+                    <div class="spinner" style="margin:18px auto;"></div>
+                </div>
+            </div>
+
+            <!-- Daily Post & Creator Milestone (Existing + Extra Post Unlock) -->
+            <div id="vb-daily-bonus-card" class="vb-extra-post-card">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:10px">
+                    <div>
+                        <div style="font-size:15px;font-weight:800;color:#27234f">Daily Post Milestone</div>
+                        <div style="font-size:12px;color:#7b7895;margin-top:2px">1 Post + 1 Reel + 1 Story</div>
+                    </div>
+                    <div style="font-size:18px;font-weight:900;color:#c59b27">+100 🪙</div>
+                </div>
+                <div id="vb-daily-bonus-status" style="font-size:12px;font-weight:700;color:#b8860b;margin-top:10px">○ Post   ○ Reel   ○ Story</div>
+                <div id="vb-daily-bonus-claim-wrap" style="margin-top:10px;"></div>
+                <div id="vb-extra-post-limit-row" class="vb-extra-post-limit-row"></div>
+            </div>
+        </div>
+
+        <!-- RULES VIEW (Opened from Header Info Icon) -->
         <div id="uw-tab-about" class="uw-tab-content">
+            <button type="button" class="action-btn" style="width:100%;margin-bottom:14px;" onclick="window.switchUwTab('dash')">
+                <i class="fa-solid fa-arrow-left" style="margin-right:6px;"></i> Back to Wallet
+            </button>
             <div class="uw-policy-card">
-                <div class="uw-policy-title"><i class="fa-solid fa-scale-balanced" style="color:#10b981;"></i> Terms & Policies</div>
-                
+                <div class="uw-policy-title"><i class="fa-solid fa-scale-balanced" style="color:#10b981;"></i> Wallet Rules</div>
+
                 <div class="uw-policy-item">
-                    <i class="fa-solid fa-circle-check"></i>
+                    <i class="fa-solid fa-film"></i>
                     <div>
-                        <h5>Legitimate Earnings</h5>
-                        <p>Coins are rewarded for authentic app usage like Daily Login, Story Uploads, and remaining active in the app.</p>
+                        <h5>Ad-Verified Claims</h5>
+                        <p>Every completed reward includes a <b>Claim</b> button. Watch a short ad to credit coins to your wallet. If an ad is unavailable, your completed reward stays saved until claimed.</p>
                     </div>
                 </div>
                 <div class="uw-policy-item">
-                    <i class="fa-solid fa-chart-line"></i>
+                    <i class="fa-solid fa-clock"></i>
                     <div>
-                        <h5>Daily Cap &amp; Timer Limit</h5>
-                        <p>To maintain economic fairness and prevent spam, daily coin earning is capped at <b>1,000 Coins</b> per day, and each activity timer cycle runs for <b>2 minutes</b>.</p>
-                    </div>
-                </div>
-                <div class="uw-policy-item">
-                    <i class="fa-solid fa-crown"></i>
-                    <div>
-                        <h5>One-Time Milestone Missions</h5>
-                        <p>Reels (1/10/50/100 → ₹2/₹30/₹60/₹150), Story Streak (5/10/30 days → ₹5/₹20/₹50), and Posts (10/50/100 → ₹20/₹50/₹100) can be claimed <b>once per account</b> (₹1 = 100 Coins) immediately upon completion. Rewards must be claimed within <b>24 hours</b> or they expire automatically.</p>
+                        <h5>Daily Reset (12:00 AM)</h5>
+                        <p>Daily Engagement tasks refresh at <b>12:00 AM</b>. Any completed unclaimed reward carries over safely until you claim it.</p>
                     </div>
                 </div>
                 <div class="uw-policy-item">
                     <i class="fa-solid fa-fire"></i>
                     <div>
-                        <h5>15-Day Story Streak &amp; 10% Withdrawal Charge</h5>
-                        <p>Withdrawals require an active <b>15-day consecutive Story Streak</b>. A <b>10% withdrawal charge</b> applies to every withdrawal to maintain platform transparency and support growing server maintenance costs.</p>
+                        <h5>Withdrawals &amp; 10% Fee</h5>
+                        <p>Requires a <b>15-day Story Streak</b> (or 20 Rewarded Ads). A <b>10% fee</b> supports server &amp; platform costs. Only one withdrawal can be active at a time.</p>
                     </div>
                 </div>
                 <div class="uw-policy-item">
                     <i class="fa-solid fa-layer-group"></i>
                     <div>
-                        <h5>Level-Based Withdrawal Limits &amp; Active Lock</h5>
-                        <p><b>Level 1:</b> Up to ₹100 • <b>Level 2:</b> ₹100 – ₹200 • <b>Level 3:</b> ₹200 – ₹500 • <b>Level 4:</b> ₹500 – ₹1,000 • <b>Level 5:</b> Unlimited. Only <b>one withdrawal</b> can be active at a time until it is marked <b>Paid</b>.</p>
-                    </div>
-                </div>
-                <div class="uw-policy-item">
-                    <i class="fa-solid fa-ban" style="color:#ef4444;"></i>
-                    <div>
-                        <h5 style="color:#ef4444;">Zero Tolerance</h5>
-                        <p>Use of bots, auto-clickers, or spamming violates Google Play UGC policies and will result in a permanent ban and forfeiture of all coins.</p>
+                        <h5>Level Withdrawal Limits</h5>
+                        <p><b>L1:</b> Up to ₹100 • <b>L2:</b> ₹100–₹200 • <b>L3:</b> ₹200–₹500 • <b>L4:</b> ₹500–₹1,000 • <b>L5:</b> Unlimited.</p>
                     </div>
                 </div>
             </div>
         </div>
     </div>
 
-    <!-- Fixed Bottom Action (Only visible on Dashboard) -->
+    <!-- Fixed Bottom Action (Visible on Wallet Tab) -->
     <div class="uw-bottom-action" id="uw-withdraw-box">
         <button id="vb-main-withdraw-btn" class="btn-ultra-withdraw" onclick="window.requestWithdraw()">
             Withdraw via UPI <i class="fa-solid fa-arrow-right"></i>
