@@ -124,7 +124,11 @@ window.allPosts=allPosts;
 let viewedStories={};
 let activeStoryUser=null;
 let unreadNotifCount=0;
-let lastVisiblePost=null, isLoadingPosts=false;
+const POST_PAGE_SIZE=10, REEL_PAGE_SIZE=10;
+let lastVisiblePost=null, isLoadingPosts=false, hasMorePosts=true;
+window._vbLastVisibleReel=null;
+window._vbHasMoreReels=true;
+window._vbIsLoadingReels=false;
 window.viewedPostsSession=new Set();
 // Per-user feed exposure history: repeated items remain available but gradually rank lower.
 window.feedSeenThisSession=window.feedSeenThisSession||new Set();
@@ -425,7 +429,7 @@ onAuthStateChanged(auth,async(user)=>{
         return;
       }
       currentUser=user;
-      allPosts=[]; window.allPosts=allPosts; lastVisiblePost=null; isLoadingPosts=false; window.postsListenerReady=false; window.reelsListenerReady=false;
+      allPosts=[]; window.allPosts=allPosts; lastVisiblePost=null; isLoadingPosts=false; hasMorePosts=true; window._vbLastVisibleReel=null; window._vbHasMoreReels=true; window._vbIsLoadingReels=false; window.postsListenerReady=false; window.reelsListenerReady=false;
       document.getElementById('auth-screen').classList.add('hidden');
       document.getElementById('main-app').classList.remove('hidden');
       const admBtn = document.getElementById('adminPanelBtn');
@@ -441,9 +445,9 @@ onAuthStateChanged(auth,async(user)=>{
       if(chatUnsub){ chatUnsub(); chatUnsub=null; }
       if(_vbStoriesRefreshTimer){ clearInterval(_vbStoriesRefreshTimer); _vbStoriesRefreshTimer=null; }
       _vbOwnDocCache = { uid: null, data: null, ts: 0, inflight: null };
-      allPosts=[]; window.allPosts=allPosts;
+      allPosts=[]; window.allPosts=allPosts; lastVisiblePost=null; hasMorePosts=true; isLoadingPosts=false;
       groupedStories={}; myActiveStories=[];
-      window.allReelsGlobal=[];
+      window.allReelsGlobal=[]; window._vbLastVisibleReel=null; window._vbHasMoreReels=true; window._vbIsLoadingReels=false;
       window.vbStopAllMedia(null);
       document.querySelectorAll('.modal-overlay').forEach(m=>m.classList.add('hidden'));
       document.getElementById('ultra-wallet-page')?.classList.remove('show');
@@ -473,27 +477,83 @@ window.openPrivacyFromAuth = () => window.open('https://sites.google.com/view/go
 // ==========================================
 // DATA LOADING
 // ==========================================
-async function loadPostsPagination(){
-  if(isLoadingPosts) return;
-  isLoadingPosts=true;
-  let postQuery = query(collection(db,"posts"),orderBy("timestamp","desc"),limit(25));
-  if(lastVisiblePost){
-    postQuery = query(collection(db,"posts"),orderBy("timestamp","desc"),startAfter(lastVisiblePost),limit(25));
+function vbShowHomeBottomLoader(show){
+  const feed = document.getElementById('home-feed');
+  if(!feed) return;
+  let el = document.getElementById('vb-home-more-loader');
+  if(show){
+    if(!el){
+      el = document.createElement('div');
+      el.id = 'vb-home-more-loader';
+      el.style.cssText = 'display:flex;align-items:center;justify-content:center;gap:8px;padding:18px 12px;color:#b8860b;font-size:12px;font-weight:600;';
+      el.innerHTML = '<div class="spinner" style="width:20px;height:20px;border-width:2.5px;margin:0;"></div><span>Loading next 10 posts...</span>';
+      feed.appendChild(el);
+    }
+  } else if(el){
+    el.remove();
   }
-  const snap = await getDocs(postQuery);
-  if(snap.empty){
-    isLoadingPosts=false;
-    document.getElementById('global-loader').classList.add('hidden');
+}
+
+async function loadPostsPagination(appendOnly = false){
+  if(isLoadingPosts) return;
+  if(!hasMorePosts){
+    if(appendOnly && typeof window._vbAppendHomeRecycledBatch === 'function'){
+      window._vbAppendHomeRecycledBatch();
+    }
     return;
   }
-  lastVisiblePost = snap.docs[snap.docs.length-1];
-  snap.forEach(doc=>{
-    let existing = allPosts.find(p=>p.id===doc.id);
-    if(!existing) allPosts.push({id:doc.id,...doc.data()});
-  });
-  await renderHomeFeed();
-  document.getElementById('global-loader').classList.add('hidden');
-  isLoadingPosts=false;
+  isLoadingPosts = true;
+  if(appendOnly) vbShowHomeBottomLoader(true);
+  try{
+    const newlyAddedPosts = [];
+    const maxPages = 2; // Fetch 10 first; at most 1 extra batch if most of the 10 were already liked
+    for(let attempt = 0; attempt < maxPages && hasMorePosts; attempt++){
+      let postQuery = lastVisiblePost
+        ? query(collection(db, "posts"), orderBy("timestamp", "desc"), startAfter(lastVisiblePost), limit(POST_PAGE_SIZE))
+        : query(collection(db, "posts"), orderBy("timestamp", "desc"), limit(POST_PAGE_SIZE));
+      const snap = await getDocs(postQuery);
+      if(snap.empty){
+        hasMorePosts = false;
+        break;
+      }
+      lastVisiblePost = snap.docs[snap.docs.length - 1];
+      if(snap.size < POST_PAGE_SIZE) hasMorePosts = false;
+      snap.forEach(d => {
+        const item = { id: d.id, ...d.data() };
+        if(!allPosts.some(p => p.id === item.id)){
+          allPosts.push(item);
+          newlyAddedPosts.push(item);
+        }
+      });
+      const eligibleCount = newlyAddedPosts.filter(p => {
+        if(!currentUser) return true;
+        if(typeof window.vbIsFeedItemLiked === 'function') return !window.vbIsFeedItemLiked('post', p);
+        return !(Array.isArray(p.likes) && p.likes.includes(currentUser.uid));
+      }).length;
+      if(eligibleCount >= 4) break;
+    }
+
+    let newlyAddedReels = [];
+    if(appendOnly && window._vbHasMoreReels && typeof window.vbLoadMoreReelsBatch === 'function'){
+      newlyAddedReels = await window.vbLoadMoreReelsBatch();
+    }
+
+    vbShowHomeBottomLoader(false);
+    if(appendOnly && typeof window._vbAppendHomePostsBatch === 'function'){
+      const appended = window._vbAppendHomePostsBatch(newlyAddedPosts, newlyAddedReels);
+      if(!appended && !hasMorePosts && typeof window._vbAppendHomeRecycledBatch === 'function'){
+        window._vbAppendHomeRecycledBatch();
+      }
+    } else {
+      await renderHomeFeed();
+    }
+  }catch(err){
+    console.warn("Posts pagination error:", err);
+    vbShowHomeBottomLoader(false);
+  }finally{
+    document.getElementById('global-loader').classList.add('hidden');
+    isLoadingPosts = false;
+  }
 }
 
 let _homeScrollTick = false;
@@ -505,8 +565,8 @@ if(_homePageScroller){
     requestAnimationFrame(()=>{
       _homeScrollTick = false;
       if(_homePageScroller.classList.contains('active') &&
-         _homePageScroller.scrollTop + _homePageScroller.clientHeight >= _homePageScroller.scrollHeight - 600){
-        loadPostsPagination();
+         _homePageScroller.scrollTop + _homePageScroller.clientHeight >= _homePageScroller.scrollHeight - 420){
+        loadPostsPagination(true);
       }
     });
   }, { passive: true });
@@ -547,32 +607,116 @@ window.vbRefreshStoriesFromServer = async () => {
   }
 };
 
-window.vbRefreshReelsFromServer = async () => {
+window.vbRefreshReelsFromServer = async (reset = true) => {
   try{
     let snap;
+    let usedOrderBy = true;
     try{
-      snap = await getDocs(query(collection(db, "reels"), orderBy("timestamp", "desc"), limit(50)));
+      snap = await getDocs(query(collection(db, "reels"), orderBy("timestamp", "desc"), limit(REEL_PAGE_SIZE)));
     }catch(qErr){
-      snap = await getDocs(query(collection(db, "reels"), limit(50)));
+      usedOrderBy = false;
+      snap = await getDocs(query(collection(db, "reels"), limit(REEL_PAGE_SIZE)));
     }
     const latest = [];
     snap.forEach(reelDoc => latest.push({ id: reelDoc.id, ...reelDoc.data() }));
     window.reelsListenerReady = true;
-    window.allReelsGlobal = latest;
+    window._vbReelsOrderFallback = !usedOrderBy;
+    window._vbLastVisibleReel = snap.empty ? null : snap.docs[snap.docs.length - 1];
+    window._vbHasMoreReels = snap.size === REEL_PAGE_SIZE;
+    if(reset){
+      window.allReelsGlobal = latest;
+    } else {
+      latest.forEach(item => {
+        const idx = (window.allReelsGlobal || []).findIndex(x => x.id === item.id);
+        if(idx >= 0) window.allReelsGlobal[idx] = { ...window.allReelsGlobal[idx], ...item };
+        else window.allReelsGlobal.push(item);
+      });
+      window.allReelsGlobal.sort((a, b) => feedTimestamp(b) - feedTimestamp(a));
+    }
+    return latest;
   }catch(e){
     console.warn("Reels load skipped:", e);
+    return [];
   }
 };
 
-window.vbRefreshUsersDirectory = async () => {
+window.vbLoadMoreReelsBatch = async () => {
+  if(window._vbIsLoadingReels || !window._vbHasMoreReels) return [];
+  if(!window._vbLastVisibleReel){
+    return await window.vbRefreshReelsFromServer(true);
+  }
+  window._vbIsLoadingReels = true;
   try{
-    const snap = await getDocs(query(collection(db, "users"), limit(200)));
+    const qReels = window._vbReelsOrderFallback
+      ? query(collection(db, "reels"), startAfter(window._vbLastVisibleReel), limit(REEL_PAGE_SIZE))
+      : query(collection(db, "reels"), orderBy("timestamp", "desc"), startAfter(window._vbLastVisibleReel), limit(REEL_PAGE_SIZE));
+    const snap = await getDocs(qReels);
+    if(snap.empty){
+      window._vbHasMoreReels = false;
+      return [];
+    }
+    window._vbLastVisibleReel = snap.docs[snap.docs.length - 1];
+    if(snap.size < REEL_PAGE_SIZE) window._vbHasMoreReels = false;
+    const added = [];
+    if(!Array.isArray(window.allReelsGlobal)) window.allReelsGlobal = [];
+    snap.forEach(reelDoc => {
+      const item = { id: reelDoc.id, ...reelDoc.data() };
+      if(!window.allReelsGlobal.some(r => r.id === item.id)){
+        window.allReelsGlobal.push(item);
+        added.push(item);
+      }
+    });
+    return added;
+  }catch(e){
+    console.warn("Load more reels skipped:", e);
+    window._vbHasMoreReels = false;
+    return [];
+  }finally{
+    window._vbIsLoadingReels = false;
+  }
+};
+
+window.vbRefreshUsersDirectory = async (force = false) => {
+  const CACHE_KEY = 'vb_users_dir_cache_v1';
+  const CACHE_TTL_MS = 5 * 60 * 1000; // 5 min cache saves 100+ reads per reopen!
+  try{
+    if(!force){
+      const raw = localStorage.getItem(CACHE_KEY);
+      if(raw){
+        const parsed = JSON.parse(raw);
+        if(parsed && Array.isArray(parsed.users) && parsed.users.length > 0 && (Date.now() - Number(parsed.ts || 0)) < CACHE_TTL_MS){
+          allUsers = parsed.users;
+          window.allUsers = allUsers;
+          const myUsr = allUsers.find(u => (u.uid || u.id) === currentUser?.uid);
+          if(myUsr && myUsr.avatar){
+            const cAvatar = document.getElementById('my-comment-avatar');
+            if(cAvatar && cAvatar.src !== myUsr.avatar) cAvatar.src = myUsr.avatar;
+          }
+          return;
+        }
+      }
+    }
+    const snap = await getDocs(query(collection(db, "users"), limit(120)));
     allUsers = [];
     snap.forEach(userDoc => {
       const u = { id: userDoc.id, uid: userDoc.id, ...userDoc.data() };
       if(!u.isDeleted) allUsers.push(u);
     });
     window.allUsers = allUsers;
+    try{
+      const lite = allUsers.map(u => ({
+        id: u.id, uid: u.uid, name: u.name || 'User', avatar: u.avatar || 'https://picsum.photos/100',
+        bio: u.bio || '', followers: Array.isArray(u.followers) ? u.followers : [],
+        following: Array.isArray(u.following) ? u.following : [],
+        blockedUsers: Array.isArray(u.blockedUsers) ? u.blockedUsers : [],
+        closeFriends: Array.isArray(u.closeFriends) ? u.closeFriends : [],
+        verificationStatus: u.verificationStatus || 'none',
+        activeNote: u.activeNote || null,
+        lastActiveAt: u.lastActiveAt || 0,
+        postCount: u.postCount || 0
+      }));
+      localStorage.setItem(CACHE_KEY, JSON.stringify({ ts: Date.now(), users: lite }));
+    }catch(ce){}
     const myUsr = allUsers.find(u => (u.uid || u.id) === currentUser?.uid);
     if(myUsr && myUsr.avatar){
       const cAvatar = document.getElementById('my-comment-avatar');
@@ -583,7 +727,7 @@ window.vbRefreshUsersDirectory = async () => {
   }
 };
 
-// Pull-to-Refresh server sync (throttled to max once every 45s to protect Firestore daily quota)
+// Pull-to-Refresh server sync (Batch-of-10 + 45s throttle to protect Firestore daily quota)
 window.vbRefreshFeedFromServer = async (force = false) => {
   if(!currentUser) return false;
   const now = Date.now();
@@ -594,19 +738,16 @@ window.vbRefreshFeedFromServer = async (force = false) => {
   _vbLastServerRefreshTs = now;
   try{
     const [postSnap] = await Promise.all([
-      getDocs(query(collection(db, "posts"), orderBy("timestamp", "desc"), limit(25))),
-      window.vbRefreshReelsFromServer(),
+      getDocs(query(collection(db, "posts"), orderBy("timestamp", "desc"), limit(POST_PAGE_SIZE))),
+      window.vbRefreshReelsFromServer(true),
       window.vbRefreshStoriesFromServer()
     ]);
     if(postSnap && !postSnap.empty){
       lastVisiblePost = postSnap.docs[postSnap.docs.length - 1];
-      postSnap.forEach(d => {
-        const item = { id: d.id, ...d.data() };
-        const idx = allPosts.findIndex(x => x.id === item.id);
-        if(idx >= 0) allPosts[idx] = { ...allPosts[idx], ...item };
-        else allPosts.push(item);
-      });
-      allPosts.sort((a,b) => feedTimestamp(b) - feedTimestamp(a));
+      hasMorePosts = postSnap.size === POST_PAGE_SIZE;
+      const freshPosts = [];
+      postSnap.forEach(d => freshPosts.push({ id: d.id, ...d.data() }));
+      allPosts = freshPosts;
       window.allPosts = allPosts;
     }
     renderHomeFeed();
@@ -648,7 +789,7 @@ function loadAllData(){
     }, (err) => console.warn("Own user listener:", err));
   }
 
-  // 2. Single batched initial load (Quota-Safe: Users dir + 25 Posts + 50 Reels + Active Stories)
+  // 2. Single batched initial load (Quota-Safe V6: Cached Users + 10 Posts + 10 Reels + Active Stories)
   _vbLastServerRefreshTs = Date.now();
   Promise.allSettled([
     window.vbRefreshUsersDirectory(),
@@ -9238,7 +9379,7 @@ if('serviceWorker' in navigator){
       const me = (window.allUsers || []).find(u => (u.uid || u.id) === auth.currentUser?.uid);
       const followingIds = Array.isArray(me?.following) ? me.following : [];
       if (!window.allReelsGlobal || window.allReelsGlobal.length === 0) {
-        const snap = await getDocs(query(collection(db, 'reels'), limit(50)));
+        const snap = await getDocs(query(collection(db, 'reels'), orderBy('timestamp', 'desc'), limit(REEL_PAGE_SIZE)));
         window.allReelsGlobal = [];
         snap.forEach(d => window.allReelsGlobal.push({ id: d.id, ...d.data() }));
       }
@@ -10785,6 +10926,20 @@ if('serviceWorker' in navigator){
   }
 
   let engagedSyncTimer = null;
+  let engagedDirty = false;
+  function flushEngagedToFirestore() {
+    const uid = auth.currentUser?.uid;
+    if (!uid || !engagedDirty) return;
+    engagedDirty = false;
+    clearTimeout(engagedSyncTimer);
+    engagedSyncTimer = null;
+    const list = Array.from(engagedSet).slice(-1500);
+    setDoc(doc(db, 'users', uid), { engagedFeedItems: list }, { merge: true }).catch(() => {});
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && engagedDirty) flushEngagedToFirestore();
+  });
+
   function markEngagedForever(type, id) {
     const uid = auth.currentUser?.uid;
     if (!uid || !id) return;
@@ -10793,10 +10948,9 @@ if('serviceWorker' in navigator){
     engagedSet.add(key);
     const list = Array.from(engagedSet).slice(-1500);
     try { localStorage.setItem(`vb_engaged_forever_${uid}`, JSON.stringify(list)); } catch (e) {}
+    engagedDirty = true;
     clearTimeout(engagedSyncTimer);
-    engagedSyncTimer = setTimeout(() => {
-      setDoc(doc(db, 'users', uid), { engagedFeedItems: list }, { merge: true }).catch(() => {});
-    }, 800);
+    engagedSyncTimer = setTimeout(flushEngagedToFirestore, 12000);
   }
 
   function markFeedItemSeen(type, id) {
@@ -10821,8 +10975,9 @@ if('serviceWorker' in navigator){
     }
     return false;
   }
+  window.vbIsFeedItemLiked = (type, item) => isEngagedForever(type, item, auth.currentUser?.uid);
 
-  // Order: Unseen strictly newest-first -> Seen shuffled randomly underneath
+  // Upload Policy: Newest unseen uploads FIRST -> Older unliked uploads LATER -> Liked NEVER reappear
   function orderSmartFeed(items, type, allowIds = []) {
     const uid = auth.currentUser?.uid;
     const allow = new Set(allowIds.filter(Boolean));
@@ -10838,7 +10993,8 @@ if('serviceWorker' in navigator){
       else seen.push(it);
     });
     unseen.sort((a, b) => getItemTs(b) - getItemTs(a));
-    return [...unseen, ...shuffleArr(seen)];
+    seen.sort((a, b) => getItemTs(b) - getItemTs(a));
+    return [...unseen, ...seen];
   }
 
   /* =========================================================
@@ -10922,135 +11078,110 @@ if('serviceWorker' in navigator){
     infeedSlots.forEach(s => { s.innerHTML = buildAd(pick()); });
   };
 
-  function renderHomeFeedV4() {
-    const notice = document.getElementById('new-content-notice'); if (notice) notice.remove();
+  const homeRenderedKeys = new Set();
+  let homeCardRenderCount = 0;
+
+  function releaseDistantHomeDecoders(activeCardEl) {
     const feed = document.getElementById('home-feed');
-    if (!feed || !currentUser) return;
-    feed.innerHTML = '';
-
-    const blockedCheck = (uid) => isUserBlockedLocally(uid) || ((allUsers.find(x => x.uid === uid)?.blockedUsers || []).includes(currentUser.uid));
-    const postsRaw = (window.allPosts || allPosts || []).filter(p => !blockedCheck(p.uid));
-    const reelsRaw = (window.allReelsGlobal || []).filter(r => !blockedCheck(r.uid));
-
-    const orderedPosts = orderSmartFeed(postsRaw, 'post');
-    const orderedReels = orderSmartFeed(reelsRaw, 'reel').slice(0, 12);
-
-    const algoMap = typeof window.vbGetAlgoHomePriorityMap === 'function' ? window.vbGetAlgoHomePriorityMap() : {};
-    const combined = [
-      ...orderedPosts.map(p => ({ kind: 'post', item: p, unseen: !seenSet.has(`post:${p.id}`), ts: getItemTs(p) })),
-      ...orderedReels.map(r => ({ kind: 'reel', item: r, unseen: !seenSet.has(`reel:${r.id}`), ts: getItemTs(r) }))
-    ];
-
-    const algoItems = [];
-    const unseenItems = [];
-    const seenItems = [];
-    combined.forEach(entry => {
-      const k = `${entry.kind}:${entry.item.id}`;
-      if (algoMap[k]) algoItems.push({ ...entry, prio: algoMap[k] });
-      else if (entry.unseen) unseenItems.push(entry);
-      else seenItems.push(entry);
+    if (!feed || !activeCardEl) return;
+    const cards = Array.from(feed.querySelectorAll('.post-card'));
+    const activeIdx = cards.indexOf(activeCardEl);
+    if (activeIdx === -1) return;
+    cards.forEach((card, idx) => {
+      if (Math.abs(idx - activeIdx) <= 4) return;
+      card.querySelectorAll('video').forEach(v => {
+        if (v._vbCacheWarmTimer) { clearTimeout(v._vbCacheWarmTimer); v._vbCacheWarmTimer = null; }
+        if (v.getAttribute('src')) {
+          try { v.pause(); } catch (e) {}
+          v.removeAttribute('src');
+          v.dataset.vbAttachToken = '';
+          try { v.load(); } catch (e) {}
+        }
+      });
     });
-    algoItems.sort((a, b) => b.prio - a.prio);
-    unseenItems.sort((a, b) => b.ts - a.ts);
-    const finalStream = [...algoItems, ...unseenItems, ...shuffleArr(seenItems)];
+  }
 
-    if (!finalStream.length) {
-      feed.innerHTML = '<div style="text-align:center;padding:48px 20px;color:#8892a6;">No new posts right now.</div>';
-      return;
+  function createHomeCardElement(kind, item) {
+    const u = (window.allUsers || allUsers || []).find(usr => (usr.uid || usr.id) === item.uid) || { name: 'User', avatar: 'https://picsum.photos/100' };
+    const card = document.createElement('div');
+    card.className = 'post-card';
+
+    if (kind === 'post') {
+      const isLiked = item.likes && item.likes.includes(currentUser.uid);
+      const isOwnPost = item.uid === currentUser.uid;
+      const userStories = groupedStories[item.uid] || [];
+      const hasUnviewedStory = userStories.some(s => !hasViewedStory(s.id));
+      const avatarHtml = hasUnviewedStory
+        ? `<div class="feed-story-ring has-story"><img src="${u.avatar}"></div>`
+        : `<img src="${u.avatar}" style="width:34px;height:34px;border-radius:50%;object-fit:cover;">`;
+      const isVidPost = isVideoMediaUrl(item.mediaUrl);
+      if (isVidPost && window.vbOffline) {
+        window.vbOffline.registerMedia('post', item.id, { mediaUrl: item.mediaUrl, caption: item.caption || '', creatorName: u.name || 'Creator', creatorAvatar: u.avatar || '' });
+      }
+      const poster = isVidPost ? getBestThumb(item.mediaUrl) : '';
+      const mediaHtml = isVidPost
+        ? `<video class="post-media" data-stream-src="${item.mediaUrl}" data-vb-media-key="post:${item.id}" ${poster ? `poster="${poster}"` : ''} preload="none" playsinline webkit-playsinline controls loop ${item.musicUrl ? 'muted' : ''}></video>`
+        : `<img class="post-media" src="${item.mediaUrl}" loading="lazy" decoding="async">`;
+      const audioHtml = item.musicUrl ? `
+        <audio id="post-audio-${item.id}" src="${item.musicUrl}" loop preload="none"></audio>
+        <div class="audio-toggle-btn" onclick="togglePostAudio('${item.id}')" id="audio-btn-${item.id}"><i class="fas fa-volume-mute"></i></div>` : '';
+      card.setAttribute('data-post-id', item.id);
+      card.innerHTML = `
+        <div class="post-header">
+          <div class="post-user-info" onclick="handleFeedProfileClick('${item.uid}')">${avatarHtml}<span>${esc(u.name)}</span></div>
+          <i class="fa-solid fa-ellipsis post-menu-btn" onclick="openPostMenu('${item.id}','${item.uid}',${isOwnPost})"></i>
+        </div>
+        <div class="post-media-wrapper" id="post-wrapper-${item.id}">${mediaHtml}${audioHtml}</div>
+        ${isVidPost ? `
+        <div class="vb-video-offline-bar" data-vb-ol-bar="post:${item.id}">
+          <div class="vb-ol-bar-info"><span class="vb-ol-cache-tag hidden" data-vb-cache-tag="post:${item.id}">⚡ Cached</span></div>
+          <button type="button" class="vb-offline-save-btn" data-vb-ol-btn="post:${item.id}" onclick="event.stopPropagation();window.vbOffline && window.vbOffline.handleButtonClick('post','${item.id}')"><i class="fa-solid fa-cloud-arrow-down"></i><span>Offline</span></button>
+          <div class="vb-ol-prog"><div class="vb-ol-prog-fill"></div></div>
+        </div>` : ''}
+        <div class="post-actions" id="action-div-${item.id}">
+          <i class="${isLiked ? 'fa-solid liked' : 'fa-regular'} fa-heart" onclick="togglePostLike('${item.id}','${item.uid}',${isLiked})" style="${isLiked ? 'color:#ef4444;' : ''}"></i>
+          <i class="fa-regular fa-comment" onclick="openComments('${item.id}','${item.uid}')"></i>
+          <i class="fa-regular fa-paper-plane" onclick="openShareModal('${item.id}')"></i>
+        </div>
+        <div class="post-likes" style="display:flex;justify-content:space-between;align-items:center;">
+          <span id="likes-count-${item.id}" onclick="openPostLikes('${item.id}')">${item.likes ? item.likes.length : 0} likes</span>
+          <span id="views-count-${item.id}" style="color:#8892a6;font-weight:500;"><i class="fa-solid fa-eye"></i> ${item.views || 0}</span>
+        </div>
+        ${item.caption ? `<div class="post-caption" style="padding-bottom:6px;"><span style="font-weight:600;">${esc(u.name)}</span> ${esc(item.caption)}</div>` : ''}
+        <div style="font-size:10px;color:#8892a6;padding:0 16px 14px;font-weight:500;">${formatPostDate(item.timestamp)}</div>`;
+      const wrap = card.querySelector(`#post-wrapper-${item.id}`);
+      if (wrap) attachDoubleTapLike(wrap, item);
+    } else {
+      if (window.vbOffline) {
+        window.vbOffline.registerMedia('reel', item.id, { mediaUrl: item.mediaUrl || '', caption: item.caption || '', creatorName: u.name || 'Creator', creatorAvatar: u.avatar || '' });
+      }
+      card.dataset.feedContentType = 'reel';
+      card.dataset.feedContentId = item.id;
+      const poster = getBestThumb(item.mediaUrl || '');
+      card.innerHTML = `
+        <div class="post-header">
+          <div class="post-user-info" onclick="handleFeedProfileClick('${item.uid}')">
+            <img src="${u.avatar || 'https://picsum.photos/100'}" style="width:34px;height:34px;border-radius:50%;object-fit:cover;">
+            <span>${esc(u.name || 'User')} <small style="color:#c59b27;font-weight:600;">· Reel</small></span>
+          </div>
+          <i class="fa-solid fa-clapperboard" style="color:#c59b27;font-size:17px;"></i>
+        </div>
+        <div class="post-media-wrapper home-reel-preview" style="position:relative;cursor:pointer;" onclick="navigateTo('reels','${item.id}')">
+          <video class="post-media home-reel-video" data-reel-preview="${item.id}" data-stream-src="${esc(item.mediaUrl || '')}" data-vb-media-key="reel:${item.id}" ${poster ? `poster="${poster}"` : ''} muted playsinline webkit-playsinline loop preload="none" style="width:100%;max-height:420px;object-fit:contain;background:#080808;"></video>
+          <button type="button" aria-label="Reel sound" onclick="event.stopPropagation();window.toggleHomeReelSound('${item.id}',this)" style="position:absolute;right:12px;top:12px;z-index:4;width:38px;height:38px;border-radius:50%;border:1px solid #ffffff66;background:#0009;color:#fff;font-size:15px;"><i class="fa-solid fa-volume-xmark"></i></button>
+        </div>
+        <div class="vb-video-offline-bar" data-vb-ol-bar="reel:${item.id}">
+          <div class="vb-ol-bar-info"><span class="vb-ol-cache-tag hidden" data-vb-cache-tag="reel:${item.id}">⚡ Cached</span></div>
+          <button type="button" class="vb-offline-save-btn" data-vb-ol-btn="reel:${item.id}" onclick="event.stopPropagation();window.vbOffline && window.vbOffline.handleButtonClick('reel','${item.id}')"><i class="fa-solid fa-cloud-arrow-down"></i><span>Offline</span></button>
+          <div class="vb-ol-prog"><div class="vb-ol-prog-fill"></div></div>
+        </div>
+        ${item.caption ? `<div class="post-caption"><strong>${esc(u.name || 'User')}</strong> ${esc(item.caption)}</div>` : ''}`;
     }
+    return card;
+  }
 
-    const adInterval = finalStream.length >= 6 ? 4 : 3;
-    finalStream.forEach(({ kind, item }, index) => {
-      const u = (window.allUsers || allUsers || []).find(usr => (usr.uid || usr.id) === item.uid) || { name: 'User', avatar: 'https://picsum.photos/100' };
-      const card = document.createElement('div');
-      card.className = 'post-card';
-
-      if (kind === 'post') {
-        const isLiked = item.likes && item.likes.includes(currentUser.uid);
-        const isOwnPost = item.uid === currentUser.uid;
-        const userStories = groupedStories[item.uid] || [];
-        const hasUnviewedStory = userStories.some(s => !hasViewedStory(s.id));
-        const avatarHtml = hasUnviewedStory
-          ? `<div class="feed-story-ring has-story"><img src="${u.avatar}"></div>`
-          : `<img src="${u.avatar}" style="width:34px;height:34px;border-radius:50%;object-fit:cover;">`;
-        const isVidPost = isVideoMediaUrl(item.mediaUrl);
-        if (isVidPost && window.vbOffline) {
-          window.vbOffline.registerMedia('post', item.id, { mediaUrl: item.mediaUrl, caption: item.caption || '', creatorName: u.name || 'Creator', creatorAvatar: u.avatar || '' });
-        }
-        const poster = isVidPost ? getBestThumb(item.mediaUrl) : '';
-        const mediaHtml = isVidPost
-          ? `<video class="post-media" data-stream-src="${item.mediaUrl}" data-vb-media-key="post:${item.id}" ${poster ? `poster="${poster}"` : ''} preload="metadata" playsinline webkit-playsinline controls loop ${item.musicUrl ? 'muted' : ''}></video>`
-          : `<img class="post-media" src="${item.mediaUrl}" loading="lazy" decoding="async">`;
-        const audioHtml = item.musicUrl ? `
-          <audio id="post-audio-${item.id}" src="${item.musicUrl}" loop preload="auto"></audio>
-          <div class="audio-toggle-btn" onclick="togglePostAudio('${item.id}')" id="audio-btn-${item.id}"><i class="fas fa-volume-mute"></i></div>` : '';
-        card.setAttribute('data-post-id', item.id);
-        card.innerHTML = `
-          <div class="post-header">
-            <div class="post-user-info" onclick="handleFeedProfileClick('${item.uid}')">${avatarHtml}<span>${esc(u.name)}</span></div>
-            <i class="fa-solid fa-ellipsis post-menu-btn" onclick="openPostMenu('${item.id}','${item.uid}',${isOwnPost})"></i>
-          </div>
-          <div class="post-media-wrapper" id="post-wrapper-${item.id}">${mediaHtml}${audioHtml}</div>
-          ${isVidPost ? `
-          <div class="vb-video-offline-bar" data-vb-ol-bar="post:${item.id}">
-            <div class="vb-ol-bar-info"><span class="vb-ol-cache-tag hidden" data-vb-cache-tag="post:${item.id}">⚡ Cached</span></div>
-            <button type="button" class="vb-offline-save-btn" data-vb-ol-btn="post:${item.id}" onclick="event.stopPropagation();window.vbOffline && window.vbOffline.handleButtonClick('post','${item.id}')"><i class="fa-solid fa-cloud-arrow-down"></i><span>Offline</span></button>
-            <div class="vb-ol-prog"><div class="vb-ol-prog-fill"></div></div>
-          </div>` : ''}
-          <div class="post-actions" id="action-div-${item.id}">
-            <i class="${isLiked ? 'fa-solid liked' : 'fa-regular'} fa-heart" onclick="togglePostLike('${item.id}','${item.uid}',${isLiked})" style="${isLiked ? 'color:#ef4444;' : ''}"></i>
-            <i class="fa-regular fa-comment" onclick="openComments('${item.id}','${item.uid}')"></i>
-            <i class="fa-regular fa-paper-plane" onclick="openShareModal('${item.id}')"></i>
-          </div>
-          <div class="post-likes" style="display:flex;justify-content:space-between;align-items:center;">
-            <span id="likes-count-${item.id}" onclick="openPostLikes('${item.id}')">${item.likes ? item.likes.length : 0} likes</span>
-            <span id="views-count-${item.id}" style="color:#8892a6;font-weight:500;"><i class="fa-solid fa-eye"></i> ${item.views || 0}</span>
-          </div>
-          ${item.caption ? `<div class="post-caption" style="padding-bottom:6px;"><span style="font-weight:600;">${esc(u.name)}</span> ${esc(item.caption)}</div>` : ''}
-          <div style="font-size:10px;color:#8892a6;padding:0 16px 14px;font-weight:500;">${formatPostDate(item.timestamp)}</div>`;
-        feed.appendChild(card);
-        const wrap = card.querySelector(`#post-wrapper-${item.id}`);
-        if (wrap) attachDoubleTapLike(wrap, item);
-      } else {
-        if (window.vbOffline) {
-          window.vbOffline.registerMedia('reel', item.id, { mediaUrl: item.mediaUrl || '', caption: item.caption || '', creatorName: u.name || 'Creator', creatorAvatar: u.avatar || '' });
-        }
-        card.dataset.feedContentType = 'reel';
-        card.dataset.feedContentId = item.id;
-        const poster = getBestThumb(item.mediaUrl || '');
-        const vidSrcAttr = !poster && item.mediaUrl ? `src="${esc(item.mediaUrl)}#t=0.05"` : '';
-        card.innerHTML = `
-          <div class="post-header">
-            <div class="post-user-info" onclick="handleFeedProfileClick('${item.uid}')">
-              <img src="${u.avatar || 'https://picsum.photos/100'}" style="width:34px;height:34px;border-radius:50%;object-fit:cover;">
-              <span>${esc(u.name || 'User')} <small style="color:#c59b27;font-weight:600;">· Reel</small></span>
-            </div>
-            <i class="fa-solid fa-clapperboard" style="color:#c59b27;font-size:17px;"></i>
-          </div>
-          <div class="post-media-wrapper home-reel-preview" style="position:relative;cursor:pointer;" onclick="navigateTo('reels','${item.id}')">
-            <video class="post-media home-reel-video" data-reel-preview="${item.id}" data-stream-src="${esc(item.mediaUrl || '')}" data-vb-media-key="reel:${item.id}" ${poster ? `poster="${poster}"` : ''} ${vidSrcAttr} muted playsinline webkit-playsinline loop preload="metadata" style="width:100%;max-height:420px;object-fit:contain;background:#080808;"></video>
-            <button type="button" aria-label="Reel sound" onclick="event.stopPropagation();window.toggleHomeReelSound('${item.id}',this)" style="position:absolute;right:12px;top:12px;z-index:4;width:38px;height:38px;border-radius:50%;border:1px solid #ffffff66;background:#0009;color:#fff;font-size:15px;"><i class="fa-solid fa-volume-xmark"></i></button>
-          </div>
-          <div class="vb-video-offline-bar" data-vb-ol-bar="reel:${item.id}">
-            <div class="vb-ol-bar-info"><span class="vb-ol-cache-tag hidden" data-vb-cache-tag="reel:${item.id}">⚡ Cached</span></div>
-            <button type="button" class="vb-offline-save-btn" data-vb-ol-btn="reel:${item.id}" onclick="event.stopPropagation();window.vbOffline && window.vbOffline.handleButtonClick('reel','${item.id}')"><i class="fa-solid fa-cloud-arrow-down"></i><span>Offline</span></button>
-            <div class="vb-ol-prog"><div class="vb-ol-prog-fill"></div></div>
-          </div>
-          ${item.caption ? `<div class="post-caption"><strong>${esc(u.name || 'User')}</strong> ${esc(item.caption)}</div>` : ''}`;
-        feed.appendChild(card);
-        const hv = card.querySelector('video.home-reel-video');
-        if (hv) captureThumbOnce(hv, item.mediaUrl || '');
-      }
-
-      if ((index + 1) % adInterval === 0) {
-        const slot = document.createElement('div');
-        slot.className = 'vb-infeed-ad-slot';
-        feed.appendChild(slot);
-      }
-    });
-
-    if (typeof window.vbFillAllAdSlots === 'function') window.vbFillAllAdSlots();
-    if (window.feedObserver) window.feedObserver.disconnect();
+  function ensureHomeFeedObserver() {
+    if (window.feedObserver) return window.feedObserver;
     window.feedObserver = new IntersectionObserver((entries) => {
       const homeActive = document.getElementById('home-page')?.classList.contains('active');
       const blocked = window.vbHasBlockingOverlay();
@@ -11058,6 +11189,7 @@ if('serviceWorker' in navigator){
         const audios = entry.target.querySelectorAll('audio');
         const videos = entry.target.querySelectorAll('video');
         if (entry.isIntersecting && homeActive && !blocked) {
+          releaseDistantHomeDecoders(entry.target);
           const ft = entry.target.dataset.feedContentType;
           const fi = entry.target.dataset.feedContentId;
           const pid = entry.target.getAttribute('data-post-id');
@@ -11106,15 +11238,126 @@ if('serviceWorker' in navigator){
         }
       });
     }, { root: document.getElementById('home-page'), threshold: 0.6 });
-
-    feed.querySelectorAll('.post-card').forEach(c => window.feedObserver.observe(c));
-    if (window.vbOffline) window.vbOffline.refreshAllButtons();
+    return window.feedObserver;
   }
+
+  function appendHomeEntries(entries) {
+    const feed = document.getElementById('home-feed');
+    if (!feed || !entries.length) return 0;
+    const obs = ensureHomeFeedObserver();
+    let added = 0;
+    const loader = document.getElementById('vb-home-more-loader');
+    entries.forEach(({ kind, item }) => {
+      const k = `${kind}:${item.id}`;
+      if (homeRenderedKeys.has(k)) return;
+      homeRenderedKeys.add(k);
+      const card = createHomeCardElement(kind, item);
+      if (loader) feed.insertBefore(card, loader);
+      else feed.appendChild(card);
+      obs.observe(card);
+      homeCardRenderCount++;
+      added++;
+      if (homeCardRenderCount % 4 === 0) {
+        const slot = document.createElement('div');
+        slot.className = 'vb-infeed-ad-slot';
+        if (loader) feed.insertBefore(slot, loader);
+        else feed.appendChild(slot);
+      }
+    });
+    if (added > 0) {
+      if (typeof window.vbFillAllAdSlots === 'function') window.vbFillAllAdSlots();
+      if (window.vbOffline) window.vbOffline.refreshAllButtons();
+    }
+    return added;
+  }
+
+  function buildUploadOrderedHomeStream(postsList, reelsList) {
+    const blockedCheck = (uid) => isUserBlockedLocally(uid) || ((allUsers.find(x => x.uid === uid)?.blockedUsers || []).includes(currentUser.uid));
+    const orderedPosts = orderSmartFeed((postsList || []).filter(p => !blockedCheck(p.uid)), 'post');
+    const orderedReels = orderSmartFeed((reelsList || []).filter(r => !blockedCheck(r.uid)), 'reel');
+
+    const algoMap = typeof window.vbGetAlgoHomePriorityMap === 'function' ? window.vbGetAlgoHomePriorityMap() : {};
+    const combined = [
+      ...orderedPosts.map(p => ({ kind: 'post', item: p, unseen: !seenSet.has(`post:${p.id}`), ts: getItemTs(p) })),
+      ...orderedReels.map(r => ({ kind: 'reel', item: r, unseen: !seenSet.has(`reel:${r.id}`), ts: getItemTs(r) }))
+    ];
+
+    const algoItems = [];
+    const unseenItems = [];
+    const seenItems = [];
+    combined.forEach(entry => {
+      const k = `${entry.kind}:${entry.item.id}`;
+      if (algoMap[k]) algoItems.push({ ...entry, prio: algoMap[k] });
+      else if (entry.unseen) unseenItems.push(entry);
+      else seenItems.push(entry);
+    });
+    algoItems.sort((a, b) => b.prio - a.prio);
+    unseenItems.sort((a, b) => b.ts - a.ts);
+    seenItems.sort((a, b) => b.ts - a.ts); // Older unliked strictly newest-to-oldest (no liked items!)
+    return [...algoItems, ...unseenItems, ...seenItems];
+  }
+
+  function renderHomeFeedV4() {
+    const notice = document.getElementById('new-content-notice'); if (notice) notice.remove();
+    const feed = document.getElementById('home-feed');
+    if (!feed || !currentUser) return;
+    if (window.feedObserver) { window.feedObserver.disconnect(); window.feedObserver = null; }
+    feed.innerHTML = '';
+    homeRenderedKeys.clear();
+    homeCardRenderCount = 0;
+
+    const finalStream = buildUploadOrderedHomeStream(window.allPosts || allPosts || [], window.allReelsGlobal || []);
+    if (!finalStream.length) {
+      feed.innerHTML = '<div style="text-align:center;padding:48px 20px;color:#8892a6;">No new unliked posts right now. Pull down to refresh!</div>';
+      return;
+    }
+    appendHomeEntries(finalStream);
+  }
+
+  window._vbAppendHomePostsBatch = (newPosts = [], newReels = []) => {
+    if (!currentUser) return 0;
+    const stream = buildUploadOrderedHomeStream(newPosts, newReels);
+    return appendHomeEntries(stream);
+  };
+
+  window._vbAppendHomeRecycledBatch = () => {
+    if (!currentUser) return 0;
+    const stream = buildUploadOrderedHomeStream(window.allPosts || allPosts || [], window.allReelsGlobal || []);
+    const notYetShown = stream.filter(e => !homeRenderedKeys.has(`${e.kind}:${e.item.id}`));
+    if (!notYetShown.length) return 0;
+    return appendHomeEntries(notYetShown.slice(0, 10));
+  };
+
   window._vbRenderHomeFeedV4 = renderHomeFeedV4;
   window.renderHomeFeed = renderHomeFeedV4;
 
-  // Override Reels Loader: Fast Zero-Lag User Lookup + Smart Ordering + Real Thumbnails + Watch-3s Tracking
+  // =========================================================
+  // V6 REELS ENGINE:
+  // - 10-Reel Firestore Pagination on Swipe-Up (Saves Quota & Data)
+  // - Strict Upload Policy: Newest First -> Older Unliked Later -> Liked NEVER Reappear
+  // - Android WebView Hardware Decoder Cleanup (Zero Freeze / Smooth 60FPS Forever)
+  // =========================================================
   const watchedReelsForDaily = new Set();
+
+  function releaseDistantReelDecoders(container, activeEl) {
+    if (!container || !activeEl) return;
+    const items = Array.from(container.querySelectorAll('.reel-item'));
+    const activeIdx = items.indexOf(activeEl);
+    if (activeIdx === -1) return;
+    items.forEach((el, idx) => {
+      if (Math.abs(idx - activeIdx) <= 2) return;
+      const v = el.querySelector('video.reel-video');
+      if (!v) return;
+      clearTimeout(v._vbWatchRewardTimer);
+      if (v._vbCacheWarmTimer) { clearTimeout(v._vbCacheWarmTimer); v._vbCacheWarmTimer = null; }
+      if (v.getAttribute('src')) {
+        try { v.pause(); } catch (e) {}
+        v.removeAttribute('src');
+        v.dataset.vbAttachToken = '';
+        try { v.load(); } catch (e) {}
+      }
+    });
+  }
 
   window.loadReels = async function loadReelsV4(targetReelId = null) {
     const container = document.getElementById('reels-feed-container');
@@ -11126,26 +11369,48 @@ if('serviceWorker' in navigator){
       document.getElementById('reels-tab-following')?.classList.remove('active');
     }
 
+    // 1. Ensure initial 10-reel batch is loaded from Firestore
     if (!window.allReelsGlobal || window.allReelsGlobal.length === 0) {
       container.innerHTML = '<div class="spinner" style="margin:48vh auto;"></div>';
-      const snap = await getDocs(query(collection(db, 'reels'), limit(50)));
-      window.allReelsGlobal = [];
-      snap.forEach(d => window.allReelsGlobal.push({ id: d.id, ...d.data() }));
+      await window.vbRefreshReelsFromServer(true);
     }
 
-    let pool = [...(window.allReelsGlobal || [])].filter(r => !isUserBlockedLocally(r.uid));
-    if (window.vbReelsActiveTab === 'following') {
-      const me = (window.allUsers || []).find(u => (u.uid || u.id) === auth.currentUser?.uid);
-      const fol = Array.isArray(me?.following) ? me.following : [];
-      pool = pool.filter(r => fol.includes(r.uid));
-      if (!pool.length) {
-        if (typeof window.vbStopAllMedia === 'function') window.vbStopAllMedia(null);
-        container.innerHTML = `<div class="vb-reels-empty-state"><i class="fa-solid fa-user-group"></i><h3>No Following Reels</h3><button type="button" onclick="window.vbSwitchReelsTab('foryou')">Explore For You</button></div>`;
-        return;
+    // 2. If user clicked a specific reel from Profile/Notification not in the first 10, load that 1 doc
+    if (targetReelId && !(window.allReelsGlobal || []).some(r => r.id === targetReelId)) {
+      try {
+        const tSnap = await getDoc(doc(db, 'reels', targetReelId));
+        if (tSnap.exists()) {
+          window.allReelsGlobal.unshift({ id: tSnap.id, ...tSnap.data() });
+        }
+      } catch (e) {}
+    }
+
+    const getTabPool = (sourceList) => {
+      let pool = [...(sourceList || [])].filter(r => r && r.id && !isUserBlockedLocally(r.uid));
+      if (window.vbReelsActiveTab === 'following') {
+        const me = (window.allUsers || []).find(u => (u.uid || u.id) === auth.currentUser?.uid);
+        const fol = Array.isArray(me?.following) ? me.following : [];
+        pool = pool.filter(r => fol.includes(r.uid));
       }
+      return pool;
+    };
+
+    // 3. If fewer than 3 unliked eligible reels exist in the first 10 and Firestore has more, top up (max 2 extra batches of 10)
+    for (let tries = 0; tries < 2 && window._vbHasMoreReels; tries++) {
+      const curEligible = orderSmartFeed(getTabPool(window.allReelsGlobal), 'reel', targetReelId ? [targetReelId] : []);
+      if (curEligible.length >= 3) break;
+      const more = await window.vbLoadMoreReelsBatch();
+      if (!more.length) break;
     }
 
-    let ordered = orderSmartFeed(pool, 'reel', targetReelId ? [targetReelId] : []);
+    const initialPool = getTabPool(window.allReelsGlobal);
+    if (window.vbReelsActiveTab === 'following' && !initialPool.length) {
+      if (typeof window.vbStopAllMedia === 'function') window.vbStopAllMedia(null);
+      container.innerHTML = `<div class="vb-reels-empty-state"><i class="fa-solid fa-user-group"></i><h3>No Following Reels</h3><button type="button" onclick="window.vbSwitchReelsTab('foryou')">Explore For You</button></div>`;
+      return;
+    }
+
+    let ordered = orderSmartFeed(initialPool, 'reel', targetReelId ? [targetReelId] : []);
     if (typeof window.vbOrderReelsWithAlgo === 'function') ordered = window.vbOrderReelsWithAlgo(ordered);
     if (targetReelId) {
       const idx = ordered.findIndex(r => r.id === targetReelId);
@@ -11154,14 +11419,37 @@ if('serviceWorker' in navigator){
 
     container.innerHTML = '';
     if (!ordered.length) {
-      container.innerHTML = '<div class="vb-reels-empty-state"><i class="fa-solid fa-clapperboard"></i><h3>No Reels Available</h3></div>';
+      if (typeof window.vbStopAllMedia === 'function') window.vbStopAllMedia(null);
+      const hasAnyReels = initialPool.length > 0;
+      container.innerHTML = `<div class="vb-reels-empty-state"><i class="fa-solid fa-clapperboard"></i><h3>${hasAnyReels ? 'All Reels Liked!' : 'No Reels Available'}</h3><p>${hasAnyReels ? 'You have already liked all available reels. New videos will appear here first!' : 'Upload or check back soon for new reels.'}</p><button type="button" onclick="window.vbRefreshReelsFromServer(true).then(()=>window.loadReels(null))">Refresh Reels</button></div>`;
       return;
     }
 
+    const queuedIds = new Set(ordered.map(r => r.id));
     let rendered = 0;
-    const renderNextReel = () => {
-      if (rendered >= ordered.length) return;
-      const reel = ordered[rendered++];
+    let slideSeq = 0;
+    let isLoadingNextBatch = false;
+    let lastRenderedReelId = null;
+    const loadSessionToken = Date.now() + Math.random();
+    container.dataset.vbReelSession = String(loadSessionToken);
+
+    const setReelsLoaderVisible = (show) => {
+      let el = document.getElementById('vb-reels-more-loader');
+      if (show) {
+        if (!el) {
+          el = document.createElement('div');
+          el.id = 'vb-reels-more-loader';
+          el.style.cssText = 'height:76px;display:flex;align-items:center;justify-content:center;gap:8px;color:#f6dc7a;font-size:12px;font-weight:700;background:#0a0a15;';
+          el.innerHTML = '<div class="spinner" style="width:20px;height:20px;border-width:2.5px;margin:0;"></div><span>Loading next 10 reels...</span>';
+          container.appendChild(el);
+        }
+      } else if (el) {
+        el.remove();
+      }
+    };
+
+    const renderSingleReel = (reel, isRecycled = false) => {
+      if (!reel || !reel.id) return false;
       const reelId = reel.id;
       const u = (window.allUsers || allUsers || []).find(x => (x.uid || x.id) === reel.uid) || { name: 'User', avatar: 'https://picsum.photos/100', followers: [] };
       const isLiked = reel.likes && auth.currentUser && reel.likes.includes(auth.currentUser.uid);
@@ -11173,10 +11461,13 @@ if('serviceWorker' in navigator){
       const poster = getBestThumb(reel.mediaUrl || '');
       const div = document.createElement('div');
       div.className = 'reel-item';
-      div.id = 'reel-item-' + reelId;
+      div.dataset.reelId = reelId;
+      div.id = (!isRecycled && !document.getElementById('reel-item-' + reelId))
+        ? ('reel-item-' + reelId)
+        : ('reel-slide-' + (++slideSeq));
       div.innerHTML = `
         <div class="reel-video-wrapper" style="position:relative;width:100%;height:100%;">
-          <video class="reel-video" data-stream-src="${esc(reel.mediaUrl || '')}" data-vb-media-key="reel:${reelId}" ${poster ? `poster="${poster}"` : ''} loop playsinline webkit-playsinline preload="metadata" ${window.isReelsMuted ? 'muted' : ''}></video>
+          <video class="reel-video" data-stream-src="${esc(reel.mediaUrl || '')}" data-vb-media-key="reel:${reelId}" ${poster ? `poster="${poster}"` : ''} loop playsinline webkit-playsinline preload="none" ${window.isReelsMuted ? 'muted' : ''}></video>
           <div class="reel-volume-indicator"><i class="fas fa-volume-up"></i></div>
           <button class="reel-sound-toggle" aria-label="Toggle sound" onclick="event.stopPropagation();window.toggleReelSound(this)" style="position:absolute;top:max(16px, env(safe-area-inset-top));right:14px;z-index:20;border:1px solid rgba(255,255,255,.45);border-radius:50%;width:40px;height:40px;background:rgba(0,0,0,.45);color:#fff;font-size:17px"><i class="fas fa-volume-up"></i></button>
           <div class="reel-overlay">
@@ -11213,7 +11504,11 @@ if('serviceWorker' in navigator){
             </div>
           </div>
         </div>`;
-      container.appendChild(div);
+
+      const loader = document.getElementById('vb-reels-more-loader');
+      if (loader) container.insertBefore(div, loader);
+      else container.appendChild(div);
+      lastRenderedReelId = reelId;
 
       const vidWrap = div.querySelector('.reel-video-wrapper');
       const vid = div.querySelector('.reel-video');
@@ -11249,15 +11544,97 @@ if('serviceWorker' in navigator){
       });
       if (window.reelObserver) window.reelObserver.observe(div);
       if (window.vbOffline) window.vbOffline.refreshAllButtons();
+      return true;
+    };
+
+    const renderNextReel = () => {
+      const uid = auth.currentUser?.uid;
+      while (rendered < ordered.length) {
+        const candidate = ordered[rendered++];
+        if (!candidate) continue;
+        // Skip anything user liked during this session (except explicit initial target)
+        if (candidate.id !== targetReelId && isEngagedForever('reel', candidate, uid)) continue;
+        renderSingleReel(candidate, !!candidate._vbRecycled);
+        return true;
+      }
+      return false;
+    };
+
+    const ensureMoreReelsReady = async () => {
+      if (isLoadingNextBatch || container.dataset.vbReelSession !== String(loadSessionToken)) return;
+      if (rendered < ordered.length) {
+        renderNextReel();
+        return;
+      }
+
+      isLoadingNextBatch = true;
+      try {
+        // Phase A: Fetch next 10 reels from Firestore (strict newest-to-oldest pagination)
+        if (window._vbHasMoreReels) {
+          setReelsLoaderVisible(true);
+          let appendedNew = 0;
+          for (let tries = 0; tries < 2 && window._vbHasMoreReels; tries++) {
+            const batch = await window.vbLoadMoreReelsBatch();
+            if (container.dataset.vbReelSession !== String(loadSessionToken)) return;
+            const eligibleNew = orderSmartFeed(getTabPool(batch), 'reel')
+              .filter(r => !queuedIds.has(r.id));
+            eligibleNew.forEach(r => {
+              queuedIds.add(r.id);
+              ordered.push(r);
+              appendedNew++;
+            });
+            if (appendedNew > 0 || !batch.length) break;
+          }
+          setReelsLoaderVisible(false);
+          if (appendedNew > 0) {
+            renderNextReel();
+            renderNextReel();
+            return;
+          }
+        }
+
+        // Phase B: All Firestore reels loaded -> Seamlessly cycle older UNLIKED reels (liked NEVER reappear!)
+        if (!window._vbHasMoreReels) {
+          const uid = auth.currentUser?.uid;
+          const freshUnliked = getTabPool(window.allReelsGlobal)
+            .filter(r => !isEngagedForever('reel', r, uid))
+            .sort((a, b) => getItemTs(b) - getItemTs(a));
+
+          if (!freshUnliked.length) {
+            if (!document.getElementById('vb-reels-all-liked-end')) {
+              const endDiv = document.createElement('div');
+              endDiv.id = 'vb-reels-all-liked-end';
+              endDiv.className = 'reel-item vb-reels-empty-state';
+              endDiv.innerHTML = `<i class="fa-solid fa-heart-circle-check"></i><h3>All Caught Up!</h3><p>You've liked all available reels. Pull fresh reels when new videos are uploaded.</p><button type="button" onclick="window.vbRefreshReelsFromServer(true).then(()=>window.loadReels(null))">Check for New Reels</button>`;
+              container.appendChild(endDiv);
+            }
+            return;
+          }
+
+          // Avoid back-to-back repeat of the exact current reel if there are 2+ unliked reels
+          if (freshUnliked.length > 1 && freshUnliked[0].id === lastRenderedReelId) {
+            freshUnliked.push(freshUnliked.shift());
+          }
+          freshUnliked.forEach(r => ordered.push({ ...r, _vbRecycled: true }));
+          renderNextReel();
+          renderNextReel();
+        }
+      } finally {
+        setReelsLoaderVisible(false);
+        isLoadingNextBatch = false;
+      }
     };
 
     if (window.reelObserver) window.reelObserver.disconnect();
     window.reelObserver = new IntersectionObserver((entries) => {
       entries.forEach(entry => {
         const v = entry.target.querySelector('video.reel-video');
-        const rid = entry.target.id.replace('reel-item-', '');
+        const rid = entry.target.dataset.reelId || entry.target.id.replace('reel-item-', '');
         if (entry.isIntersecting) {
           if (v) {
+            // Release hardware decoders on reels >2 slides away so Android WebView NEVER freezes!
+            releaseDistantReelDecoders(container, entry.target);
+
             markFeedItemSeen('reel', rid);
             v.preload = 'auto';
             v.muted = window.isReelsMuted;
@@ -11282,12 +11659,19 @@ if('serviceWorker' in navigator){
               }, 3000);
             }
 
-            if (!entry.target.nextElementSibling) renderNextReel();
-            if (entry.target.nextElementSibling && !entry.target.nextElementSibling.nextElementSibling) renderNextReel();
-            const n1 = entry.target.nextElementSibling;
-            const n2 = n1 ? n1.nextElementSibling : null;
-            const urls = [n1, n2].map(el => el?.querySelector('video.reel-video')?.dataset?.streamSrc).filter(Boolean);
-            if (urls.length && window.vbVideoCache) window.vbVideoCache.prefetchSequence(urls);
+            // Ensure next 2 slides are ready; when reaching end of current 10-batch, fetch next 10!
+            const n1 = entry.target.nextElementSibling?.classList?.contains('reel-item') ? entry.target.nextElementSibling : null;
+            const n2 = n1?.nextElementSibling?.classList?.contains('reel-item') ? n1.nextElementSibling : null;
+            if (!n1) {
+              if (!renderNextReel()) ensureMoreReelsReady();
+            } else if (!n2) {
+              if (!renderNextReel()) ensureMoreReelsReady();
+            }
+
+            // Prefetch ONLY the immediate next reel to save mobile data & keep swipe-up instant
+            const nextSlide = entry.target.nextElementSibling?.classList?.contains('reel-item') ? entry.target.nextElementSibling : null;
+            const nextUrl = nextSlide?.querySelector('video.reel-video')?.dataset?.streamSrc;
+            if (nextUrl && window.vbVideoCache) window.vbVideoCache.prefetchSequence([nextUrl]);
           }
         } else if (v) {
           clearTimeout(v._vbWatchRewardTimer);
@@ -11414,9 +11798,8 @@ if('serviceWorker' in navigator){
       if (local && typeof local === 'object') engState = { ...engState, ...local };
     } catch (e) {}
     try {
-      const snap = await getDoc(doc(db, 'users', user.uid));
-      if (snap.exists()) {
-        const d = snap.data() || {};
+      const d = await window.vbGetOwnUserData(user.uid);
+      if (d) {
         if (d.dailyEngagement && typeof d.dailyEngagement === 'object') {
           engState = {
             dateKey: d.dailyEngagement.dateKey || tk,
