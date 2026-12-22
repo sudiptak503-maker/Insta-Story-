@@ -188,7 +188,7 @@
 </div>
 <div class="explore-search" style="border-bottom:none;">
 <i class="fa-solid fa-magnifying-glass"></i>
-<input type="text" id="messageSearch" placeholder="Search to chat..." oninput="searchMessageUsers()">
+<input type="text" id="messageSearch" placeholder="Search username or name to chat..." oninput="searchMessageUsers()">
 </div>
 <div class="list-container" id="messages-user-list"></div>
 </div>
@@ -197,11 +197,11 @@
 <div id="chat-page" class="page" style="background:#f8fafc;">
 <div class="top-bar">
 <i class="fa-solid fa-arrow-left header-icon" onclick="navigateTo('messages')"></i>
-<div class="vb-chat-head-av-wrap">
+<div class="vb-chat-head-av-wrap" style="cursor:pointer;" onclick="window.vbHandleAvatarClick && window.vbHandleAvatarClick(window.actChatU, event)">
   <img id="chat-user-avatar" src="" style="width:36px;height:36px;border-radius:50%;object-fit:cover;">
   <span id="chat-user-active-dot" class="vb-active-dot hidden"></span>
 </div>
-<div style="flex:1;min-width:0;margin-left:10px;">
+<div style="flex:1;min-width:0;margin-left:10px;cursor:pointer;" onclick="window.vbHandleNameClick && window.vbHandleNameClick(window.actChatU, event)">
   <h2 id="chat-user-name" style="font-size:0.98rem;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">User</h2>
   <div id="chat-user-status" style="font-size:11px;color:#8892a6;font-weight:500;">Vibely Chat</div>
 </div>
@@ -214,9 +214,18 @@
   <button type="button" onclick="window.vbInstantQuickReply('Thanks ❤️')">Thanks ❤️</button>
   <button type="button" onclick="window.vbInstantQuickReply('Haha 😂')">Haha 😂</button>
 </div>
+<div id="vb-voice-rec-bar" class="vb-voice-rec-bar hidden">
+  <button type="button" class="vb-vr-cancel" onclick="window.vbCancelVoiceRecord && window.vbCancelVoiceRecord()" aria-label="Cancel recording"><i class="fa-solid fa-trash"></i></button>
+  <div class="vb-vr-status"><span class="vb-vr-dot"></span> Recording <b id="vb-voice-rec-timer">0:00</b></div>
+  <button type="button" class="vb-vr-send" onclick="window.vbFinishVoiceRecord && window.vbFinishVoiceRecord()" aria-label="Send voice message"><i class="fa-solid fa-paper-plane"></i> Send</button>
+</div>
 <div class="chat-input-area">
-<input type="text" id="chat-input" placeholder="Message..." autocomplete="off">
-<button type="button" id="vb-chat-send-btn" aria-label="Send message" onclick="window.vbHandleChatSendBtn()"><i class="fa-solid fa-paper-plane"></i></button>
+  <input type="file" id="vb-chat-media-input" accept="image/*,video/*" style="display:none;" onchange="window.vbHandleChatMediaPick && window.vbHandleChatMediaPick(this)">
+  <input type="file" id="vb-chat-audio-fallback" accept="audio/*" style="display:none;" onchange="window.vbHandleAudioFileFallback && window.vbHandleAudioFileFallback(this)">
+  <button type="button" class="vb-chat-tool-btn" aria-label="Send photo or video from gallery" title="Photo / Video" onclick="document.getElementById('vb-chat-media-input').click()"><i class="fa-regular fa-image"></i></button>
+  <button type="button" class="vb-chat-tool-btn" aria-label="Send voice message" title="Voice Message" onclick="window.vbStartVoiceRecord && window.vbStartVoiceRecord()"><i class="fa-solid fa-microphone"></i></button>
+  <input type="text" id="chat-input" placeholder="Message..." autocomplete="off">
+  <button type="button" id="vb-chat-send-btn" aria-label="Send message" onclick="window.vbHandleChatSendBtn()"><i class="fa-solid fa-paper-plane"></i></button>
 </div>
 </div>
 
@@ -228,12 +237,13 @@
 </div>
 <div class="profile-header">
 <div class="profile-avatar-container">
-<div class="profile-avatar"><img id="profile-page-avatar" src="https://picsum.photos/200" alt="profile" onerror="this.src='https://picsum.photos/200'"></div>
+<div class="profile-avatar" style="cursor:pointer;" onclick="window.vbHandleProfileAvatarClick && window.vbHandleProfileAvatarClick(event)"><img id="profile-page-avatar" src="https://picsum.photos/200" alt="profile" onerror="this.src='https://picsum.photos/200'"></div>
 <input type="file" id="avatarUpload" accept="image/*" style="display:none;" onchange="uploadNewAvatar()">
-<button class="edit-avatar-btn" id="edit-avatar-btn" onclick="document.getElementById('avatarUpload').click()"><i class="fa-solid fa-camera"></i></button>
+<button class="edit-avatar-btn" id="edit-avatar-btn" onclick="event.stopPropagation();document.getElementById('avatarUpload').click()"><i class="fa-solid fa-camera"></i></button>
+<div id="vb-profile-online-badge" class="vb-profile-online-badge hidden" aria-label="Online now"><span class="vb-online-pulse"></span> Online</div>
 </div>
 <div class="profile-stats">
-<div onclick="openFollowList('followers')"><span id="stat-posts">0</span>Posts</div>
+<div onclick="window.switchProfileTab && window.switchProfileTab('posts')"><span id="stat-posts">0</span>Posts</div>
 <div onclick="openFollowList('followers')"><span id="stat-followers">0</span>Followers</div>
 <div onclick="openFollowList('following')"><span id="stat-following">0</span>Following</div>
 </div>
@@ -777,7 +787,12 @@
 <div id="share-modal" class="modal-overlay hidden" onclick="closeModals(event)">
 <div class="modal-content" onclick="event.stopPropagation()">
 <div class="share-header">Share</div>
-<div class="share-search-bar"><input type="text" id="shareSearchInput" placeholder="Search" oninput="renderShareList()"></div>
+<button type="button" id="vb-share-to-story-btn" class="vb-share-to-story-btn" onclick="window.vbOpenShareToStoryModal && window.vbOpenShareToStoryModal()">
+  <i class="fa-solid fa-circle-plus"></i>
+  <span>Add to Your Story <small>• With Custom Music</small></span>
+  <i class="fa-solid fa-music" style="margin-left:auto;"></i>
+</button>
+<div class="share-search-bar"><input type="text" id="shareSearchInput" placeholder="Search username or name..." oninput="renderShareList()"></div>
 <div class="share-list" id="share-users-list"></div>
 </div>
 </div>
@@ -793,7 +808,7 @@
 <!-- STORY VIEWER -->
 <div id="story-viewer" class="story-viewer-overlay hidden">
 <div class="story-progress-container" id="story-progress-container"></div>
-<div class="story-header" onclick="closeStoryViewer(); viewProfile(activeStoryUser);">
+<div class="story-header" onclick="window.vbOpenStoryOwnerProfile ? window.vbOpenStoryOwnerProfile() : (closeStoryViewer(), viewProfile(window.activeStoryUser));">
 <div class="story-user-info"><img id="viewer-user-avatar" src=""><span id="viewer-user-name">User</span></div>
 </div>
 <i class="fa-solid fa-xmark close-story" style="position:absolute;top:25px;right:16px;z-index:20;color:#fff;" onclick="closeStoryViewer()"></i>
@@ -1237,6 +1252,13 @@
         </div>
         <button type="button" id="vb-nv-audio-btn" class="music-preview-btn playing" style="width:32px;height:32px;flex-shrink:0;" onclick="window.vbToggleNoteViewerAudio()"><i class="fas fa-volume-up"></i></button>
       </div>
+      <div id="vb-nv-like-bar" class="vb-nv-like-bar">
+        <button type="button" id="vb-nv-like-btn" class="vb-nv-like-btn" onclick="window.vbToggleNoteLike && window.vbToggleNoteLike()">
+          <i class="fa-regular fa-heart"></i> <span>Like Note</span>
+        </button>
+        <span id="vb-nv-like-count" class="vb-nv-like-count">Be the first to like</span>
+      </div>
+      <div id="vb-nv-likers-txt" class="vb-nv-likers-txt" style="display:none;"></div>
     </div>
     <div class="vb-ig-input-pill" style="padding:8px 0 0;border-top:1px solid #eef2f7;">
       <div class="vb-ig-input-box">
@@ -1380,6 +1402,48 @@
       <button type="button" class="vb-op-nav-btn primary" onclick="window.vbOffline && window.vbOffline.playNext()">Next →</button>
     </div>
   </div>
+</div>
+
+<!-- SHARE POST/REEL TO STORY STUDIO (WITH CUSTOM MUSIC) -->
+<div id="vb-share-story-modal" class="modal-overlay vb-fullscreen-studio hidden">
+  <div class="vb-studio-shell" onclick="event.stopPropagation()">
+    <div class="vb-studio-topbar">
+      <button type="button" class="vb-studio-back-btn" aria-label="Back" onclick="window.vbCloseShareToStoryModal && window.vbCloseShareToStoryModal()">
+        <i class="fa-solid fa-arrow-left"></i>
+      </button>
+      <div class="vb-studio-title">Share to Your Story</div>
+      <button type="button" class="vb-studio-pub-mini" onclick="window.vbPublishSharedStory && window.vbPublishSharedStory()">Share</button>
+    </div>
+    <div class="vb-studio-stage" id="vb-ss-preview-stage"></div>
+    <div class="vb-studio-controls">
+      <div class="vb-story-cf-toggle">
+        <span style="font-size:12.5px;font-weight:600;display:flex;align-items:center;gap:6px;"><i class="fa-solid fa-star" style="color:#22c55e;"></i> Close Friends Only</span>
+        <label class="vb-switch">
+          <input type="checkbox" id="vb-ss-cf-checkbox">
+          <span class="vb-slider"></span>
+        </label>
+      </div>
+      <div id="vb-ss-music-badge" class="selected-music-badge hidden" style="margin-bottom:0;">
+        <div style="display:flex;align-items:center;gap:8px;min-width:0;flex:1;">
+          <button type="button" id="vb-ss-music-play" class="music-preview-btn" style="width:30px;height:30px;font-size:11px;" onclick="window.vbToggleShareStoryMusicPlay && window.vbToggleShareStoryMusicPlay()"><i class="fas fa-play"></i></button>
+          <span id="vb-ss-music-name" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Song</span>
+        </div>
+        <i class="fas fa-times-circle" style="cursor:pointer;font-size:17px;color:#ef4444;" onclick="window.vbRemoveShareStoryMusic && window.vbRemoveShareStoryMusic()"></i>
+      </div>
+      <button type="button" class="vb-studio-music-btn" onclick="window.vbOpenMusicForShareStory && window.vbOpenMusicForShareStory()">
+        <i class="fas fa-music"></i> Add / Change Custom Music
+      </button>
+      <input type="text" class="vb-studio-caption" id="vb-ss-note-input" maxlength="80" placeholder="Add a short text on your story...">
+      <button type="button" id="vb-ss-publish-btn" class="publish-btn vb-studio-publish-btn" onclick="window.vbPublishSharedStory && window.vbPublishSharedStory()">
+        <i class="fa-solid fa-paper-plane" style="margin-right:6px;"></i> Share to Your Story
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- CHAT PHOTO FULLSCREEN LIGHTBOX -->
+<div id="vb-chat-lightbox" class="modal-overlay center hidden" style="z-index:2147483400;background:rgba(0,0,0,.92);" onclick="this.classList.add('hidden')">
+  <img id="vb-chat-lightbox-img" src="" style="max-width:95vw;max-height:90dvh;border-radius:14px;object-fit:contain;" alt="Full image">
 </div>
 
 <script type="module" src="app.js" onerror="var o=document.getElementById('offline-screen');if(o)o.classList.add('show');"></script>

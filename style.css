@@ -4499,3 +4499,463 @@ body.vb-dark-mode .vb-music-refresh-btn{
   color:#f6dc7a !important;
   border-color:rgba(246,220,122,.4) !important;
 }
+/* =========================================================
+   VIBELY V5 UPDATES — SHARE TO STORY, NOTE LIKES, PRO MESSENGER,
+   ONLINE BADGE, STORY RINGS & 60FPS VIDEO GPU OPTIMIZATION
+   ========================================================= */
+
+/* 1. Share to Story Button, Studio Card & Story Attribution Pill */
+.vb-share-to-story-btn{
+  width:100%;
+  display:flex;
+  align-items:center;
+  gap:10px;
+  padding:12px 15px;
+  margin-bottom:12px;
+  border-radius:14px;
+  border:none;
+  background:var(--gold-gradient);
+  color:#1f1606;
+  font-size:13.5px;
+  font-weight:800;
+  cursor:pointer;
+  box-shadow:0 6px 18px rgba(184,134,11,.32);
+  text-align:left;
+  transition:transform .15s ease;
+}
+.vb-share-to-story-btn small{font-weight:600;opacity:.85;}
+.vb-share-to-story-btn:active{transform:scale(.97);}
+
+.vb-ss-card{
+  width:min(86vw,310px);
+  background:#1b150c;
+  border-radius:20px;
+  overflow:hidden;
+  border:1.5px solid rgba(246,220,122,.48);
+  box-shadow:0 18px 46px rgba(0,0,0,.65);
+}
+.vb-ss-card-head{
+  display:flex;
+  align-items:center;
+  gap:8px;
+  padding:10px 12px;
+  color:#f8e391;
+  font-size:12.5px;
+  font-weight:700;
+}
+.vb-ss-card-head img{
+  width:28px;
+  height:28px;
+  border-radius:50%;
+  object-fit:cover;
+  border:1.5px solid #d4af37;
+}
+.vb-ss-card-media{
+  width:100%;
+  max-height:36dvh;
+  background:#000;
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  overflow:hidden;
+}
+.vb-ss-card-media img,
+.vb-ss-card-media video{
+  width:100%;
+  max-height:36dvh;
+  object-fit:contain;
+  display:block;
+}
+.vb-ss-card-cap{
+  padding:8px 12px 11px;
+  font-size:11.5px;
+  color:#e8dcc0;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+.vb-story-shared-pill{
+  position:absolute;
+  bottom:88px;
+  left:50%;
+  transform:translateX(-50%);
+  z-index:24;
+  display:flex;
+  align-items:center;
+  gap:10px;
+  max-width:88vw;
+  padding:9px 14px;
+  border-radius:16px;
+  background:rgba(16,12,6,.86);
+  border:1.5px solid rgba(246,220,122,.62);
+  color:#fff;
+  cursor:pointer;
+  box-shadow:0 10px 28px rgba(0,0,0,.5);
+}
+.vb-story-shared-pill img{
+  width:34px;
+  height:34px;
+  border-radius:50%;
+  object-fit:cover;
+  border:1.5px solid #f6dc7a;
+  flex-shrink:0;
+}
+.vb-ssp-title{font-size:12px;color:#f8e391;}
+.vb-ssp-sub,
+.vb-ssp-note{
+  font-size:11px;
+  color:#e5e7eb;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+
+/* 2. Note Likes */
+.vb-nv-like-bar{
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:12px;
+  margin-top:12px;
+  width:100%;
+}
+.vb-nv-like-btn{
+  display:inline-flex;
+  align-items:center;
+  gap:7px;
+  padding:8px 16px;
+  border-radius:999px;
+  border:1.5px solid rgba(212,175,55,.45);
+  background:#fdf7e3;
+  color:#4a3918;
+  font-size:13px;
+  font-weight:700;
+  cursor:pointer;
+  transition:transform .16s ease, background .2s ease, color .2s ease;
+}
+.vb-nv-like-btn.liked{
+  background:#fee2e2;
+  border-color:#ef4444;
+  color:#dc2626;
+}
+.vb-nv-like-btn.pop{transform:scale(1.18);}
+.vb-nv-like-count{
+  font-size:12.5px;
+  font-weight:700;
+  color:#7d715c;
+}
+.vb-nv-likers-txt{
+  font-size:11px;
+  color:#8892a6;
+  margin-top:6px;
+  text-align:center;
+}
+.vb-note-like-mini{
+  display:inline-block;
+  margin-top:2px;
+  font-size:9px;
+  font-weight:800;
+  color:#dc2626;
+  background:#fee2e2;
+  padding:1px 6px;
+  border-radius:999px;
+}
+
+/* 3. Upgraded Messenger: Search, Media, Voice Recorder & Player */
+.vb-msg-sec-hdr{
+  padding:10px 16px 6px;
+  font-size:11.5px;
+  font-weight:800;
+  text-transform:uppercase;
+  letter-spacing:.5px;
+  color:#8f6308;
+  background:#fbf8f1;
+}
+.vb-msg-av-wrap{
+  position:relative;
+  width:46px;
+  height:46px;
+  flex-shrink:0;
+}
+.vb-msg-av-wrap img{
+  width:46px;
+  height:46px;
+  border-radius:50%;
+  object-fit:cover;
+  display:block;
+}
+.vb-msg-open-pill{
+  width:34px;
+  height:34px;
+  border-radius:50%;
+  border:1px solid rgba(212,175,55,.4);
+  background:#fdf7e3;
+  color:#996515;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  cursor:pointer;
+  flex-shrink:0;
+}
+.vb-chat-tool-btn{
+  flex:0 0 38px !important;
+  width:38px !important;
+  height:38px !important;
+  min-width:38px !important;
+  border-radius:50% !important;
+  border:1px solid rgba(212,175,55,.35) !important;
+  background:#fdf7e3 !important;
+  color:#8f6308 !important;
+  -webkit-text-fill-color:#8f6308 !important;
+  -webkit-background-clip:border-box !important;
+  background-clip:border-box !important;
+  display:inline-flex !important;
+  align-items:center !important;
+  justify-content:center !important;
+  font-size:16px !important;
+  cursor:pointer !important;
+  padding:0 !important;
+  flex-shrink:0 !important;
+}
+.vb-chat-tool-btn:active{transform:scale(.9);}
+
+.vb-voice-rec-bar{
+  position:fixed;
+  left:0;
+  right:0;
+  bottom:0;
+  z-index:1120;
+  min-height:64px;
+  padding:8px 14px calc(8px + env(safe-area-inset-bottom, 0px)) 14px;
+  background:#1c1710;
+  color:#fff;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  border-top:1.5px solid #d4af37;
+}
+.vb-vr-status{
+  display:flex;
+  align-items:center;
+  gap:8px;
+  font-size:13.5px;
+  font-weight:600;
+  color:#f8e391;
+}
+.vb-vr-dot{
+  width:10px;
+  height:10px;
+  border-radius:50%;
+  background:#ef4444;
+  animation:pulse 1s infinite;
+}
+.vb-vr-cancel{
+  width:40px;
+  height:40px;
+  border-radius:50%;
+  border:none;
+  background:rgba(239,68,68,.2);
+  color:#fca5a5;
+  font-size:16px;
+  cursor:pointer;
+}
+.vb-vr-send{
+  padding:9px 18px;
+  border-radius:999px;
+  border:none;
+  background:var(--gold-gradient);
+  color:#1f1606;
+  font-weight:800;
+  font-size:13px;
+  cursor:pointer;
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+}
+
+.vb-chat-media-bubble{
+  padding:6px !important;
+  max-width:74% !important;
+}
+.vb-chat-img,
+.vb-chat-vid{
+  width:100%;
+  max-width:240px;
+  max-height:280px;
+  border-radius:14px;
+  object-fit:cover;
+  display:block;
+  cursor:pointer;
+  background:#0a0a15;
+}
+.vb-voice-bubble{min-width:205px;}
+.vb-voice-player{
+  display:flex;
+  align-items:center;
+  gap:10px;
+  min-width:185px;
+}
+.vb-voice-play-btn{
+  width:34px;
+  height:34px;
+  border-radius:50%;
+  border:none;
+  background:rgba(0,0,0,.18);
+  color:inherit;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  cursor:pointer;
+  flex-shrink:0;
+  font-size:13px;
+}
+.vb-voice-wave{
+  flex:1;
+  display:flex;
+  flex-direction:column;
+  gap:4px;
+}
+.vb-voice-bars{
+  display:flex;
+  align-items:center;
+  gap:3px;
+  height:18px;
+}
+.vb-voice-bars span{
+  flex:1;
+  background:currentColor;
+  opacity:.45;
+  border-radius:4px;
+  height:6px;
+}
+.vb-voice-bars span:nth-child(odd){height:14px;}
+.vb-voice-bars span:nth-child(3n){height:10px;}
+.vb-voice-player.playing .vb-voice-bars span{
+  opacity:.95;
+  animation:pulse .7s infinite;
+}
+.vb-voice-prog{
+  height:3px;
+  border-radius:99px;
+  background:rgba(0,0,0,.16);
+  overflow:hidden;
+}
+.vb-voice-prog-fill{
+  height:100%;
+  width:0%;
+  background:currentColor;
+  transition:width .12s linear;
+}
+.vb-voice-dur{
+  font-size:11px;
+  font-weight:700;
+  opacity:.85;
+  white-space:nowrap;
+}
+.vb-msg-foot{
+  display:flex;
+  align-items:center;
+  justify-content:flex-end;
+  gap:10px;
+  margin-top:5px;
+  font-size:10px;
+  opacity:.78;
+}
+.vb-msg-del-btn{
+  border:none;
+  background:transparent;
+  color:#dc2626;
+  font-size:10.5px;
+  font-weight:700;
+  cursor:pointer;
+}
+
+/* 4. Green Online Button Below Profile Picture & Small Online Dots */
+.profile-avatar-container{margin-bottom:14px;}
+.vb-profile-online-badge{
+  position:absolute;
+  left:50%;
+  bottom:-14px;
+  transform:translateX(-50%);
+  z-index:6;
+  display:inline-flex;
+  align-items:center;
+  gap:5px;
+  padding:3px 10px;
+  border-radius:999px;
+  background:linear-gradient(135deg,#22c55e,#16a34a);
+  color:#fff;
+  font-size:10.5px;
+  font-weight:800;
+  letter-spacing:.3px;
+  white-space:nowrap;
+  border:2px solid #fffdf8;
+  box-shadow:0 4px 12px rgba(22,163,74,.42);
+  pointer-events:none;
+}
+.vb-online-pulse{
+  width:7px;
+  height:7px;
+  border-radius:50%;
+  background:#dcfce7;
+  animation:pulse 1.4s infinite;
+}
+.vb-online-dot-sm{
+  position:absolute;
+  right:0;
+  bottom:0;
+  width:13px;
+  height:13px;
+  border-radius:50%;
+  background:#22c55e;
+  border:2px solid #fff;
+  box-shadow:0 1px 4px rgba(22,163,74,.5);
+}
+
+/* 5. Universal Active Story Ring on Avatars */
+.vb-has-story-ring{
+  border:2.5px solid #d4af37 !important;
+  box-shadow:0 0 0 2px rgba(246,220,122,.55) !important;
+}
+.profile-avatar.vb-profile-has-story{
+  border:3.5px solid #f59e0b !important;
+  box-shadow:0 0 18px rgba(245,158,11,.55) !important;
+}
+
+/* 6. GPU Smooth Video Rendering */
+.reel-video,
+.post-media,
+.home-reel-video{
+  transform:translate3d(0,0,0);
+  -webkit-transform:translate3d(0,0,0);
+  backface-visibility:hidden;
+  -webkit-backface-visibility:hidden;
+}
+
+/* Dark Gold Mode Coverage for V5 Components */
+body.vb-dark-mode .vb-msg-sec-hdr{
+  background:#120e08 !important;
+  color:#f6dc7a !important;
+}
+body.vb-dark-mode .vb-msg-open-pill,
+body.vb-dark-mode .vb-chat-tool-btn{
+  background:#241c10 !important;
+  color:#f6dc7a !important;
+  -webkit-text-fill-color:#f6dc7a !important;
+  border-color:rgba(212,175,55,.35) !important;
+}
+body.vb-dark-mode .vb-profile-online-badge{border-color:#17120b;}
+body.vb-dark-mode .vb-online-dot-sm{border-color:#17120b;}
+body.vb-dark-mode .vb-nv-like-btn{
+  background:#241c10;
+  color:#f5ebd6;
+  border-color:rgba(212,175,55,.35);
+}
+body.vb-dark-mode .vb-nv-like-btn.liked{
+  background:rgba(239,68,68,.2);
+  border-color:#ef4444;
+  color:#fca5a5;
+}
+body.vb-dark-mode .vb-nv-like-count,
+body.vb-dark-mode .vb-nv-likers-txt{color:#c9bba0;}

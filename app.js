@@ -3652,6 +3652,7 @@ window.startStoryViewer = (uid,isSelf) => {
   const viewerEl = document.getElementById('story-viewer');
   viewerEl.classList.remove('hidden');
   activeStoryUser=uid;
+  window.activeStoryUser=uid;
   const reportBtn = document.getElementById('story-report-btn');
   if(reportBtn) reportBtn.style.display = isSelf ? 'none' : 'block';
   window.vbSyncNativeLayerLock();
@@ -3887,7 +3888,7 @@ window.prevStory = () => {
 };
 
 window.vbGetCurrentStoryObj = () => (actStArr && actStArr[actStoryIdx]) ? actStArr[actStoryIdx] : null;
-window.vbOpenHighlightStories = (uid, storiesArr) => { window.vbStopAllMedia(null); _stopStoryAudioObj(); actStoryU=uid; isMySt=(uid===currentUser?.uid); actStoryIdx=0; actStArr=storiesArr; if(!actStArr||!actStArr.length) return; document.getElementById('story-viewer').classList.remove('hidden'); activeStoryUser=uid; const rb=document.getElementById('story-report-btn'); if(rb) rb.style.display=isMySt?'none':'block'; window.vbSyncNativeLayerLock(); renderStoryMedia(); };
+window.vbOpenHighlightStories = (uid, storiesArr) => { window.vbStopAllMedia(null); _stopStoryAudioObj(); actStoryU=uid; isMySt=(uid===currentUser?.uid); actStoryIdx=0; actStArr=storiesArr; if(!actStArr||!actStArr.length) return; document.getElementById('story-viewer').classList.remove('hidden'); activeStoryUser=uid; window.activeStoryUser=uid; const rb=document.getElementById('story-report-btn'); if(rb) rb.style.display=isMySt?'none':'block'; window.vbSyncNativeLayerLock(); renderStoryMedia(); };
 window.closeStoryViewer = () => {
   clearTimeout(stTime);
   clearTimeout(_storyTapTimer);
@@ -5971,7 +5972,8 @@ window.getVerificationBadgeHTML = (status) => {
 
 // 1. DYNAMIC BADGE INJECTION (Runs automatically to attach badges to UI)
 setInterval(() => {
-    if(!window.allUsers) return;
+    if(document.hidden || !window.allUsers) return;
+    if(document.getElementById('reels-page')?.classList.contains('active')) return;
 
     // A. Posts in Feed
     document.querySelectorAll('.post-card').forEach(card => {
@@ -6829,7 +6831,8 @@ if('serviceWorker' in navigator){
       like: 'liked your post', reel_like: 'liked your reel', story_like: 'liked your story',
       comment: 'commented on your post', reel_comment: 'commented on your reel',
       comment_like: 'liked your comment', story_reply: 'replied to your story',
-      follow: 'started following you', note_reply: 'replied to your note'
+      follow: 'started following you', note_reply: 'replied to your note',
+      note_like: 'liked your note', story_share: 'shared your post to their story'
     };
     txt.innerHTML = `<strong>${escHtml(name)}</strong> ${labelMap[n.type] || 'interacted with you'}`;
     pill.classList.add('show');
@@ -6846,7 +6849,7 @@ if('serviceWorker' in navigator){
     const f = window.vbNotifFilter || 'all';
     const items = window.vbAllNotifications.filter(n => {
       if (f === 'all') return true;
-      if (f === 'like') return ['like','reel_like','story_like','comment_like'].includes(n.type);
+      if (f === 'like') return ['like','reel_like','story_like','comment_like','note_like'].includes(n.type);
       if (f === 'comment') return ['comment','reel_comment','story_reply','note_reply'].includes(n.type);
       if (f === 'follow') return n.type === 'follow';
       return true;
@@ -6894,6 +6897,8 @@ if('serviceWorker' in navigator){
         else if (n.type === 'reel_comment') { actionTxt = `commented on your reel${n.previewText ? `: "${escHtml(n.previewText)}"` : '.'}`; dotCls = 'comment'; dotIcon = 'fa-comment'; }
         else if (n.type === 'story_reply') { actionTxt = `replied to your story${n.previewText ? `: "${escHtml(n.previewText)}"` : '.'}`; dotCls = 'comment'; dotIcon = 'fa-comment'; }
         else if (n.type === 'note_reply') { actionTxt = `replied to your note${n.previewText ? `: "${escHtml(n.previewText)}"` : '.'}`; dotCls = 'comment'; dotIcon = 'fa-comment'; }
+        else if (n.type === 'note_like') { actionTxt = `liked your note${n.previewText ? `: "${escHtml(n.previewText)}"` : '.'}`; dotCls = 'like'; dotIcon = 'fa-heart'; }
+        else if (n.type === 'story_share') { actionTxt = 'shared your post to their story.'; dotCls = 'follow'; dotIcon = 'fa-share'; }
 
         let rightHtml = '';
         if (n.type === 'follow') {
@@ -6917,12 +6922,12 @@ if('serviceWorker' in navigator){
         const row = document.createElement('div');
         row.className = 'vb-notif-row' + (isUnread ? ' unread' : '');
         row.innerHTML = `
-          <div class="vb-notif-av-wrap">
+          <div class="vb-notif-av-wrap" data-vb-uid="${escHtml(n.fromUid)}" onclick="window.vbHandleAvatarClick && window.vbHandleAvatarClick('${escHtml(n.fromUid)}', event)">
             <img src="${escHtml(avatar)}" alt="">
             <span class="vb-notif-type-dot ${dotCls}"><i class="fa-solid ${dotIcon}"></i></span>
           </div>
           <div class="vb-notif-body">
-            <strong>${escHtml(name)}</strong> ${actionTxt}<span class="vb-notif-time">${window.vbTimeAgo(ts)}</span>
+            <strong style="cursor:pointer;" onclick="window.vbHandleNameClick && window.vbHandleNameClick('${escHtml(n.fromUid)}', event)">${escHtml(name)}</strong> ${actionTxt}<span class="vb-notif-time">${window.vbTimeAgo(ts)}</span>
           </div>
           ${rightHtml}`;
         row.onclick = () => {
@@ -8296,21 +8301,26 @@ if('serviceWorker' in navigator){
     };
   }
 
+  let _vbMasterObsTimer = null;
   const vbMasterObs = new MutationObserver(() => {
-    document.querySelectorAll('video:not([data-vb-buf-ready="1"])').forEach(enhanceVideoElement);
-    document.querySelectorAll('.post-card[data-post-id]').forEach(enhancePostCard);
-    injectSavedTabOnProfile();
-    injectPostAndShareMenus();
-    const ac = document.getElementById('profile-action-container');
-    const editAv = document.getElementById('edit-avatar-btn');
-    if (ac && editAv && editAv.style.display !== 'none' && !document.getElementById('vb-share-profile-btn')) {
-      const sp = document.createElement('button');
-      sp.id = 'vb-share-profile-btn';
-      sp.className = 'action-btn';
-      sp.innerHTML = '<i class="fa-solid fa-share-nodes"></i> Share';
-      sp.onclick = () => window.vbShareLink('My Vibely Profile', `Follow ${document.getElementById('profile-name')?.textContent || 'me'} on Vibely!`);
-      ac.appendChild(sp);
-    }
+    if (_vbMasterObsTimer) return;
+    _vbMasterObsTimer = setTimeout(() => {
+      _vbMasterObsTimer = null;
+      document.querySelectorAll('video:not([data-vb-buf-ready="1"])').forEach(enhanceVideoElement);
+      document.querySelectorAll('.post-card[data-post-id]:not([data-vb-card-upgraded="1"])').forEach(enhancePostCard);
+      injectSavedTabOnProfile();
+      injectPostAndShareMenus();
+      const ac = document.getElementById('profile-action-container');
+      const editAv = document.getElementById('edit-avatar-btn');
+      if (ac && editAv && editAv.style.display !== 'none' && !document.getElementById('vb-share-profile-btn')) {
+        const sp = document.createElement('button');
+        sp.id = 'vb-share-profile-btn';
+        sp.className = 'action-btn';
+        sp.innerHTML = '<i class="fa-solid fa-share-nodes"></i> Share';
+        sp.onclick = () => window.vbShareLink('My Vibely Profile', `Follow ${document.getElementById('profile-name')?.textContent || 'me'} on Vibely!`);
+        ac.appendChild(sp);
+      }
+    }, 120);
   });
   vbMasterObs.observe(document.body, { childList: true, subtree: true });
 
@@ -9746,7 +9756,7 @@ if('serviceWorker' in navigator){
   });
 
   loadOfflineMetadata();
-  setInterval(syncSideButtonVisibility, 600);
+  // Side button hidden in V3+; periodic 600ms polling removed for 60FPS playback
 })();
 
 
@@ -11616,7 +11626,7 @@ if('serviceWorker' in navigator){
     const activeIdx = cards.indexOf(activeCardEl);
     if (activeIdx === -1) return;
     cards.forEach((card, idx) => {
-      if (Math.abs(idx - activeIdx) <= 4) return;
+      if (Math.abs(idx - activeIdx) <= 1) return;
       card.querySelectorAll('video').forEach(v => {
         if (v._vbCacheWarmTimer) { clearTimeout(v._vbCacheWarmTimer); v._vbCacheWarmTimer = null; }
         if (v.getAttribute('src')) {
@@ -13267,4 +13277,1294 @@ if('serviceWorker' in navigator){
       mainBtn.innerHTML = '<i class="fa-solid fa-unlock-keyhole"></i> Withdraw via UPI (20 Ads Ready)';
     }
   };
+})();
+// =========================================================================
+// VIBELY V5 MASTER UPGRADE MODULE
+// 1. In-App Share -> Share Any Post/Reel to Your Story with Custom Music
+// 2. Note Likes (Everyone can like notes + live count + notification)
+// 3. Upgraded Instagram Messenger (Username Search + Album Photo/Video + Voice Message + Crash Fix)
+// 4. Green Online Badge Below Profile Picture + Live Presence Heartbeat
+// 5. Universal Profile Avatar (Story if Active, else Profile) & Name (Always Profile) Clicks
+// 6. Anti-Lag Smooth Video Engine (Bandwidth-First Playback + Max 3 Decoders + Stall Recovery)
+// =========================================================================
+(function initVibelyV5MasterSuite() {
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const safeUrl = (u, fb = 'https://picsum.photos/100') => {
+    const r = String(u || '').trim();
+    return /^(https?:\/\/|blob:|data:image\/)/i.test(r) ? esc(r) : fb;
+  };
+  const isVidUrl = (url) => isVideoMediaUrl(url);
+  const getU = (uid) => (window.allUsers || allUsers || []).find(u => (u.uid || u.id) === uid) || { uid, name: 'User', avatar: 'https://picsum.photos/100' };
+  const makeChatId = (u1, u2) => u1 < u2 ? `${u1}_${u2}` : `${u2}_${u1}`;
+
+  /* =========================================================
+     LIVE ACTIVE STORIES MAP & ONLINE STATUS HELPERS
+     ========================================================= */
+  window.vbLiveStoriesByUid = window.vbLiveStoriesByUid || {};
+
+  function rebuildLiveStoriesFromMemory() {
+    const map = {};
+    const meUid = auth.currentUser?.uid;
+    if (meUid && Array.isArray(myActiveStories) && myActiveStories.length) {
+      map[meUid] = [...myActiveStories];
+    }
+    if (groupedStories && typeof groupedStories === 'object') {
+      Object.keys(groupedStories).forEach(k => {
+        if (Array.isArray(groupedStories[k]) && groupedStories[k].length) {
+          map[k] = [...groupedStories[k]];
+        }
+      });
+    }
+    window.vbLiveStoriesByUid = map;
+    refreshAllAvatarRingsAndOnlineDots();
+  }
+
+  async function syncLiveStoriesMap() {
+    if (!auth.currentUser) return;
+    if (typeof window.vbRefreshStoriesFromServer === 'function') {
+      await window.vbRefreshStoriesFromServer();
+    }
+    rebuildLiveStoriesFromMemory();
+  }
+
+  if (typeof window.vbRefreshStoriesFromServer === 'function') {
+    const _origRefreshSt = window.vbRefreshStoriesFromServer;
+    window.vbRefreshStoriesFromServer = async () => {
+      await _origRefreshSt();
+      rebuildLiveStoriesFromMemory();
+    };
+  }
+
+  window.vbGetActiveStoriesForUid = (uid) => {
+    if (!uid) return [];
+    const meUid = auth.currentUser?.uid;
+    const raw = (window.vbLiveStoriesByUid && window.vbLiveStoriesByUid[uid])
+      || (uid === meUid ? myActiveStories : (groupedStories && groupedStories[uid]))
+      || [];
+    if (!raw.length) return [];
+    const now = Date.now();
+    const active = raw.filter(s => {
+      const exp = s.expiresAt?.toMillis ? s.expiresAt.toMillis() : (s.expiresAt ? new Date(s.expiresAt).getTime() : 0);
+      return !exp || exp > now;
+    });
+    if (!active.length) return [];
+    if (uid === meUid) return active;
+    const owner = getU(uid);
+    const cf = Array.isArray(owner.closeFriends) ? owner.closeFriends : [];
+    return active.filter(s => !s.closeFriendsOnly || cf.includes(meUid));
+  };
+
+  window.vbIsUserOnline = (userObj) => {
+    if (!userObj) return false;
+    const uid = userObj.uid || userObj.id;
+    if (auth.currentUser && uid === auth.currentUser.uid) return true;
+    const last = Number(userObj.lastActiveAt || 0);
+    if (userObj.isOnline === true && last && (Date.now() - last) < 180000) return true;
+    return last > 0 && (Date.now() - last) < 150000;
+  };
+
+  /* =========================================================
+     UPDATE #5: UNIVERSAL AVATAR (STORY FIRST) & NAME (PROFILE)
+     ========================================================= */
+  window.vbOpenStoryOwnerProfile = () => {
+    const targetUid = window.activeStoryUser || activeStoryUser;
+    if (typeof window.closeStoryViewer === 'function') window.closeStoryViewer();
+    if (targetUid && typeof window.viewProfile === 'function') window.viewProfile(targetUid);
+  };
+
+  window.vbHandleAvatarClick = (uid, ev) => {
+    if (ev) { ev.preventDefault(); ev.stopPropagation(); }
+    if (!uid) return;
+    const meUid = auth.currentUser?.uid;
+    const stories = window.vbGetActiveStoriesForUid(uid);
+    if (stories.length > 0) {
+      if (typeof window.closeModals === 'function') window.closeModals();
+      if (typeof window.vbCloseNoteViewer === 'function') window.vbCloseNoteViewer();
+      if (typeof window.vbOpenHighlightStories === 'function') {
+        window.vbOpenHighlightStories(uid, stories);
+      } else if (typeof window.startStoryViewer === 'function') {
+        window.startStoryViewer(uid, uid === meUid);
+      }
+      return;
+    }
+    window.vbHandleNameClick(uid, ev);
+  };
+
+  window.vbHandleNameClick = (uid, ev) => {
+    if (ev) { ev.preventDefault(); ev.stopPropagation(); }
+    if (!uid) return;
+    if (typeof window.closeModals === 'function') window.closeModals();
+    if (typeof window.vbCloseNoteViewer === 'function') window.vbCloseNoteViewer();
+    if (typeof window.viewProfile === 'function') window.viewProfile(uid);
+  };
+
+  window.vbHandleProfileAvatarClick = (ev) => {
+    const uid = window.currentProfileViewUid || window.globalProfileUid || auth.currentUser?.uid;
+    if (!uid) return;
+    const stories = window.vbGetActiveStoriesForUid(uid);
+    if (stories.length > 0) {
+      window.vbHandleAvatarClick(uid, ev);
+    }
+  };
+
+  // Clicking profile name on feed always opens profile; avatar click is wired separately to open Story first
+  window.handleFeedProfileClick = (uid) => window.vbHandleNameClick(uid);
+
+  function wireAvatarAndNameHandlers() {
+    // 1. Home Feed Post & Reel Headers
+    document.querySelectorAll('.post-user-info').forEach(el => {
+      if (el.dataset.vbSplitClick === '1') return;
+      const rawClick = el.getAttribute('onclick') || '';
+      const m = rawClick.match(/['"]([^'"]+)['"]/);
+      if (!m) return;
+      const uid = m[1];
+      el.dataset.vbSplitClick = '1';
+      el.dataset.vbUid = uid;
+      el.removeAttribute('onclick');
+      const av = el.querySelector('.feed-story-ring, img');
+      const nameEl = el.querySelector('span');
+      if (av) {
+        av.style.cursor = 'pointer';
+        av.addEventListener('click', (e) => window.vbHandleAvatarClick(uid, e));
+      }
+      if (nameEl) {
+        nameEl.style.cursor = 'pointer';
+        nameEl.addEventListener('click', (e) => window.vbHandleNameClick(uid, e));
+      }
+    });
+
+    // 2. Full-Screen Reels User Header
+    document.querySelectorAll('.reel-user').forEach(el => {
+      if (el.dataset.vbSplitClick === '1') return;
+      const rawClick = el.getAttribute('onclick') || '';
+      const m = rawClick.match(/['"]([^'"]+)['"]/);
+      if (!m) return;
+      const uid = m[1];
+      el.dataset.vbSplitClick = '1';
+      el.dataset.vbUid = uid;
+      el.removeAttribute('onclick');
+      const av = el.querySelector('img');
+      const nameEl = el.querySelector('span');
+      if (av) {
+        av.style.cursor = 'pointer';
+        av.addEventListener('click', (e) => window.vbHandleAvatarClick(uid, e));
+      }
+      if (nameEl) {
+        nameEl.style.cursor = 'pointer';
+        nameEl.addEventListener('click', (e) => window.vbHandleNameClick(uid, e));
+      }
+    });
+
+    // 3. Comments & Reel Comments
+    document.querySelectorAll('.vb-ig-comment').forEach(el => {
+      if (el.dataset.vbSplitClick === '1') return;
+      const av = el.querySelector('.vb-ig-comment-av');
+      const nm = el.querySelector('.vb-ig-comment-head strong');
+      const raw = (av?.getAttribute('onclick') || nm?.getAttribute('onclick') || '');
+      const m = raw.match(/viewProfile\(['"]([^'"]+)['"]\)/);
+      if (!m) return;
+      const uid = m[1];
+      el.dataset.vbSplitClick = '1';
+      el.dataset.vbUid = uid;
+      if (av) {
+        av.removeAttribute('onclick');
+        av.addEventListener('click', (e) => window.vbHandleAvatarClick(uid, e));
+      }
+      if (nm) {
+        nm.removeAttribute('onclick');
+        nm.addEventListener('click', (e) => window.vbHandleNameClick(uid, e));
+      }
+    });
+
+    // 4. Follow / Likes List Modal
+    document.querySelectorAll('.follow-list-item').forEach(el => {
+      if (el.dataset.vbSplitClick === '1') return;
+      const btn = el.querySelector('[data-vb-follow-uid]');
+      const uid = btn?.getAttribute('data-vb-follow-uid');
+      if (!uid) return;
+      el.dataset.vbSplitClick = '1';
+      el.dataset.vbUid = uid;
+      const av = el.querySelector('img');
+      if (av) av.addEventListener('click', (e) => window.vbHandleAvatarClick(uid, e));
+    });
+  }
+
+  async function updateProfileOnlineBadge(uid) {
+    const badge = document.getElementById('vb-profile-online-badge');
+    if (!badge || !uid) return;
+    let u = getU(uid);
+    if (auth.currentUser && uid !== auth.currentUser.uid) {
+      try {
+        const snap = await getDoc(doc(db, 'users', uid));
+        if (snap.exists()) {
+          const fresh = { id: snap.id, uid: snap.id, ...snap.data() };
+          const idx = allUsers.findIndex(x => (x.uid || x.id) === uid);
+          if (idx >= 0) allUsers[idx] = { ...allUsers[idx], ...fresh };
+          else allUsers.push(fresh);
+          window.allUsers = allUsers;
+          u = fresh;
+        }
+      } catch (e) {}
+    }
+    const online = window.vbIsUserOnline(u);
+    badge.classList.toggle('hidden', !online);
+  }
+
+  function refreshAllAvatarRingsAndOnlineDots() {
+    const profUid = window.currentProfileViewUid || window.globalProfileUid || auth.currentUser?.uid;
+    if (profUid) {
+      const profAvWrap = document.querySelector('#profile-page .profile-avatar');
+      const hasStory = window.vbGetActiveStoriesForUid(profUid).length > 0;
+      if (profAvWrap) profAvWrap.classList.toggle('vb-profile-has-story', hasStory);
+      const badge = document.getElementById('vb-profile-online-badge');
+      if (badge) badge.classList.toggle('hidden', !window.vbIsUserOnline(getU(profUid)));
+    }
+    document.querySelectorAll('[data-vb-uid]').forEach(el => {
+      const uid = el.dataset.vbUid;
+      if (!uid) return;
+      const hasStory = window.vbGetActiveStoriesForUid(uid).length > 0;
+      const av = el.querySelector('img');
+      if (av && !av.closest('.feed-story-ring')) {
+        av.classList.toggle('vb-has-story-ring', hasStory);
+      }
+    });
+    if (window.actChatU) {
+      const chatAv = document.getElementById('chat-user-avatar');
+      if (chatAv) chatAv.classList.toggle('vb-has-story-ring', window.vbGetActiveStoriesForUid(window.actChatU).length > 0);
+    }
+  }
+
+  if (typeof window.viewProfile === 'function') {
+    const _origViewProfile = window.viewProfile;
+    window.viewProfile = (uid) => {
+      _origViewProfile(uid);
+      const target = uid || auth.currentUser?.uid;
+      setTimeout(() => {
+        updateProfileOnlineBadge(target);
+        refreshAllAvatarRingsAndOnlineDots();
+      }, 120);
+    };
+  }
+
+  if (typeof window.openPostViewer === 'function') {
+    const _origOpenPV = window.openPostViewer;
+    window.openPostViewer = (postId) => {
+      _origOpenPV(postId);
+      const post = (window.allPosts || allPosts || []).find(p => p.id === postId);
+      const info = document.getElementById('pv-user-info');
+      if (post && info) {
+        info.dataset.vbUid = post.uid;
+        const av = info.querySelector('img');
+        const sp = info.querySelector('span');
+        if (av) {
+          av.style.cursor = 'pointer';
+          av.classList.toggle('vb-has-story-ring', window.vbGetActiveStoriesForUid(post.uid).length > 0);
+          av.onclick = (e) => window.vbHandleAvatarClick(post.uid, e);
+        }
+        if (sp) {
+          sp.style.cursor = 'pointer';
+          sp.onclick = (e) => window.vbHandleNameClick(post.uid, e);
+        }
+      }
+    };
+  }
+
+  /* =========================================================
+     UPDATE #1: IN-APP SHARE -> SHARE POST/REEL TO STORY + CUSTOM MUSIC
+     ========================================================= */
+  let vbShareStoryTarget = null;
+  let vbShareStoryMusic = null;
+  let vbShareStoryAudio = null;
+  window._vbMusicTargetMode = 'upload';
+
+  function stopShareStoryAudio() {
+    if (vbShareStoryAudio) {
+      try { vbShareStoryAudio.pause(); vbShareStoryAudio.currentTime = 0; } catch (e) {}
+      vbShareStoryAudio = null;
+    }
+    const btn = document.getElementById('vb-ss-music-play');
+    if (btn) { btn.classList.remove('playing'); btn.innerHTML = '<i class="fas fa-play"></i>'; }
+  }
+
+  function renderShareStoryMusicUI() {
+    const box = document.getElementById('vb-ss-music-badge');
+    const nm = document.getElementById('vb-ss-music-name');
+    if (!box || !nm) return;
+    if (vbShareStoryMusic?.url) {
+      nm.textContent = vbShareStoryMusic.name || 'Custom Music';
+      box.classList.remove('hidden');
+    } else {
+      box.classList.add('hidden');
+    }
+  }
+
+  if (typeof window.openShareModal === 'function') {
+    const _origOpenShare = window.openShareModal;
+    window.openShareModal = (mediaId, type = 'post') => {
+      window._vbShareMediaId = mediaId;
+      window._vbShareMediaType = type || 'post';
+      _origOpenShare(mediaId, type);
+    };
+  }
+
+  if (typeof window.selectMusic === 'function') {
+    const _origSelectMusic = window.selectMusic;
+    window.selectMusic = (url, name) => {
+      if (window._vbMusicTargetMode === 'shareStory') {
+        vbShareStoryMusic = { url, name, localFile: null };
+        renderShareStoryMusicUI();
+        if (typeof window.closeMusicModal === 'function') window.closeMusicModal();
+        stopShareStoryAudio();
+        vbShareStoryAudio = new Audio(url);
+        if (typeof window.vbPlayJsAudio === 'function') window.vbPlayJsAudio(vbShareStoryAudio);
+        else vbShareStoryAudio.play().catch(() => {});
+        const btn = document.getElementById('vb-ss-music-play');
+        if (btn) { btn.classList.add('playing'); btn.innerHTML = '<i class="fas fa-pause"></i>'; }
+        window.showToast('🎵 Custom music attached to your story!');
+        return;
+      }
+      _origSelectMusic(url, name);
+    };
+  }
+
+  if (typeof window.handleLocalAudioUpload === 'function') {
+    const _origLocalAudio = window.handleLocalAudioUpload;
+    window.handleLocalAudioUpload = (e) => {
+      if (window._vbMusicTargetMode === 'shareStory') {
+        const file = e.target.files?.[0];
+        if (!file || !file.type.startsWith('audio/')) return window.showToast('Please select a valid audio file.');
+        const url = URL.createObjectURL(file);
+        const name = file.name.replace(/\.[^/.]+$/, '');
+        vbShareStoryMusic = { url, name, localFile: file };
+        renderShareStoryMusicUI();
+        if (typeof window.closeMusicModal === 'function') window.closeMusicModal();
+        stopShareStoryAudio();
+        vbShareStoryAudio = new Audio(url);
+        if (typeof window.vbPlayJsAudio === 'function') window.vbPlayJsAudio(vbShareStoryAudio);
+        else vbShareStoryAudio.play().catch(() => {});
+        const btn = document.getElementById('vb-ss-music-play');
+        if (btn) { btn.classList.add('playing'); btn.innerHTML = '<i class="fas fa-pause"></i>'; }
+        window.showToast('🎵 Custom audio attached to your story!');
+        e.target.value = '';
+        return;
+      }
+      _origLocalAudio(e);
+    };
+  }
+
+  if (typeof window.closeMusicModal === 'function') {
+    const _origCloseMusic = window.closeMusicModal;
+    window.closeMusicModal = () => {
+      _origCloseMusic();
+      if (document.getElementById('vb-share-story-modal')?.classList.contains('hidden')) {
+        window._vbMusicTargetMode = 'upload';
+      }
+    };
+  }
+
+  window.vbOpenShareToStoryModal = async () => {
+    const id = window._vbShareMediaId;
+    const type = window._vbShareMediaType || 'post';
+    if (!id || !auth.currentUser) return window.showToast('Select a post or reel first.');
+
+    let item = type === 'reel'
+      ? (window.allReelsGlobal || []).find(r => r.id === id)
+      : (window.allPosts || allPosts || []).find(p => p.id === id);
+
+    if (!item) {
+      try {
+        const snap = await getDoc(doc(db, type === 'reel' ? 'reels' : 'posts', id));
+        if (snap.exists()) item = { id: snap.id, ...snap.data() };
+      } catch (e) {}
+    }
+    if (!item || !item.mediaUrl) return window.showToast('Post media unavailable.');
+
+    const owner = getU(item.uid);
+    vbShareStoryTarget = {
+      id: item.id,
+      type,
+      mediaUrl: item.mediaUrl,
+      caption: item.caption || '',
+      uid: item.uid,
+      creatorName: owner.name || 'Creator',
+      creatorAvatar: owner.avatar || 'https://picsum.photos/100'
+    };
+    vbShareStoryMusic = item.musicUrl ? { url: item.musicUrl, name: item.musicName || 'Original Audio', localFile: null } : null;
+    stopShareStoryAudio();
+
+    document.getElementById('share-modal')?.classList.add('hidden');
+    const stage = document.getElementById('vb-ss-preview-stage');
+    const isV = isVidUrl(item.mediaUrl);
+    if (stage) {
+      stage.innerHTML = `
+        <div class="vb-ss-card">
+          <div class="vb-ss-card-head">
+            <img src="${safeUrl(vbShareStoryTarget.creatorAvatar)}" alt="">
+            <span>${esc(vbShareStoryTarget.creatorName)}</span>
+          </div>
+          <div class="vb-ss-card-media">
+            ${isV
+              ? `<video src="${safeUrl(item.mediaUrl)}" autoplay muted loop playsinline webkit-playsinline></video>`
+              : `<img src="${safeUrl(item.mediaUrl)}" alt="">`}
+          </div>
+          ${item.caption ? `<div class="vb-ss-card-cap">${esc(item.caption)}</div>` : ''}
+        </div>`;
+    }
+    const noteIn = document.getElementById('vb-ss-note-input');
+    if (noteIn) noteIn.value = '';
+    const cfCb = document.getElementById('vb-ss-cf-checkbox');
+    if (cfCb) cfCb.checked = false;
+    renderShareStoryMusicUI();
+    document.getElementById('vb-share-story-modal')?.classList.remove('hidden');
+    if (typeof window.vbSyncNativeLayerLock === 'function') window.vbSyncNativeLayerLock();
+  };
+
+  window.vbCloseShareToStoryModal = () => {
+    window._vbMusicTargetMode = 'upload';
+    stopShareStoryAudio();
+    document.getElementById('vb-share-story-modal')?.classList.add('hidden');
+    if (typeof window.vbSyncNativeLayerLock === 'function') window.vbSyncNativeLayerLock();
+  };
+
+  window.vbOpenMusicForShareStory = () => {
+    window._vbMusicTargetMode = 'shareStory';
+    if (typeof window.openMusicModal === 'function') window.openMusicModal();
+  };
+
+  window.vbRemoveShareStoryMusic = () => {
+    stopShareStoryAudio();
+    vbShareStoryMusic = null;
+    renderShareStoryMusicUI();
+  };
+
+  window.vbToggleShareStoryMusicPlay = () => {
+    if (!vbShareStoryMusic?.url) return;
+    const btn = document.getElementById('vb-ss-music-play');
+    if (vbShareStoryAudio && !vbShareStoryAudio.paused) {
+      vbShareStoryAudio.pause();
+      if (btn) { btn.classList.remove('playing'); btn.innerHTML = '<i class="fas fa-play"></i>'; }
+      return;
+    }
+    stopShareStoryAudio();
+    vbShareStoryAudio = new Audio(vbShareStoryMusic.url);
+    if (typeof window.vbPlayJsAudio === 'function') window.vbPlayJsAudio(vbShareStoryAudio);
+    else vbShareStoryAudio.play().catch(() => {});
+    if (btn) { btn.classList.add('playing'); btn.innerHTML = '<i class="fas fa-pause"></i>'; }
+  };
+
+  async function uploadBlobToCloudinary(fileOrBlob, filename = 'media') {
+    const cfg = window.CLOUDINARY_CONFIG?.postStory || { cloudName: 'jpkp0bd0', uploadPreset: 'Insta Story' };
+    const fd = new FormData();
+    fd.append('file', fileOrBlob, filename);
+    fd.append('upload_preset', cfg.uploadPreset);
+    const res = await fetch(`https://api.cloudinary.com/v1_1/${cfg.cloudName}/auto/upload`, { method: 'POST', body: fd });
+    if (!res.ok) throw new Error('Cloud upload failed');
+    return await res.json();
+  }
+
+  window.vbPublishSharedStory = async () => {
+    const me = auth.currentUser;
+    if (!me || !vbShareStoryTarget) return;
+    const btn = document.getElementById('vb-ss-publish-btn');
+    if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Sharing...'; }
+    try {
+      let finalMusicUrl = vbShareStoryMusic?.url || null;
+      let finalMusicName = vbShareStoryMusic?.name || '';
+      if (vbShareStoryMusic?.localFile) {
+        const up = await uploadBlobToCloudinary(vbShareStoryMusic.localFile, vbShareStoryMusic.localFile.name || 'story_audio.mp3');
+        finalMusicUrl = up.secure_url;
+      }
+      const overlayText = (document.getElementById('vb-ss-note-input')?.value || '').trim();
+      const cfOnly = !!document.getElementById('vb-ss-cf-checkbox')?.checked;
+      const storyDoc = {
+        uid: me.uid,
+        mediaUrl: vbShareStoryTarget.mediaUrl,
+        caption: overlayText || vbShareStoryTarget.caption || '',
+        storyOverlayText: overlayText,
+        isSharedPost: true,
+        sharedPostId: vbShareStoryTarget.id,
+        sharedMediaType: vbShareStoryTarget.type,
+        sharedFromUid: vbShareStoryTarget.uid,
+        sharedFromName: vbShareStoryTarget.creatorName,
+        sharedFromAvatar: vbShareStoryTarget.creatorAvatar,
+        sharedCaption: vbShareStoryTarget.caption || '',
+        ...(finalMusicUrl ? { musicUrl: finalMusicUrl, musicName: finalMusicName } : {}),
+        closeFriendsOnly: cfOnly,
+        expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+        timestamp: serverTimestamp(),
+        viewers: [],
+        likes: [],
+        comments: []
+      };
+      await addDoc(collection(db, 'stories'), storyDoc);
+      await updateDoc(doc(db, 'users', me.uid), { lastStoryAt: Date.now() }).catch(() => {});
+      if (vbShareStoryTarget.uid !== me.uid && typeof window.vbSendNotif === 'function') {
+        window.vbSendNotif(vbShareStoryTarget.uid, 'story_share', vbShareStoryTarget.id, {
+          mediaType: vbShareStoryTarget.type,
+          mediaThumb: vbShareStoryTarget.mediaUrl,
+          previewText: 'shared your post to their story'
+        });
+      }
+      window.vbCloseShareToStoryModal();
+      await syncLiveStoriesMap();
+      if (typeof window.vbRecordDailyUpload === 'function') window.vbRecordDailyUpload('story');
+      if (typeof window.vbRecordWeeklyMission === 'function') window.vbRecordWeeklyMission('story');
+      if (typeof window.vbRecordCreatorMilestone === 'function') window.vbRecordCreatorMilestone('story');
+      window.showToast('✨ Shared to your Story!');
+    } catch (e) {
+      console.error('Share to story failed:', e);
+      window.showToast('Could not share to story. Check internet connection.');
+    } finally {
+      if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-paper-plane" style="margin-right:6px;"></i> Share to Your Story'; }
+    }
+  };
+
+  if (typeof window.renderStoryMedia === 'function') {
+    const _origRenderStory = window.renderStoryMedia;
+    window.renderStoryMedia = () => {
+      _origRenderStory();
+      const s = typeof window.vbGetCurrentStoryObj === 'function' ? window.vbGetCurrentStoryObj() : null;
+      const mc = document.getElementById('story-media-container');
+      if (!s || !mc || !s.isSharedPost) return;
+      const badge = document.createElement('div');
+      badge.className = 'vb-story-shared-pill';
+      badge.innerHTML = `
+        <img src="${safeUrl(s.sharedFromAvatar)}" alt="">
+        <div style="min-width:0;flex:1;">
+          <div class="vb-ssp-title">Shared from <b>${esc(s.sharedFromName || 'Creator')}</b></div>
+          ${s.storyOverlayText ? `<div class="vb-ssp-note">${esc(s.storyOverlayText)}</div>` : '<div class="vb-ssp-sub">Tap to view original post →</div>'}
+        </div>`;
+      badge.onclick = (e) => {
+        e.stopPropagation();
+        if (typeof window.closeStoryViewer === 'function') window.closeStoryViewer();
+        if (s.sharedMediaType === 'reel') window.navigateTo('reels', s.sharedPostId);
+        else window.openPostViewer(s.sharedPostId);
+      };
+      mc.appendChild(badge);
+    };
+  }
+
+  /* =========================================================
+     UPDATE #2: NOTE LIKES (EVERYONE CAN LIKE NOTES)
+     ========================================================= */
+  let vbViewingNoteUid = null;
+  const vbNoteLikesCache = new Map();
+
+  async function fetchNoteLikes(uid, note) {
+    const key = `${uid}_${note?.timestamp || 0}`;
+    const baseLikes = Array.isArray(note?.likes) ? [...note.likes] : [];
+    try {
+      const snap = await getDoc(doc(db, 'note_likes', key));
+      if (snap.exists() && Array.isArray(snap.data().likes)) {
+        const merged = [...new Set([...baseLikes, ...snap.data().likes])];
+        vbNoteLikesCache.set(key, merged);
+        return merged;
+      }
+    } catch (e) {}
+    const merged = [...new Set([...baseLikes, ...(vbNoteLikesCache.get(key) || [])])];
+    vbNoteLikesCache.set(key, merged);
+    return merged;
+  }
+
+  function paintNoteLikeUI(likes) {
+    const meUid = auth.currentUser?.uid;
+    const isLiked = !!(meUid && likes.includes(meUid));
+    const btn = document.getElementById('vb-nv-like-btn');
+    const cnt = document.getElementById('vb-nv-like-count');
+    const txt = document.getElementById('vb-nv-likers-txt');
+    if (btn) {
+      btn.classList.toggle('liked', isLiked);
+      btn.innerHTML = `<i class="${isLiked ? 'fa-solid' : 'fa-regular'} fa-heart"></i> <span>${isLiked ? 'Liked' : 'Like Note'}</span>`;
+    }
+    if (cnt) cnt.textContent = likes.length > 0 ? `${likes.length} ${likes.length === 1 ? 'like' : 'likes'}` : 'Be the first to like';
+    if (txt) {
+      if (likes.length > 0) {
+        const first = getU(likes[0]).name || 'Someone';
+        txt.textContent = likes.length === 1 ? `Liked by ${first}` : `Liked by ${first} and ${likes.length - 1} others`;
+        txt.style.display = 'block';
+      } else {
+        txt.style.display = 'none';
+      }
+    }
+  }
+
+  window.vbToggleNoteLike = async () => {
+    const me = auth.currentUser;
+    if (!me || !vbViewingNoteUid) return;
+    const u = getU(vbViewingNoteUid);
+    const note = u?.activeNote;
+    if (!note) return;
+
+    const key = `${vbViewingNoteUid}_${note.timestamp || 0}`;
+    let likes = [...(vbNoteLikesCache.get(key) || (Array.isArray(note.likes) ? note.likes : []))];
+    const wasLiked = likes.includes(me.uid);
+    likes = wasLiked ? likes.filter(x => x !== me.uid) : [...new Set([...likes, me.uid])];
+
+    vbNoteLikesCache.set(key, likes);
+    note.likes = likes;
+    paintNoteLikeUI(likes);
+    const btn = document.getElementById('vb-nv-like-btn');
+    if (btn) { btn.classList.add('pop'); setTimeout(() => btn.classList.remove('pop'), 220); }
+    if (typeof window.vbRenderNotesBar === 'function') window.vbRenderNotesBar();
+
+    try {
+      await updateDoc(doc(db, 'users', vbViewingNoteUid), {
+        'activeNote.likes': wasLiked ? arrayRemove(me.uid) : arrayUnion(me.uid)
+      });
+    } catch (e) {
+      try {
+        await setDoc(doc(db, 'note_likes', key), {
+          ownerUid: vbViewingNoteUid,
+          noteTimestamp: note.timestamp || 0,
+          likes: likes,
+          updatedAt: Date.now()
+        }, { merge: true });
+      } catch (e2) { console.warn('Note like cloud fallback skipped:', e2); }
+    }
+
+    if (!wasLiked && vbViewingNoteUid !== me.uid && typeof window.vbSendNotif === 'function') {
+      window.vbSendNotif(vbViewingNoteUid, 'note_like', null, { previewText: note.text || 'your note' });
+    }
+  };
+
+  if (typeof window.vbOpenNoteViewer === 'function') {
+    const _origOpenNV = window.vbOpenNoteViewer;
+    window.vbOpenNoteViewer = async (uid) => {
+      vbViewingNoteUid = uid;
+      _origOpenNV(uid);
+      const av = document.getElementById('vb-nv-avatar');
+      const ttl = document.getElementById('vb-nv-title');
+      if (av) {
+        av.style.cursor = 'pointer';
+        av.onclick = (e) => window.vbHandleAvatarClick(uid, e);
+      }
+      if (ttl) {
+        ttl.style.cursor = 'pointer';
+        ttl.onclick = (e) => window.vbHandleNameClick(uid, e);
+      }
+      const u = getU(uid);
+      const likes = await fetchNoteLikes(uid, u?.activeNote);
+      if (vbViewingNoteUid === uid) paintNoteLikeUI(likes);
+    };
+  }
+
+  if (typeof window.vbRenderNotesBar === 'function') {
+    const _origRenderNotes = window.vbRenderNotesBar;
+    window.vbRenderNotesBar = () => {
+      _origRenderNotes();
+      const bar = document.getElementById('vb-notes-bar');
+      if (!bar) return;
+      bar.querySelectorAll('.vb-note-item').forEach((item, idx) => {
+        const clickAttr = item.getAttribute('onclick') || '';
+        const m = clickAttr.match(/vbOpenNoteViewer\(['"]([^'"]+)['"]\)/);
+        const uid = m ? m[1] : (idx === 0 ? auth.currentUser?.uid : null);
+        if (!uid) return;
+        const u = getU(uid);
+        const note = u?.activeNote;
+        if (!note) return;
+        const key = `${uid}_${note.timestamp || 0}`;
+        const likes = vbNoteLikesCache.get(key) || (Array.isArray(note.likes) ? note.likes : []);
+        const oldBadge = item.querySelector('.vb-note-like-mini');
+        if (oldBadge) oldBadge.remove();
+        if (likes.length > 0) {
+          const b = document.createElement('span');
+          b.className = 'vb-note-like-mini';
+          b.innerHTML = `❤️ ${likes.length}`;
+          item.querySelector('.vb-note-bubble')?.appendChild(b);
+        }
+      });
+    };
+  }
+
+  /* =========================================================
+     UPDATE #3: UPGRADED INSTAGRAM MESSENGER
+     (Username Search + Album Photo/Video + Voice Message + Crash Fix)
+     ========================================================= */
+  let vbActiveChatUnsubV5 = null;
+  let vbActiveVoiceAudio = null;
+  let vbActiveVoiceBtn = null;
+  let vbMsgSearchTimer = null;
+
+  function renderMessengerUserRow(u, subtitleText) {
+    const uid = u.uid || u.id;
+    const online = window.vbIsUserOnline(u);
+    const hasStory = window.vbGetActiveStoriesForUid(uid).length > 0;
+    const d = document.createElement('div');
+    d.className = 'list-item vb-msg-row';
+    d.onclick = () => window.openChat(uid);
+    d.innerHTML = `
+      <div class="vb-msg-av-wrap" data-vb-uid="${esc(uid)}" onclick="window.vbHandleAvatarClick('${esc(uid)}', event)">
+        <img src="${safeUrl(u.avatar)}" class="${hasStory ? 'vb-has-story-ring' : ''}" alt="">
+        ${online ? '<span class="vb-online-dot-sm" title="Online"></span>' : ''}
+      </div>
+      <div class="list-item-content">
+        <strong style="cursor:pointer;" onclick="window.vbHandleNameClick('${esc(uid)}', event)">${esc(u.name || 'User')}</strong>
+        <span>${online ? '<b style="color:#16a34a;">● Online</b> · ' : ''}${esc(subtitleText)}</span>
+      </div>
+      <button type="button" class="vb-msg-open-pill" onclick="event.stopPropagation();window.openChat('${esc(uid)}')" aria-label="Message"><i class="fa-regular fa-paper-plane"></i></button>`;
+    return d;
+  }
+
+  window.renderMessagesList = async () => {
+    const l = document.getElementById('messages-user-list');
+    const me = auth.currentUser;
+    if (!l || !me) return;
+    const qRaw = (document.getElementById('messageSearch')?.value || '').trim();
+    const q = qRaw.toLowerCase();
+    const myObj = getU(me.uid);
+    const myBlocked = Array.isArray(myObj.blockedUsers) ? myObj.blockedUsers : [];
+    const recentIds = JSON.parse(localStorage.getItem('golpo_recent_chats_' + me.uid) || '[]');
+
+    const eligible = (window.allUsers || allUsers || []).filter(u => {
+      const uid = u.uid || u.id;
+      return uid && uid !== me.uid && !u.isDeleted && !myBlocked.includes(uid) && !(u.blockedUsers || []).includes(me.uid);
+    });
+
+    l.innerHTML = '';
+
+    if (q) {
+      const matches = eligible.filter(u =>
+        (u.name || '').toLowerCase().includes(q) ||
+        (u.username || '').toLowerCase().includes(q) ||
+        (u.email || '').toLowerCase().split('@')[0].includes(q)
+      );
+      if (matches.length) {
+        const hdr = document.createElement('div');
+        hdr.className = 'vb-msg-sec-hdr';
+        hdr.textContent = `Search Results (${matches.length})`;
+        l.appendChild(hdr);
+        matches.slice(0, 40).forEach(u => l.appendChild(renderMessengerUserRow(u, u.username ? `@${u.username}` : 'Tap to message')));
+      } else {
+        l.innerHTML = '<div style="text-align:center;padding:28px;color:#8892a6;">Searching all users...</div>';
+        clearTimeout(vbMsgSearchTimer);
+        vbMsgSearchTimer = setTimeout(async () => {
+          try {
+            const snap = await getDocs(query(collection(db, 'users'), limit(250)));
+            const found = [];
+            snap.forEach(ds => {
+              const u = { id: ds.id, uid: ds.id, ...ds.data() };
+              if (u.uid === me.uid || u.isDeleted) return;
+              if (myBlocked.includes(u.uid) || (u.blockedUsers || []).includes(me.uid)) return;
+              if (
+                (u.name || '').toLowerCase().includes(q) ||
+                (u.username || '').toLowerCase().includes(q) ||
+                (u.email || '').toLowerCase().includes(q)
+              ) {
+                found.push(u);
+                if (!allUsers.some(x => (x.uid || x.id) === u.uid)) {
+                  allUsers.push(u);
+                  window.allUsers = allUsers;
+                }
+              }
+            });
+            if ((document.getElementById('messageSearch')?.value || '').trim().toLowerCase() !== q) return;
+            l.innerHTML = '';
+            if (!found.length) {
+              l.innerHTML = '<div style="text-align:center;padding:32px;color:#8892a6;">No user found matching "' + esc(qRaw) + '"</div>';
+              return;
+            }
+            const hdr = document.createElement('div');
+            hdr.className = 'vb-msg-sec-hdr';
+            hdr.textContent = `Search Results (${found.length})`;
+            l.appendChild(hdr);
+            found.slice(0, 30).forEach(u => l.appendChild(renderMessengerUserRow(u, 'Tap to message')));
+          } catch (e) {
+            l.innerHTML = '<div style="text-align:center;padding:32px;color:#8892a6;">No user found.</div>';
+          }
+        }, 280);
+      }
+      return;
+    }
+
+    const recentUsers = recentIds.map(id => eligible.find(u => (u.uid || u.id) === id)).filter(Boolean);
+    if (recentUsers.length) {
+      const h1 = document.createElement('div');
+      h1.className = 'vb-msg-sec-hdr';
+      h1.textContent = 'Recent Chats';
+      l.appendChild(h1);
+      recentUsers.forEach(u => l.appendChild(renderMessengerUserRow(u, 'Tap to open chat')));
+    }
+
+    const following = Array.isArray(myObj.following) ? myObj.following : [];
+    const suggested = eligible
+      .filter(u => !recentIds.includes(u.uid || u.id))
+      .sort((a, b) =>
+        ((window.vbIsUserOnline(b) ? 2 : 0) + (following.includes(b.uid) ? 1 : 0)) -
+        ((window.vbIsUserOnline(a) ? 2 : 0) + (following.includes(a.uid) ? 1 : 0))
+      )
+      .slice(0, 20);
+
+    if (suggested.length) {
+      const h2 = document.createElement('div');
+      h2.className = 'vb-msg-sec-hdr';
+      h2.textContent = 'Active & Suggested';
+      l.appendChild(h2);
+      suggested.forEach(u => l.appendChild(renderMessengerUserRow(u, 'Send a message')));
+    } else if (!recentUsers.length) {
+      l.innerHTML = '<div style="text-align:center;padding:36px 20px;color:#8892a6;">Search a username above to start chatting!</div>';
+    }
+  };
+  window.searchMessageUsers = () => window.renderMessagesList();
+
+  window.renderShareList = () => {
+    const q = (document.getElementById('shareSearchInput')?.value || '').trim().toLowerCase();
+    const l = document.getElementById('share-users-list');
+    const me = auth.currentUser;
+    if (!l || !me) return;
+    l.innerHTML = '';
+    const myObj = getU(me.uid);
+    const myBlocked = Array.isArray(myObj.blockedUsers) ? myObj.blockedUsers : [];
+    const recentIds = JSON.parse(localStorage.getItem('golpo_recent_chats_' + me.uid) || '[]');
+    let users = (window.allUsers || allUsers || []).filter(u => {
+      const uid = u.uid || u.id;
+      return uid && uid !== me.uid && !u.isDeleted && !myBlocked.includes(uid) && !(u.blockedUsers || []).includes(me.uid);
+    });
+    if (q) {
+      users = users.filter(u => (u.name || '').toLowerCase().includes(q) || (u.username || '').toLowerCase().includes(q));
+    } else {
+      users.sort((a, b) => (recentIds.includes(b.uid) ? 1 : 0) - (recentIds.includes(a.uid) ? 1 : 0));
+    }
+    if (!users.length) {
+      l.innerHTML = '<p style="text-align:center;color:#8892a6;padding:18px;">No matching users.</p>';
+      return;
+    }
+    users.slice(0, 35).forEach(u => {
+      const uid = u.uid || u.id;
+      const d = document.createElement('div');
+      d.className = 'share-user-item';
+      d.innerHTML = `<div class="share-user-info"><img src="${safeUrl(u.avatar)}"><span style="font-weight:500;">${esc(u.name || 'User')}</span></div><button class="send-btn" id="send-btn-${esc(uid)}" onclick="sendSharedPost('${esc(uid)}')">Send</button>`;
+      l.appendChild(d);
+    });
+  };
+
+  window.openChat = async (uid) => {
+    const me = auth.currentUser;
+    if (!me || !uid || uid === me.uid) return;
+    if (typeof isBlockedEitherWay === 'function' && await isBlockedEitherWay(uid)) {
+      window.showToast('Chat unavailable due to block settings.');
+      return;
+    }
+    const u = typeof window.vbEnsureUserLoaded === 'function' ? await window.vbEnsureUserLoaded(uid) : getU(uid);
+    actChatU = uid;
+    window.actChatU = uid;
+    try {
+      const k = 'golpo_recent_chats_' + me.uid;
+      const rec = JSON.parse(localStorage.getItem(k) || '[]');
+      if (!rec.includes(uid)) { rec.unshift(uid); localStorage.setItem(k, JSON.stringify(rec)); }
+    } catch (e) {}
+
+    const avEl = document.getElementById('chat-user-avatar');
+    const nmEl = document.getElementById('chat-user-name');
+    const stEl = document.getElementById('chat-user-status');
+    const dotEl = document.getElementById('chat-user-active-dot');
+    if (avEl) {
+      avEl.src = u.avatar || 'https://picsum.photos/100';
+      avEl.classList.toggle('vb-has-story-ring', window.vbGetActiveStoriesForUid(uid).length > 0);
+    }
+    if (nmEl) nmEl.innerText = u.name || 'User';
+    const online = window.vbIsUserOnline(u);
+    if (dotEl) dotEl.classList.toggle('hidden', !online);
+    if (stEl) stEl.textContent = online ? '● Active now' : (u.lastActiveAt ? `Active ${window.vbTimeAgo ? window.vbTimeAgo(u.lastActiveAt) : ''} ago` : 'Vibely Chat');
+
+    window.navigateTo('chat');
+    if (chatUnsub) { try { chatUnsub(); } catch (e) {} chatUnsub = null; }
+    if (vbActiveChatUnsubV5) { try { vbActiveChatUnsubV5(); } catch (e) {} vbActiveChatUnsubV5 = null; }
+
+    const cId = makeChatId(me.uid, uid);
+    vbActiveChatUnsubV5 = onSnapshot(query(collection(db, `chats/${cId}/messages`), orderBy('timestamp', 'desc'), limit(60)), (snap) => {
+      const area = document.getElementById('chat-messages-area');
+      if (!area) return;
+      area.innerHTML = '';
+      const ordered = [...snap.docs].reverse();
+      ordered.forEach(ds => {
+        const m = { id: ds.id, ...ds.data() };
+        const isMe = m.sender === me.uid;
+        const d = document.createElement('div');
+        d.className = `chat-bubble ${isMe ? 'sent' : 'received'}`;
+
+        if (m.mediaKind === 'image' && m.mediaUrl) {
+          d.classList.add('vb-chat-media-bubble');
+          d.innerHTML = `<img src="${safeUrl(m.mediaUrl)}" class="vb-chat-img" loading="lazy" onclick="window.vbOpenChatLightbox('${safeUrl(m.mediaUrl)}')" alt="Photo">`;
+        } else if (m.mediaKind === 'video' && m.mediaUrl) {
+          d.classList.add('vb-chat-media-bubble');
+          d.innerHTML = `<video src="${safeUrl(m.mediaUrl)}" class="vb-chat-vid vb-no-buf" controls playsinline webkit-playsinline preload="metadata"></video>`;
+        } else if (m.mediaKind === 'audio' && m.audioUrl) {
+          const dur = m.audioDuration || '0:05';
+          d.classList.add('vb-voice-bubble');
+          d.innerHTML = `
+            <div class="vb-voice-player">
+              <button type="button" class="vb-voice-play-btn" onclick="window.vbToggleVoicePlayback('${safeUrl(m.audioUrl)}', this)" aria-label="Play voice message">
+                <i class="fa-solid fa-play"></i>
+              </button>
+              <div class="vb-voice-wave">
+                <div class="vb-voice-bars"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
+                <div class="vb-voice-prog"><div class="vb-voice-prog-fill"></div></div>
+              </div>
+              <span class="vb-voice-dur">${esc(dur)}</span>
+            </div>`;
+        } else if (m.postId) {
+          let p = (window.allPosts || allPosts || []).find(pt => pt.id === m.postId) || (window.allReelsGlobal || []).find(pt => pt.id === m.postId);
+          if (p) {
+            d.innerHTML = `<div style="font-size:11.5px;margin-bottom:6px;opacity:.85;">Shared a ${esc(m.mediaType || 'post')}</div>
+              <div class="chat-shared-post" onclick="closeModals(null);${m.mediaType === 'reel' ? `window.navigateTo('reels','${esc(p.id)}')` : `openPostViewer('${esc(p.id)}')`}">
+              ${isVidUrl(p.mediaUrl) ? `<video src="${safeUrl(p.mediaUrl)}" muted style="width:100%;border-radius:12px;"></video>` : `<img src="${safeUrl(p.mediaUrl)}" style="width:100%;border-radius:12px;">`}
+              </div>`;
+          } else {
+            d.innerHTML = '<i>Media unavailable</i>';
+          }
+        } else {
+          const msgTxt = document.createElement('div');
+          msgTxt.textContent = m.text || '';
+          d.appendChild(msgTxt);
+        }
+
+        const metaRow = document.createElement('div');
+        metaRow.className = 'vb-msg-foot';
+        const tm = m.timestamp ? new Date(Number(m.timestamp)).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+        metaRow.innerHTML = `<span>${esc(tm)}</span>`;
+        if (isMe) {
+          const del = document.createElement('button');
+          del.type = 'button';
+          del.textContent = 'Delete';
+          del.className = 'vb-msg-del-btn';
+          del.onclick = (ev) => { ev.stopPropagation(); window.deleteChatMessage(m.id, window.actChatU); };
+          metaRow.appendChild(del);
+        }
+        d.appendChild(metaRow);
+        area.appendChild(d);
+      });
+      area.scrollTop = area.scrollHeight;
+    });
+  };
+
+  window.vbHandleChatMediaPick = async (input) => {
+    const file = input?.files?.[0];
+    if (input) input.value = '';
+    const me = auth.currentUser;
+    const targetUid = window.actChatU;
+    if (!file || !me || !targetUid) return;
+    if (typeof isBlockedEitherWay === 'function' && await isBlockedEitherWay(targetUid)) {
+      return window.showToast('Cannot send media: user is blocked.');
+    }
+
+    const isVid = (file.type || '').startsWith('video/') || /\.(mp4|webm|mov|m4v|3gp|mkv)$/i.test(file.name || '');
+    if (isVid && file.size > 22 * 1024 * 1024) {
+      return window.showToast('⚠️ Video must be under 22 MB to send in chat.');
+    }
+
+    window.showToast(isVid ? '🎬 Sending video...' : '📷 Sending photo...');
+    try {
+      let uploadFile = file;
+      if (!isVid && typeof compressImage === 'function') {
+        uploadFile = await compressImage(file, 1080, 0.75);
+      }
+      let finalUrl = '';
+      if (isVid && uploadFile.size > 8 * 1024 * 1024) {
+        const fd = new FormData();
+        fd.append('file', uploadFile, uploadFile.name || 'chat_video.mp4');
+        const r = await fetch(TG_WORKER_ORIGIN + '/upload', { method: 'POST', body: fd });
+        const j = await r.json();
+        if (!j.ok || !j.url) throw new Error('Video upload failed');
+        finalUrl = j.url;
+      } else {
+        const up = await uploadBlobToCloudinary(uploadFile, uploadFile.name || (isVid ? 'chat_vid.mp4' : 'chat_img.jpg'));
+        finalUrl = up.secure_url;
+      }
+      const cId = makeChatId(me.uid, targetUid);
+      await addDoc(collection(db, `chats/${cId}/messages`), {
+        sender: me.uid,
+        mediaKind: isVid ? 'video' : 'image',
+        mediaUrl: finalUrl,
+        timestamp: Date.now()
+      });
+      window.showToast(isVid ? '✅ Video sent!' : '✅ Photo sent!');
+    } catch (e) {
+      console.error('Chat media upload error:', e);
+      window.showToast('❌ Failed to send media. Check connection.');
+    }
+  };
+
+  window.vbOpenChatLightbox = (url) => {
+    const lb = document.getElementById('vb-chat-lightbox');
+    const img = document.getElementById('vb-chat-lightbox-img');
+    if (lb && img) { img.src = url; lb.classList.remove('hidden'); }
+  };
+
+  let vbRecStream = null, vbRecorder = null, vbRecChunks = [], vbRecStart = 0, vbRecTimer = null, vbRecCancelled = false;
+
+  function formatSec(s) {
+    const m = Math.floor(s / 60);
+    const r = Math.floor(s % 60);
+    return `${m}:${r < 10 ? '0' : ''}${r}`;
+  }
+
+  function cleanupVoiceRecorder() {
+    clearInterval(vbRecTimer);
+    vbRecTimer = null;
+    if (vbRecStream) { vbRecStream.getTracks().forEach(t => t.stop()); vbRecStream = null; }
+    document.getElementById('vb-voice-rec-bar')?.classList.add('hidden');
+  }
+
+  window.vbStartVoiceRecord = async () => {
+    const me = auth.currentUser;
+    if (!me || !window.actChatU) return;
+    if (typeof window.vbStopAllMedia === 'function') window.vbStopAllMedia(null);
+
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined') {
+      window.showToast('🎙️ Mic recording unsupported in this WebView — pick an audio file instead.');
+      document.getElementById('vb-chat-audio-fallback')?.click();
+      return;
+    }
+
+    try {
+      vbRecStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const mime = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus', 'audio/webm'].find(m => MediaRecorder.isTypeSupported?.(m)) || '';
+      vbRecChunks = [];
+      vbRecCancelled = false;
+      vbRecorder = mime ? new MediaRecorder(vbRecStream, { mimeType: mime }) : new MediaRecorder(vbRecStream);
+      vbRecorder.ondataavailable = (ev) => { if (ev.data && ev.data.size > 0) vbRecChunks.push(ev.data); };
+      vbRecorder.onstop = async () => {
+        const durSec = Math.max(1, Math.round((Date.now() - vbRecStart) / 1000));
+        const chunks = [...vbRecChunks];
+        const wasCancelled = vbRecCancelled;
+        const targetUid = window.actChatU;
+        cleanupVoiceRecorder();
+        if (wasCancelled || !chunks.length || !targetUid) return;
+
+        const blob = new Blob(chunks, { type: vbRecorder?.mimeType || 'audio/webm' });
+        window.showToast('🎙️ Sending voice message...');
+        try {
+          const ext = (blob.type || '').includes('mp4') ? 'm4a' : 'webm';
+          const up = await uploadBlobToCloudinary(blob, `voice_${Date.now()}.${ext}`);
+          const cId = makeChatId(me.uid, targetUid);
+          await addDoc(collection(db, `chats/${cId}/messages`), {
+            sender: me.uid,
+            mediaKind: 'audio',
+            audioUrl: up.secure_url,
+            audioDuration: formatSec(durSec),
+            timestamp: Date.now()
+          });
+        } catch (err) {
+          console.error('Voice upload error:', err);
+          window.showToast('❌ Voice message failed to send.');
+        }
+      };
+
+      vbRecStart = Date.now();
+      vbRecorder.start();
+      const bar = document.getElementById('vb-voice-rec-bar');
+      const tEl = document.getElementById('vb-voice-rec-timer');
+      if (bar) bar.classList.remove('hidden');
+      if (tEl) tEl.textContent = '0:00';
+      vbRecTimer = setInterval(() => {
+        const sec = Math.floor((Date.now() - vbRecStart) / 1000);
+        if (tEl) tEl.textContent = formatSec(sec);
+        if (sec >= 60) window.vbFinishVoiceRecord();
+      }, 500);
+    } catch (e) {
+      cleanupVoiceRecorder();
+      window.showToast('🎙️ Allow Microphone permission in App Settings (or pick an audio file).');
+      document.getElementById('vb-chat-audio-fallback')?.click();
+    }
+  };
+
+  window.vbCancelVoiceRecord = () => {
+    vbRecCancelled = true;
+    if (vbRecorder && vbRecorder.state !== 'inactive') {
+      try { vbRecorder.stop(); } catch (e) { cleanupVoiceRecorder(); }
+    } else {
+      cleanupVoiceRecorder();
+    }
+  };
+
+  window.vbFinishVoiceRecord = () => {
+    vbRecCancelled = false;
+    if (vbRecorder && vbRecorder.state !== 'inactive') {
+      try { vbRecorder.stop(); } catch (e) { cleanupVoiceRecorder(); }
+    } else {
+      cleanupVoiceRecorder();
+    }
+  };
+
+  window.vbHandleAudioFileFallback = async (input) => {
+    const file = input?.files?.[0];
+    if (input) input.value = '';
+    const me = auth.currentUser;
+    if (!file || !me || !window.actChatU) return;
+    window.showToast('🎙️ Sending audio...');
+    try {
+      const up = await uploadBlobToCloudinary(file, file.name || 'voice.mp3');
+      const cId = makeChatId(me.uid, window.actChatU);
+      await addDoc(collection(db, `chats/${cId}/messages`), {
+        sender: me.uid, mediaKind: 'audio', audioUrl: up.secure_url, audioDuration: 'Audio', timestamp: Date.now()
+      });
+    } catch (e) { window.showToast('❌ Audio send failed.'); }
+  };
+
+  window.vbToggleVoicePlayback = (url, btn) => {
+    const wrap = btn.closest('.vb-voice-player');
+    const fill = wrap?.querySelector('.vb-voice-prog-fill');
+    if (vbActiveVoiceAudio && vbActiveVoiceBtn === btn && !vbActiveVoiceAudio.paused) {
+      vbActiveVoiceAudio.pause();
+      btn.innerHTML = '<i class="fa-solid fa-play"></i>';
+      wrap?.classList.remove('playing');
+      return;
+    }
+    if (vbActiveVoiceAudio) { try { vbActiveVoiceAudio.pause(); } catch (e) {} }
+    if (vbActiveVoiceBtn) {
+      vbActiveVoiceBtn.innerHTML = '<i class="fa-solid fa-play"></i>';
+      vbActiveVoiceBtn.closest('.vb-voice-player')?.classList.remove('playing');
+    }
+    vbActiveVoiceAudio = new Audio(url);
+    vbActiveVoiceBtn = btn;
+    if (typeof window.vbStopAllMedia === 'function') window.vbStopAllMedia(vbActiveVoiceAudio, { keepMutedVideos: true });
+    btn.innerHTML = '<i class="fa-solid fa-pause"></i>';
+    wrap?.classList.add('playing');
+    vbActiveVoiceAudio.ontimeupdate = () => {
+      if (fill && vbActiveVoiceAudio.duration) {
+        fill.style.width = Math.min(100, (vbActiveVoiceAudio.currentTime / vbActiveVoiceAudio.duration) * 100) + '%';
+      }
+    };
+    vbActiveVoiceAudio.onended = () => {
+      btn.innerHTML = '<i class="fa-solid fa-play"></i>';
+      wrap?.classList.remove('playing');
+      if (fill) fill.style.width = '0%';
+    };
+    vbActiveVoiceAudio.play().catch(() => {
+      btn.innerHTML = '<i class="fa-solid fa-play"></i>';
+      wrap?.classList.remove('playing');
+    });
+  };
+
+  /* =========================================================
+     UPDATE #6: ANTI-LAG SMOOTH VIDEO ENGINE
+     (Bandwidth-First Playback + Max 3 Hardware Decoders + Stall Recovery)
+     ========================================================= */
+  if (window.vbVideoCache) {
+    const origAttach = window.vbVideoCache.attachAndPlay.bind(window.vbVideoCache);
+    const origPrefetch = window.vbVideoCache.prefetchSequence.bind(window.vbVideoCache);
+    const origWarm = window.vbVideoCache.warmCacheBackground.bind(window.vbVideoCache);
+    let deferredPrefetchTimer = null;
+
+    const isSlowNet = () => {
+      const c = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+      return !!(c && (c.saveData || c.effectiveType === '2g' || c.effectiveType === 'slow-2g'));
+    };
+
+    function enforceHardwareDecoderCap(activeVideo) {
+      const allVids = Array.from(document.querySelectorAll('video.reel-video, video.post-media, video.home-reel-video'));
+      let loadedCount = 0;
+      const keepSet = new Set([activeVideo]);
+      const activeSlide = activeVideo?.closest('.reel-item, .post-card');
+      if (activeSlide?.nextElementSibling) {
+        const nv = activeSlide.nextElementSibling.querySelector('video');
+        if (nv) keepSet.add(nv);
+      }
+      allVids.forEach(v => {
+        if (keepSet.has(v)) return;
+        if (!v.paused) { try { v.pause(); } catch (e) {} }
+        if (v.getAttribute('src')) {
+          loadedCount++;
+          if (loadedCount > 1) {
+            if (v._vbCacheWarmTimer) { clearTimeout(v._vbCacheWarmTimer); v._vbCacheWarmTimer = null; }
+            v.removeAttribute('src');
+            v.dataset.vbAttachToken = '';
+            try { v.load(); } catch (e) {}
+          }
+        }
+      });
+    }
+
+    window.vbVideoCache.attachAndPlay = async (videoEl, rawUrl, opts = {}) => {
+      if (!videoEl || !rawUrl) return;
+      enforceHardwareDecoderCap(videoEl);
+      const safeOpts = {
+        ...opts,
+        autoCacheDelayMs: isSlowNet() ? 999999 : Math.max(3200, Number(opts.autoCacheDelayMs || 0))
+      };
+      await origAttach(videoEl, rawUrl, safeOpts);
+
+      if (!videoEl.dataset.vbStallGuard) {
+        videoEl.dataset.vbStallGuard = '1';
+        let stallTimer = null;
+        const clearStall = () => { clearTimeout(stallTimer); stallTimer = null; };
+        videoEl.addEventListener('waiting', () => {
+          if (videoEl.paused || !navigator.onLine) return;
+          clearStall();
+          stallTimer = setTimeout(() => {
+            if (!videoEl.paused && videoEl.readyState < 3 && navigator.onLine) {
+              try {
+                const ct = videoEl.currentTime || 0;
+                videoEl.currentTime = ct + 0.05;
+                videoEl.play().catch(() => {});
+              } catch (e) {}
+            }
+          }, 4500);
+        });
+        ['playing', 'pause', 'ended', 'error'].forEach(ev => videoEl.addEventListener(ev, clearStall));
+      }
+    };
+
+    window.vbVideoCache.prefetchSequence = (urls) => {
+      clearTimeout(deferredPrefetchTimer);
+      if (isSlowNet() || !Array.isArray(urls) || !urls.length) return;
+      deferredPrefetchTimer = setTimeout(() => {
+        if (!document.hidden) origPrefetch(urls.slice(0, 1));
+      }, 1600);
+    };
+
+    window.vbVideoCache.warmCacheBackground = (rawUrl) => {
+      if (isSlowNet()) return;
+      origWarm(rawUrl);
+    };
+  }
+
+  /* =========================================================
+     LIVE 60s ONLINE PRESENCE & DEBOUNCED UNIVERSAL DOM WIRING
+     ========================================================= */
+  let vbPresenceIntervalV5 = null;
+  let vbDomWireTimer = null;
+
+  const vbV5Observer = new MutationObserver(() => {
+    if (vbDomWireTimer) return;
+    vbDomWireTimer = setTimeout(() => {
+      vbDomWireTimer = null;
+      wireAvatarAndNameHandlers();
+      refreshAllAvatarRingsAndOnlineDots();
+    }, 180);
+  });
+  vbV5Observer.observe(document.body, { childList: true, subtree: true });
+
+  let _vbPresenceVisBound = false;
+  onAuthStateChanged(auth, (user) => {
+    if (vbPresenceIntervalV5) { clearInterval(vbPresenceIntervalV5); vbPresenceIntervalV5 = null; }
+    if (!user) {
+      if (vbActiveChatUnsubV5) { try { vbActiveChatUnsubV5(); } catch (e) {} vbActiveChatUnsubV5 = null; }
+      cleanupVoiceRecorder();
+      return;
+    }
+
+    const markPresence = (online) => {
+      const uid = auth.currentUser?.uid;
+      if (!uid) return;
+      setDoc(doc(db, 'users', uid), {
+        isOnline: !!online,
+        lastActiveAt: Date.now()
+      }, { merge: true }).catch(() => {});
+    };
+
+    markPresence(true);
+    vbPresenceIntervalV5 = setInterval(() => {
+      if (!document.hidden) markPresence(true);
+    }, 60000);
+
+    if (!_vbPresenceVisBound) {
+      _vbPresenceVisBound = true;
+      document.addEventListener('visibilitychange', () => markPresence(!document.hidden));
+      window.addEventListener('pagehide', () => markPresence(false));
+    }
+
+    rebuildLiveStoriesFromMemory();
+    setTimeout(rebuildLiveStoriesFromMemory, 2200);
+  });
 })();

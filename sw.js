@@ -1,12 +1,14 @@
 // =========================================================
-// VIBELY V1.01 SERVICE WORKER (sw.js — Shell Cache v5)
+// VIBELY V1.02 SERVICE WORKER (sw.js — Shell Cache v6 + Zero-Lag Video Range)
 // - Network-First App Shell (index.html, style.css, app.js) with 7s timeout
+// - In-Memory LRU Blob Cache (max 3 active videos) for <1ms HTTP 206 Range slicing
+// - 1 MB Range Chunk Cap for smooth Android WebView playback & low RAM pressure
 // - Protected Offline Videos cache (vibely-offline-videos-v1) — never evicted
-// - Auto-Cached Streaming Videos (vibely-video-cache-v1) with HTTP Range (206)
+// - Auto-Cached Streaming Videos (vibely-video-cache-v1)
 // - Bounded Image/Avatar Cache (max 180 items) + Clean APK/API Bypass
 // =========================================================
 
-const SHELL_CACHE = 'vibely-shell-v5';
+const SHELL_CACHE = 'vibely-shell-v6';
 const VENDOR_CACHE = 'vibely-vendor-v1';
 const MEDIA_CACHE = 'vibely-media-cache-v1';
 const VIDEO_AUTO_CACHE = 'vibely-video-cache-v1';
@@ -27,9 +29,28 @@ const APP_SHELL = [
   './app.js'
 ];
 
-const MAX_SW_AUTOCACHE_BYTES = 16 * 1024 * 1024; // 16 MB safety limit per video
+const MAX_SW_AUTOCACHE_BYTES = 14 * 1024 * 1024; // 14 MB safety limit per auto-cached video
 const MAX_MEDIA_CACHE_ITEMS = 180;               // Cap cached images/avatars to save phone storage
 const SHELL_NET_TIMEOUT_MS = 7000;               // Fast fallback on stalled mobile networks
+const MAX_RANGE_CHUNK_BYTES = 1048576;           // 1 MB max per 206 chunk for lag-free WebView streaming
+
+// In-memory LRU cache (max 3 active videos) so HTTP 206 Range chunks slice in <1ms without disk thrashing
+const activeVideoBlobLRU = new Map();
+function getLRUBlob(key) {
+  if (!activeVideoBlobLRU.has(key)) return null;
+  const val = activeVideoBlobLRU.get(key);
+  activeVideoBlobLRU.delete(key);
+  activeVideoBlobLRU.set(key, val);
+  return val;
+}
+function setLRUBlob(key, blob, contentType) {
+  if (activeVideoBlobLRU.has(key)) activeVideoBlobLRU.delete(key);
+  activeVideoBlobLRU.set(key, { blob, contentType });
+  while (activeVideoBlobLRU.size > 3) {
+    const oldest = activeVideoBlobLRU.keys().next().value;
+    activeVideoBlobLRU.delete(oldest);
+  }
+}
 
 function isVideoRequest(urlObj, request) {
   const href = urlObj.href;
@@ -91,6 +112,15 @@ function stripHash(urlStr) {
   }
 }
 
+function inferFallbackMime(urlStr) {
+  if (/\.mp3(\?|$)/i.test(urlStr)) return 'audio/mpeg';
+  if (/\.m4a(\?|$)/i.test(urlStr)) return 'audio/mp4';
+  if (/\.ogg(\?|$)/i.test(urlStr)) return 'audio/ogg';
+  if (/\.wav(\?|$)/i.test(urlStr)) return 'audio/wav';
+  if (/\.webm(\?|$)/i.test(urlStr)) return 'video/webm';
+  return 'video/mp4';
+}
+
 function fetchWithTimeout(request, timeoutMs) {
   return new Promise((resolve, reject) => {
     let settled = false;
@@ -130,10 +160,16 @@ async function trimCache(cache, maxItems) {
   } catch (e) {}
 }
 
-async function buildRangeResponse(cachedResponse, rangeHeader, cacheSource) {
-  const blob = await cachedResponse.blob();
+async function buildRangeResponse(cacheKey, cleanUrl, cachedResponse, rangeHeader, cacheSource) {
+  let mem = getLRUBlob(cacheKey);
+  if (!mem) {
+    const blob = await cachedResponse.blob();
+    const contentType = cachedResponse.headers.get('Content-Type') || blob.type || inferFallbackMime(cleanUrl);
+    setLRUBlob(cacheKey, blob, contentType);
+    mem = { blob, contentType };
+  }
+  const { blob, contentType } = mem;
   const total = blob.size;
-  const contentType = cachedResponse.headers.get('Content-Type') || blob.type || 'video/mp4';
 
   const match = /bytes=(\d*)-(\d*)/i.exec(rangeHeader || '');
   if (!match) {
@@ -163,7 +199,8 @@ async function buildRangeResponse(cachedResponse, rangeHeader, cacheSource) {
     });
   }
 
-  end = Math.min(end, total - 1);
+  // Cap single range chunk to 1 MB for instant mobile playback & low RAM pressure
+  end = Math.min(end, total - 1, start + MAX_RANGE_CHUNK_BYTES - 1);
   const sliced = blob.slice(start, end + 1, contentType);
   return new Response(sliced, {
     status: 206,
@@ -188,17 +225,17 @@ async function handleVideoFetch(request) {
     const offCache = await caches.open(VIDEO_OFFLINE_CACHE);
     const offHit = (await offCache.match(cleanUrl)) || (await offCache.match(request.url));
     if (offHit) {
-      if (rangeHeader) return await buildRangeResponse(offHit, rangeHeader, 'offline-saved');
+      if (rangeHeader) return await buildRangeResponse('off:' + cleanUrl, cleanUrl, offHit, rangeHeader, 'offline-saved');
       return offHit;
     }
   } catch (e) {}
 
-  // 2. Auto-cached streaming videos (instant local playback)
+  // 2. Auto-cached streaming videos (instant local playback via RAM LRU)
   try {
     const autoCache = await caches.open(VIDEO_AUTO_CACHE);
     const autoHit = (await autoCache.match(cleanUrl)) || (await autoCache.match(request.url));
     if (autoHit) {
-      if (rangeHeader) return await buildRangeResponse(autoHit, rangeHeader, 'auto-cache');
+      if (rangeHeader) return await buildRangeResponse('auto:' + cleanUrl, cleanUrl, autoHit, rangeHeader, 'auto-cache');
       return autoHit;
     }
   } catch (e) {}
@@ -263,7 +300,7 @@ self.addEventListener('fetch', (event) => {
 
   if (isBypassRequest(urlObj, req)) return;
 
-  // A. Videos (Telegram Cloudflare Worker & Cloudinary video)
+  // A. Videos & Media Streams (Telegram Cloudflare Worker & Cloudinary)
   if (isVideoRequest(urlObj, req)) {
     event.respondWith(
       handleVideoFetch(req).catch(() =>
