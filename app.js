@@ -13003,19 +13003,95 @@ if('serviceWorker' in navigator){
 })();
 // =========================================================================
 // VIBELY V4.1 CONSOLIDATED FINAL LAYER
-// 1. Force Update Lock for Old APK -> New V1.01 APK Download
+// 1. In-App 0% -> 100% APK Self-Updater (AndroidUpdater Bridge + Browser Fallback)
 // 2. Unified Withdraw & KYC Flow (15-Day Streak OR 20 Ads + Auto-Filled Form)
 // =========================================================================
 (function initVibelyV41ForceUpdateAndWithdrawFix() {
-  const REQUIRED_APK_TAG = 'VibelyAPK/1.01';
+  // ===== FUTURE APK UPDATE CONTROL (ভবিষ্যতে নতুন APK দিলে শুধু এই ৩টি লাইন বদলাবেন) =====
+  const REQUIRED_APK_TAG = 'VibelyAPK/1.01';        // ভবিষ্যতে V1.02 বাধ্যতামূলক করলে লিখুন: 'VibelyAPK/1.02'
+  const REQUIRED_APK_VERSION = 'V1.01';             // ডিসপ্লে ভার্সন নাম (যেমন: 'V1.02')
   const APK_DOWNLOAD_URL = 'https://github.com/ffgaming7866686-commits/Insta-Story-/releases/download/V1.01/Vibely.apk';
 
   /* =========================================================
-     PART 1: FORCE UPDATE LOCK (OLD APK -> NEW V1.01 APK)
+     PART 1: IN-APP 0% -> 100% SELF-UPDATER + FORCE UPDATE LOCK
      ========================================================= */
+  const hasNativeUpdater = () =>
+    !!(window.AndroidUpdater && typeof window.AndroidUpdater.downloadAndInstall === 'function');
+
   const isNewApk =
     (navigator.userAgent || '').indexOf(REQUIRED_APK_TAG) !== -1 ||
-    (location.search || '').indexOf('vb_apk=101') !== -1;
+    (location.search || '').indexOf('vb_apk=101') !== -1 ||
+    (location.search || '').indexOf('vb_apk=102') !== -1;
+
+  let isApkDownloading = false;
+
+  // Live 0% -> 100% progress callback invoked by Sketchware Pro's ApkUpdaterBridge
+  window.onApkUpdateProgress = (pct, status) => {
+    const safePct = Math.max(0, Math.min(100, parseInt(pct, 10) || 0));
+    const progWrap = document.getElementById('vb-fu-prog-wrap');
+    const progFill = document.getElementById('vb-fu-prog-fill');
+    const progPct = document.getElementById('vb-fu-prog-pct');
+    const progStatus = document.getElementById('vb-fu-prog-status');
+    const dlBtn = document.getElementById('vb-fu-download-btn');
+
+    if (progWrap) progWrap.style.display = 'block';
+    if (progFill) {
+      progFill.style.width = safePct + '%';
+      progFill.classList.toggle('is-done', status === 'installing' || safePct >= 100);
+      progFill.classList.toggle('is-error', status === 'failed');
+    }
+    if (progPct) progPct.textContent = safePct + '%';
+
+    if (status === 'downloading') {
+      isApkDownloading = true;
+      if (progStatus) progStatus.textContent = 'Downloading update inside app...';
+      if (dlBtn) {
+        dlBtn.style.pointerEvents = 'none';
+        dlBtn.style.opacity = '0.88';
+        dlBtn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Downloading... ${safePct}%`;
+      }
+    } else if (status === 'installing') {
+      isApkDownloading = false;
+      if (progStatus) progStatus.textContent = 'Download complete! Tap "Update / Install" on the popup.';
+      if (dlBtn) {
+        dlBtn.style.pointerEvents = 'auto';
+        dlBtn.style.opacity = '1';
+        dlBtn.innerHTML = '<i class="fa-solid fa-circle-check"></i> Opening Installer (100%)';
+      }
+    } else if (status === 'permission_needed') {
+      isApkDownloading = false;
+      if (progStatus) progStatus.textContent = 'Enable "Allow from this source", then come back & tap Update Now.';
+      if (dlBtn) {
+        dlBtn.style.pointerEvents = 'auto';
+        dlBtn.style.opacity = '1';
+        dlBtn.innerHTML = '<i class="fa-solid fa-download"></i> Update Now';
+      }
+    } else if (status === 'failed') {
+      isApkDownloading = false;
+      if (progStatus) progStatus.textContent = 'Download failed. Check internet & try again.';
+      if (dlBtn) {
+        dlBtn.style.pointerEvents = 'auto';
+        dlBtn.style.opacity = '1';
+        dlBtn.innerHTML = '<i class="fa-solid fa-rotate-right"></i> Retry Update';
+      }
+    }
+  };
+
+  window.vbStartInAppApkUpdate = (customUrl) => {
+    const url = customUrl || APK_DOWNLOAD_URL;
+    if (isApkDownloading) return;
+    if (hasNativeUpdater()) {
+      window.onApkUpdateProgress(2, 'downloading');
+      try {
+        window.AndroidUpdater.downloadAndInstall(url);
+      } catch (e) {
+        window.onApkUpdateProgress(0, 'failed');
+        try { window.location.href = url; } catch (err) {}
+      }
+    } else {
+      try { window.location.href = url; } catch (e) {}
+    }
+  };
 
   function renderForceUpdateScreen() {
     if (!document.body || document.getElementById('vb-force-update-screen')) return;
@@ -13055,10 +13131,30 @@ if('serviceWorker' in navigator){
         .vb-fu-title{font-size:21px;font-weight:800;color:#fff4cc;margin-bottom:8px;}
         .vb-fu-desc{font-size:13px;color:#e5d8b8;line-height:1.6;margin-bottom:14px;}
         .vb-fu-note{
-          font-size:11.5px;color:#f6dc7a;line-height:1.5;margin-bottom:18px;
+          font-size:11.5px;color:#f6dc7a;line-height:1.5;margin-bottom:16px;
           background:rgba(246,220,122,.08);border:1px dashed rgba(246,220,122,.35);
           border-radius:12px;padding:9px 11px;
         }
+        .vb-fu-prog-wrap{
+          display:none;margin-bottom:15px;padding:11px 12px;border-radius:14px;
+          background:rgba(255,255,255,.06);border:1px solid rgba(246,220,122,.32);
+          text-align:left;
+        }
+        .vb-fu-prog-head{
+          display:flex;align-items:center;justify-content:space-between;gap:8px;
+          font-size:11.5px;font-weight:700;color:#f8e391;margin-bottom:7px;
+        }
+        .vb-fu-prog-track{
+          width:100%;height:9px;border-radius:999px;overflow:hidden;
+          background:rgba(255,255,255,.12);
+        }
+        .vb-fu-prog-fill{
+          height:100%;width:0%;border-radius:999px;
+          background:linear-gradient(90deg,#a67c00,#d4af37,#f7df85);
+          transition:width .25s ease;
+        }
+        .vb-fu-prog-fill.is-done{background:linear-gradient(90deg,#059669,#10b981,#34d399);}
+        .vb-fu-prog-fill.is-error{background:#ef4444;}
         .vb-fu-btn{
           display:flex;align-items:center;justify-content:center;gap:8px;
           width:100%;padding:14px 16px;border-radius:14px;border:none;text-decoration:none;
@@ -13076,6 +13172,7 @@ if('serviceWorker' in navigator){
       document.head.appendChild(style);
     }
 
+    const nativeCapable = hasNativeUpdater();
     const wrap = document.createElement('div');
     wrap.id = 'vb-force-update-screen';
     wrap.setAttribute('role', 'alertdialog');
@@ -13083,18 +13180,25 @@ if('serviceWorker' in navigator){
     wrap.innerHTML = `
       <div class="vb-fu-card">
         <div class="vb-fu-icon"><i class="fa-solid fa-cloud-arrow-down"></i></div>
-        <div class="vb-fu-badge">NEW VERSION V1.01 AVAILABLE</div>
+        <div class="vb-fu-badge">NEW VERSION ${REQUIRED_APK_VERSION} AVAILABLE</div>
         <div class="vb-fu-title">Update Required</div>
         <div class="vb-fu-desc">
-          This old version of Vibely is no longer supported. Please download and install the latest version to continue using the app.
+          This old version of Vibely is no longer supported. ${nativeCapable ? 'Tap Update Now to download and install directly inside the app.' : 'Please download and install the latest version to continue using the app.'}
         </div>
         <div class="vb-fu-note">
           <i class="fa-solid fa-shield-halved"></i>
-          Your account, posts &amp; coins are safe. If installation fails, uninstall the old app first and install the new APK.
+          Your account, posts &amp; coins are safe. Once installation finishes, simply reopen Vibely.
         </div>
-        <a id="vb-fu-download-btn" class="vb-fu-btn" href="${APK_DOWNLOAD_URL}" target="_blank" rel="noopener noreferrer">
-          <i class="fa-solid fa-download"></i> Update Now (Download APK)
-        </a>
+        <div id="vb-fu-prog-wrap" class="vb-fu-prog-wrap">
+          <div class="vb-fu-prog-head">
+            <span id="vb-fu-prog-status">Preparing download...</span>
+            <span id="vb-fu-prog-pct">0%</span>
+          </div>
+          <div class="vb-fu-prog-track"><div id="vb-fu-prog-fill" class="vb-fu-prog-fill"></div></div>
+        </div>
+        <button type="button" id="vb-fu-download-btn" class="vb-fu-btn">
+          <i class="fa-solid fa-download"></i> ${nativeCapable ? 'Update Now (In-App)' : 'Update Now (Download APK)'}
+        </button>
         <button type="button" id="vb-fu-copy-btn" class="vb-fu-copy">
           <i class="fa-regular fa-copy"></i> Copy Download Link
         </button>
@@ -13104,8 +13208,9 @@ if('serviceWorker' in navigator){
 
     const dlBtn = document.getElementById('vb-fu-download-btn');
     if (dlBtn) {
-      dlBtn.addEventListener('click', () => {
-        try { window.location.href = APK_DOWNLOAD_URL; } catch (e) {}
+      dlBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        window.vbStartInAppApkUpdate(APK_DOWNLOAD_URL);
       });
     }
     const copyBtn = document.getElementById('vb-fu-copy-btn');
