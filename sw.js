@@ -1,6 +1,6 @@
 // =========================================================
-// VIBELY V1.02 SERVICE WORKER (sw.js — Shell Cache v6 + Zero-Lag Video Range)
-// - Network-First App Shell (index.html, style.css, app.js) with 7s timeout
+// VIBELY V1.02 SERVICE WORKER (sw.js — Shell Cache v7 + Zero-Lag Video Range)
+// - Network-First App Shell (index.html, style.css, app.js, vb-milestone-fix.js) with 7s timeout
 // - In-Memory LRU Blob Cache (max 3 active videos) for <1ms HTTP 206 Range slicing
 // - 1 MB Range Chunk Cap for smooth Android WebView playback & low RAM pressure
 // - Protected Offline Videos cache (vibely-offline-videos-v1) — never evicted
@@ -8,7 +8,7 @@
 // - Bounded Image/Avatar Cache (max 180 items) + Clean APK/API Bypass
 // =========================================================
 
-const SHELL_CACHE = 'vibely-shell-v6';
+const SHELL_CACHE = 'vibely-shell-v7';
 const VENDOR_CACHE = 'vibely-vendor-v1';
 const MEDIA_CACHE = 'vibely-media-cache-v1';
 const VIDEO_AUTO_CACHE = 'vibely-video-cache-v1';
@@ -26,7 +26,8 @@ const APP_SHELL = [
   './',
   './index.html',
   './style.css',
-  './app.js'
+  './app.js',
+  './vb-milestone-fix.js'
 ];
 
 const MAX_SW_AUTOCACHE_BYTES = 14 * 1024 * 1024; // 14 MB safety limit per auto-cached video
@@ -310,7 +311,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // B. Same-origin app shell (index.html, style.css, app.js) -> Network-First (7s timeout) + Offline Cache fallback
+  // B. Same-origin app shell (index.html, style.css, app.js, vb-milestone-fix.js) -> Network-First (7s timeout) + Offline Cache fallback
   if (urlObj.origin === self.location.origin) {
     event.respondWith(
       fetchWithTimeout(req, SHELL_NET_TIMEOUT_MS)

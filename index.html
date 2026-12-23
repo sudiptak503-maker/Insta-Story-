@@ -2,10 +2,16 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>Vibely — Connect & Share</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>Vibely — Connect &amp; Share</title>
 <meta name="theme-color" content="#140f07">
-<meta name="description" content="Vibely — Share Photos, Stories, Reels & Connect with Friends">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="description" content="Vibely — Share Photos, Stories, Reels &amp; Connect with Friends">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preconnect" href="https://www.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 <link rel="stylesheet" href="style.css">
@@ -111,17 +117,19 @@
 </div>
 </div>
 
-<!-- ================= AUTH SCREEN ================= -->
-<div id="auth-screen" class="hidden">
+<!-- ================= AUTH SCREEN (GUEST-FRIENDLY + DIRECT PRIVACY POLICY) ================= -->
+<div id="auth-screen" class="hidden" role="dialog" aria-modal="true" aria-labelledby="auth-brand-title">
 <div class="auth-box">
-<h2>Vibely</h2>
+<button type="button" id="vb-auth-guest-close" class="vb-auth-close-btn" aria-label="Continue browsing as guest" onclick="window.vbCloseAuthModal && window.vbCloseAuthModal()"><i class="fa-solid fa-xmark"></i></button>
+<h2 id="auth-brand-title">Vibely</h2>
 <p id="auth-subtitle">Log in to your account</p>
-<div class="input-group"><input type="email" id="auth-email" placeholder="Email Address"></div>
-<div class="input-group"><input type="password" id="auth-password" placeholder="Password"></div>
-<div class="input-group" id="name-group" style="display:none;"><input type="text" id="auth-name" placeholder="Full Name"></div>
-<button class="auth-btn" id="auth-btn">Log In</button>
+<div class="input-group"><input type="email" id="auth-email" placeholder="Email Address" autocomplete="email"></div>
+<div class="input-group"><input type="password" id="auth-password" placeholder="Password" autocomplete="current-password"></div>
+<div class="input-group" id="name-group" style="display:none;"><input type="text" id="auth-name" placeholder="Full Name" autocomplete="name"></div>
+<button type="button" class="auth-btn" id="auth-btn">Log In</button>
 <div class="toggle-auth" id="toggle-auth">Don't have an account? <span>Sign Up</span></div>
-<p class="auth-legal">By continuing, you agree to our <a href="#terms-modal" role="button" onclick="event.preventDefault(); var m = document.getElementById('terms-modal'); if (m) { m.classList.remove('hidden'); m.style.display = 'flex'; m.style.opacity = '1'; m.style.pointerEvents = 'auto'; m.style.zIndex = '2147483000'; } return false;">Terms</a> &amp; <a href="#privacy-policy-modal" role="button" onclick="event.preventDefault(); var m = document.getElementById('privacy-policy-modal'); if (m) { m.classList.remove('hidden'); m.style.display = 'flex'; m.style.opacity = '1'; m.style.pointerEvents = 'auto'; m.style.zIndex = '2147483000'; } return false;">Privacy Policy</a></p>
+<button type="button" id="vb-auth-skip-btn" class="vb-auth-guest-btn" onclick="window.vbCloseAuthModal && window.vbCloseAuthModal()">Continue Browsing as Guest</button>
+<p class="auth-legal" data-vb-policy-direct="1">By continuing, you agree to our <a href="#terms-modal" role="button" onclick="event.preventDefault(); var m = document.getElementById('terms-modal'); if (m) { m.classList.remove('hidden'); m.style.display = 'flex'; m.style.opacity = '1'; m.style.pointerEvents = 'auto'; m.style.zIndex = '2147483000'; } return false;">Terms</a> &amp; <a href="https://sudiptak503-maker.github.io/Vibely-privacy-policy/" target="_blank" rel="noopener noreferrer">Privacy Policy</a></p>
 </div>
 </div>
 
@@ -311,7 +319,7 @@
 <li>Close Friends stories &amp; 24-hour Music Notes</li>
 <li>Smart Video Cache &amp; Offline Video Playback</li>
 <li>Direct messaging &amp; live notifications</li>
-<li>Creator Tasks, Levels &amp; Wallet</li>
+<li>Creator Tasks, Levels &amp; Virtual Coins</li>
 </ul>
 <p style="margin-top:14px;font-size:12px;color:#8892a6;">© 2026 Vibely. All rights reserved.</p>
 </div>
@@ -322,34 +330,35 @@
 <div id="privacy-policy-modal" class="modal-overlay center hidden" onclick="closeModals(event)">
 <div class="modal-content legal-modal-content" onclick="event.stopPropagation()">
 <div class="modal-title">Privacy Policy</div>
-<button class="action-btn" style="width:100%;margin-bottom:12px;" onclick="openPublicPrivacyPolicy()">Open Public Privacy Policy</button>
+<a class="action-btn" href="https://sudiptak503-maker.github.io/Vibely-privacy-policy/" target="_blank" rel="noopener noreferrer" style="display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin-bottom:12px;text-decoration:none;"><i class="fa-solid fa-up-right-from-square"></i> Open Official Privacy Policy</a>
 <div class="legal-content">
 <p><strong>Last Updated:</strong> December 2026</p>
-<p>Vibely ("we", "our", "us") respects your privacy. This Privacy Policy explains how we collect, use, and protect your information when you use Vibely V1.01.</p>
+<p>Vibely ("we", "our", "us") respects your privacy. This Privacy Policy explains how we collect, use, and protect your information when you use Vibely.</p>
 <h4>1. Information We Collect</h4>
 <ul>
-<li><strong>Account info:</strong> Name and email address</li>
+<li><strong>Account info:</strong> Name and email address (optional for guest browsing; required only when creating an account)</li>
 <li><strong>Profile:</strong> Bio, profile photo, and preferences</li>
-<li><strong>Content:</strong> Posts, stories, reels, comments, notes, and messages you share</li>
-<li><strong>Usage &amp; Payout Info:</strong> Basic app activity for security, and UPI details only when you submit a withdrawal request</li>
+<li><strong>Content:</strong> Posts, stories, reels, comments, notes, and messages you choose to share</li>
+<li><strong>Usage Info:</strong> Basic app activity, virtual points/levels, and diagnostic logs to keep the platform safe and smooth</li>
 </ul>
 <h4>2. How We Use Your Info</h4>
 <ul>
 <li>To provide, personalize, and improve Vibely features</li>
 <li>To connect you with friends and creators</li>
-<li>To maintain platform safety and prevent spam or abuse</li>
-<li>To process support and withdrawal requests</li>
+<li>To maintain platform safety, moderate reports, and prevent spam or abuse</li>
+<li>To respond to user support inquiries</li>
 </ul>
 <h4>3. Data Sharing</h4>
-<p>We do NOT sell your personal data. We work only with trusted infrastructure and service providers (Firebase for authentication and database, Cloudinary and Cloudflare media delivery for hosting, and Start.io for advertising) under strict data protection standards.</p>
+<p>We do NOT sell your personal data. We work only with trusted infrastructure and service providers (Firebase for authentication and database, Cloudinary and Cloudflare media delivery for hosting, and third-party ad partners) under strict data protection standards.</p>
 <h4>4. Your Rights</h4>
 <ul>
-<li>Access, edit, or delete your profile and posts anytime</li>
-<li>Delete your account directly from Profile → Menu → Delete Account</li>
-<li>Contact support at <a href="mailto:sudipta@gmail.com">sudipta@gmail.com</a> for any data inquiry</li>
+<li>Browse public feeds as a guest without creating an account</li>
+<li>Access, edit, or delete your profile, posts, reels, and comments anytime</li>
+<li>Permanently delete your account directly from Profile → Menu → Delete Account</li>
+<li>Read the full policy anytime at <a href="https://sudiptak503-maker.github.io/Vibely-privacy-policy/" target="_blank" rel="noopener noreferrer">Vibely Privacy Policy</a> or contact <a href="mailto:sudipta@gmail.com">sudipta@gmail.com</a></li>
 </ul>
 <h4>5. Data Retention &amp; Deletion</h4>
-<p>When you delete your account, your profile, posts, stories, reels, and notifications are permanently removed. Limited moderation, safety, or payout records may be retained briefly where required for fraud prevention or legal compliance. You can also contact our support team for additional data removal assistance.</p>
+<p>When you delete your account, your profile, posts, stories, reels, and notifications are permanently removed. Limited moderation or safety records may be retained briefly where required for abuse prevention or legal compliance. You can also contact our support team for additional data removal assistance.</p>
 <h4>6. Data Security</h4>
 <p>We protect your data using HTTPS encryption in transit and secure access controls across our cloud infrastructure. While we work hard to safeguard your information, no internet service can guarantee 100% absolute security.</p>
 <h4>7. Children's Privacy</h4>
@@ -836,69 +845,25 @@
 </div>
 </div>
 
-<!-- Floating Earning Widget (Premium Neumorphism) -->
-<div id="premium-earning-widget" onclick="window.openUltraWallet()" class="hidden">
+<!-- Floating Coins Activity Widget (Virtual Points) -->
+<div id="premium-earning-widget" onclick="window.openUltraWallet()" class="hidden" aria-label="Vibely Coins">
     <div class="premium-ring" id="premium-pot-ring"></div>
     <div class="widget-inner">
-        <i class="fa-solid fa-sack-dollar widget-icon"></i>
+        <i class="fa-solid fa-coins widget-icon"></i>
         <span class="widget-pct" id="premium-pot-timer">0%</span>
     </div>
 </div>
 
-<!-- KYC / withdrawal request modal -->
-<div id="withdraw-kyc-modal" class="modal-overlay center hidden" style="z-index:2147482000;">
-  <div class="modal-content" style="border-radius:24px;max-width:400px;text-align:left;">
-    <div class="modal-title" style="display:flex;justify-content:space-between;align-items:center;">
-      <span><i class="fa-solid fa-shield-halved" style="color:#c59b27;margin-right:6px;"></i> Withdraw via UPI</span>
-      <i class="fas fa-times" style="cursor:pointer;color:#8892a6;font-size:18px;" onclick="document.getElementById('withdraw-kyc-modal').classList.add('hidden')"></i>
-    </div>
-    <div id="vb-withdraw-limit-pill" class="vb-wd-limit-pill">Loading your level withdrawal limit...</div>
-    <form id="withdraw-kyc-form">
-      <div class="edit-field">
-        <label for="withdraw-fullname">Full Name</label>
-        <input id="withdraw-fullname" name="fullname" autocomplete="name" required maxlength="100" placeholder="Enter your full name">
-      </div>
-      <div class="edit-field">
-        <label for="withdraw-upi">UPI ID</label>
-        <input id="withdraw-upi" name="upi" required maxlength="100" placeholder="example@upi">
-      </div>
-      <div class="edit-field">
-        <label for="withdraw-amount">Amount (₹)</label>
-        <input id="withdraw-amount" name="amount" type="number" step="1" min="5" required placeholder="Enter amount in INR" oninput="window.vbUpdateWithdrawFeePreview && window.vbUpdateWithdrawFeePreview()">
-        <div id="vb-withdraw-amount-hint" style="font-size:11px;color:#7d715c;margin-top:5px;"></div>
-      </div>
-      <div class="vb-wd-fee-card">
-        <div class="vb-wd-fee-notice">
-          <i class="fa-solid fa-circle-info"></i>
-          <span>A <b>10% withdrawal fee</b> is charged to maintain platform transparency and support increasing server maintenance costs.</span>
-        </div>
-        <div class="vb-wd-fee-row"><span>Requested Amount</span><strong id="vb-wd-calc-gross">₹0.00</strong></div>
-        <div class="vb-wd-fee-row fee"><span>Withdrawal Charge (10%)</span><strong id="vb-wd-calc-fee">-₹0.00</strong></div>
-        <div class="vb-wd-fee-row net"><span>Net Payable to UPI</span><strong id="vb-wd-calc-net">₹0.00</strong></div>
-      </div>
-      <button class="publish-btn" type="submit">Submit Withdrawal Request</button>
-      <button class="action-btn" type="button" style="width:100%;margin-top:10px;" onclick="document.getElementById('withdraw-kyc-modal').classList.add('hidden')">Cancel</button>
-    </form>
-  </div>
-</div>
-<div id="withdraw-success-modal" class="modal-overlay center hidden" style="z-index:2147482500;">
-  <div class="modal-content" style="border-radius:24px;max-width:340px;padding:30px 24px;">
-    <div style="width:66px;height:66px;border-radius:50%;background:#ecfdf5;color:#059669;display:flex;align-items:center;justify-content:center;font-size:30px;margin:0 auto 16px;"><i class="fa-solid fa-check"></i></div>
-    <h3 style="font-size:18px;margin-bottom:10px;color:#0f172a;">Request Submitted</h3>
-    <p style="font-size:13px;line-height:1.7;color:#64748b;">Your UPI withdrawal request has been submitted. You can track its live status (Pending → Processing → Paid) right inside your Wallet.</p>
-  </div>
-</div>
-
-<!-- 100% FULL-SCREEN NATIVE WALLET PAGE (COMPACT 4-TAB DESIGN) -->
+<!-- 100% FULL-SCREEN NATIVE VIBELY COINS PAGE (VIRTUAL POINTS — PLAY STORE COMPLIANT) -->
 <div id="ultra-wallet-page">
 
     <!-- Clean App Header -->
     <div class="uw-header">
         <div class="uw-header-title">
-            <i class="fa-solid fa-wallet" style="color:#c59b27; font-size: 22px;"></i> Wallet
+            <i class="fa-solid fa-coins" style="color:#c59b27; font-size: 22px;"></i> Vibely Coins
         </div>
         <div class="uw-header-actions">
-            <button type="button" class="uw-info-btn" id="pill-about" aria-label="Wallet Rules" title="Rules" onclick="window.switchUwTab('about')">
+            <button type="button" class="uw-info-btn" id="pill-about" aria-label="Coins Rules" title="Rules" onclick="window.switchUwTab('about')">
                 <i class="fa-solid fa-circle-info"></i>
             </button>
             <div class="uw-close-btn" onclick="window.closeUltraWallet()">
@@ -907,10 +872,10 @@
         </div>
     </div>
 
-    <!-- 4 Compact Pill Tabs: Wallet | Tasks | Bonus | Extra -->
+    <!-- 4 Compact Pill Tabs: Coins | Tasks | Bonus | Extra -->
     <div class="uw-tabs-container">
         <div class="uw-tabs-pills uw-pills-4">
-            <div class="uw-pill active" id="pill-dash" onclick="window.switchUwTab('dash')">Wallet</div>
+            <div class="uw-pill active" id="pill-dash" onclick="window.switchUwTab('dash')">Coins</div>
             <div class="uw-pill" id="pill-tasks" onclick="window.switchUwTab('tasks')">Tasks</div>
             <div class="uw-pill" id="pill-bonus" onclick="window.switchUwTab('bonus')">Bonus</div>
             <div class="uw-pill" id="pill-extra" onclick="window.switchUwTab('extra')">Extra</div>
@@ -920,17 +885,17 @@
     <!-- Scrollable Body -->
     <div class="uw-body">
 
-        <!-- 1. WALLET TAB: Balance + Withdraw + History ONLY -->
+        <!-- 1. COINS TAB: Virtual Balance + Creator Info + History (Zero Cash/Withdraw) -->
         <div id="uw-tab-dash" class="uw-tab-content active">
             <div class="uw-balance-card">
                 <i class="fa-solid fa-coins uw-coin-bg"></i>
-                <div class="uw-bal-label">Balance</div>
+                <div class="uw-bal-label">Vibely Coins</div>
                 <div class="uw-bal-amount">
                     <span id="pw-balance">0</span>
                     <i class="fa-solid fa-circle-check" style="font-size:22px; color:#fbbf24;"></i>
                 </div>
                 <div class="uw-inr-badge">
-                    <i class="fa-solid fa-indian-rupee-sign"></i> <span id="pw-inr">0.00</span> INR
+                    <i class="fa-solid fa-sparkles"></i> <span id="pw-inr">Virtual Points</span>
                 </div>
             </div>
 
@@ -941,40 +906,30 @@
                     <div class="val"><span id="pw-daily">0</span> <span style="font-size:12px; color:#94a3b8; font-weight:600;">/ 1,000</span></div>
                 </div>
                 <div class="uw-stat-box">
-                    <div class="uw-stat-icon" style="background:#f0fdf4; color:#10b981;"><i class="fa-solid fa-arrow-right-arrow-left"></i></div>
-                    <div class="lbl">Rate</div>
-                    <div class="val">1K 🪙 = ₹10</div>
+                    <div class="uw-stat-icon" style="background:#f0fdf4; color:#10b981;"><i class="fa-solid fa-shield-halved"></i></div>
+                    <div class="lbl">Type</div>
+                    <div class="val">Virtual Only</div>
                 </div>
             </div>
 
-            <!-- Live Active Withdrawal Tracker -->
-            <div id="vb-live-withdraw-tracker" class="hidden"></div>
-
-            <!-- Compact Withdrawal Eligibility (15-Day Streak + 20 Ads Alternative) -->
+            <!-- Virtual Points Disclaimer & Creator Rank Summary -->
             <div id="vb-withdraw-eligibility-card" class="vb-wd-elig-card">
                 <div class="vb-wd-elig-head">
                     <div>
-                        <div class="vb-wd-elig-title"><i class="fa-solid fa-fire" style="color:#f59e0b;"></i> Withdraw Unlock</div>
-                        <div class="vb-wd-elig-sub" id="vb-wd-streak-sub">15-day Story Streak required</div>
+                        <div class="vb-wd-elig-title"><i class="fa-solid fa-coins" style="color:#d4af37;"></i> Vibely Virtual Coins</div>
+                        <div class="vb-wd-elig-sub">Collect coins through daily activity, creator milestones &amp; community engagement to level up your profile.</div>
                     </div>
-                    <span id="vb-wd-streak-badge" class="vb-wd-streak-badge locked">0 / 15 Days</span>
+                    <span class="vb-wd-streak-badge unlocked"><i class="fa-solid fa-sparkles"></i> In-App</span>
                 </div>
-                <div class="vb-wd-streak-bar"><div id="vb-wd-streak-fill" class="vb-wd-streak-fill" style="width:0%"></div></div>
-                <div class="vb-wd-elig-meta">
-                    <span id="vb-wd-level-badge"><i class="fa-solid fa-layer-group"></i> Level 1 • Up to ₹100</span>
-                    <span><i class="fa-solid fa-percent"></i> 10% Fee</span>
-                </div>
+                <p style="font-size:11px;color:#7d715c;margin-top:8px;line-height:1.45;border-top:1px dashed rgba(212,175,55,.35);padding-top:8px;">
+                    Note: Vibely Coins are virtual in-app points used exclusively for creator ranks, badges, and milestones. They have no real-world monetary value and cannot be withdrawn or exchanged for cash.
+                </p>
             </div>
 
-            <!-- Wallet History (Withdrawals + Transactions) -->
+            <!-- Coin Activity History -->
             <div id="vb-wallet-history-section" class="vb-wallet-history-section">
                 <div class="vb-wh-head">
-                    <span><span class="vb-live-pulse-dot" style="margin-right:6px;"></span>Withdrawals</span>
-                </div>
-                <div id="vb-history-withdrawals-container" style="margin-bottom:16px;"></div>
-
-                <div class="vb-wh-head">
-                    <span><i class="fa-solid fa-clock-rotate-left" style="color:#c59b27;margin-right:6px;"></i>Wallet History</span>
+                    <span><i class="fa-solid fa-clock-rotate-left" style="color:#c59b27;margin-right:6px;"></i>Coin Activity History</span>
                 </div>
                 <div id="history-list-container">
                     <div class="spinner" style="margin:20px auto;"></div>
@@ -991,7 +946,7 @@
                         <div class="vb-cm-badge"><i class="fa-solid fa-crown"></i> MILESTONES</div>
                         <div class="vb-cm-title">Creator Tasks</div>
                     </div>
-                    <div class="vb-cm-total-pill">Up to <b>₹487</b></div>
+                    <div class="vb-cm-total-pill">Up to <b>48,700 🪙</b></div>
                 </div>
 
                 <div class="vb-cm-filter-row" role="tablist">
@@ -1094,48 +1049,41 @@
         <!-- RULES VIEW (Opened from Header Info Icon) -->
         <div id="uw-tab-about" class="uw-tab-content">
             <button type="button" class="action-btn" style="width:100%;margin-bottom:14px;" onclick="window.switchUwTab('dash')">
-                <i class="fa-solid fa-arrow-left" style="margin-right:6px;"></i> Back to Wallet
+                <i class="fa-solid fa-arrow-left" style="margin-right:6px;"></i> Back to Coins
             </button>
             <div class="uw-policy-card">
-                <div class="uw-policy-title"><i class="fa-solid fa-scale-balanced" style="color:#10b981;"></i> Wallet Rules</div>
+                <div class="uw-policy-title"><i class="fa-solid fa-scale-balanced" style="color:#10b981;"></i> Vibely Coins Rules</div>
 
+                <div class="uw-policy-item">
+                    <i class="fa-solid fa-coins"></i>
+                    <div>
+                        <h5>Virtual In-App Points Only</h5>
+                        <p>Vibely Coins are virtual points earned for community activity, creator ranks, badges, and milestones. Coins have <b>no real-world cash value</b> and cannot be withdrawn or transferred.</p>
+                    </div>
+                </div>
                 <div class="uw-policy-item">
                     <i class="fa-solid fa-film"></i>
                     <div>
-                        <h5>Ad-Verified Claims</h5>
-                        <p>Every completed reward includes a <b>Claim</b> button. Watch a short ad to credit coins to your wallet. If an ad is unavailable, your completed reward stays saved until claimed.</p>
+                        <h5>Bonus &amp; Mission Claims</h5>
+                        <p>Activity coins auto-save every 2 minutes (up to 1,000/day). Completed milestones and bonuses can be claimed anytime with one tap.</p>
                     </div>
                 </div>
                 <div class="uw-policy-item">
                     <i class="fa-solid fa-clock"></i>
                     <div>
                         <h5>Daily Reset (12:00 AM)</h5>
-                        <p>Daily Engagement tasks refresh at <b>12:00 AM</b>. Any completed unclaimed reward carries over safely until you claim it.</p>
-                    </div>
-                </div>
-                <div class="uw-policy-item">
-                    <i class="fa-solid fa-fire"></i>
-                    <div>
-                        <h5>Withdrawals &amp; 10% Fee</h5>
-                        <p>Requires a <b>15-day Story Streak</b> (or 20 Rewarded Ads). A <b>10% fee</b> supports server &amp; platform costs. Only one withdrawal can be active at a time.</p>
+                        <p>Daily Engagement tasks refresh at <b>12:00 AM</b>. Any completed unclaimed virtual coin reward carries over safely until you claim it.</p>
                     </div>
                 </div>
                 <div class="uw-policy-item">
                     <i class="fa-solid fa-layer-group"></i>
                     <div>
-                        <h5>Level Withdrawal Limits</h5>
-                        <p><b>L1:</b> Up to ₹100 • <b>L2:</b> ₹100–₹200 • <b>L3:</b> ₹200–₹500 • <b>L4:</b> ₹500–₹1,000 • <b>L5:</b> Unlimited.</p>
+                        <h5>Creator Levels (1 – 5)</h5>
+                        <p><b>L1:</b> Starter • <b>L2:</b> Rising Star • <b>L3:</b> Creator • <b>L4:</b> Pro Creator • <b>L5:</b> Vibely Legend.</p>
                     </div>
                 </div>
             </div>
         </div>
-    </div>
-
-    <!-- Fixed Bottom Action (Visible on Wallet Tab) -->
-    <div class="uw-bottom-action" id="uw-withdraw-box">
-        <button id="vb-main-withdraw-btn" class="btn-ultra-withdraw" onclick="window.requestWithdraw()">
-            Withdraw via UPI <i class="fa-solid fa-arrow-right"></i>
-        </button>
     </div>
 
 </div>
@@ -1147,7 +1095,7 @@
         <div class="veri-header">
             <i class="fa-solid fa-certificate" style="font-size:36px; color:#fbbf24; margin-bottom:12px;"></i>
             <h2>Get Verified on Vibely</h2>
-            <p>Build trust and earn exclusive monthly rewards by verifying your profile.</p>
+            <p>Build trust, display a verified badge, and unlock monthly virtual coin bonuses.</p>
             <i class="fa-solid fa-xmark" style="position:absolute; top:20px; right:20px; font-size:24px; color:#94a3b8; cursor:pointer;" onclick="document.getElementById('verification-modal').classList.add('hidden')"></i>
         </div>
 
@@ -1447,5 +1395,6 @@
 </div>
 
 <script type="module" src="app.js" onerror="var o=document.getElementById('offline-screen');if(o)o.classList.add('show');"></script>
+<script type="module" src="vb-milestone-fix.js"></script>
 </body>
 </html>
