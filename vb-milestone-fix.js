@@ -1,6 +1,7 @@
 // =========================================================================
 // VIBELY SAFE MILESTONE LOCK, HISTORY AUDIT & DOUBLE WITHDRAWAL FIX MODULE
-// File: vb-milestone-fix.js (Load immediately after app.js in index.html)
+// Target Project: insta-story-da3ac (Original Backup Codebase Only)
+// File: vb-milestone-fix.js (Load right after app.js in index.html)
 // =========================================================================
 import { getApps, getApp, initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
@@ -10,13 +11,10 @@ import {
   doc,
   getDoc,
   getDocs,
-  setDoc,
   updateDoc,
   addDoc,
   query,
   where,
-  orderBy,
-  limit,
   runTransaction
 } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
@@ -34,7 +32,7 @@ import {
   const auth = getAuth(app);
   const db = getFirestore(app);
 
-  // Stop any legacy ticker from app.js so it can never overwrite creatorMilestones
+  // Stop any old ticker from app.js so it can never overwrite creatorMilestones
   if (typeof window.vbStopMilestoneTicker === 'function') {
     try { window.vbStopMilestoneTicker(); } catch (e) {}
   }
@@ -72,10 +70,8 @@ import {
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
   }[c]));
-  const isAdmin = () => {
-    const email = (auth.currentUser?.email || '').toLowerCase();
-    return ADMIN_EMAILS.includes(email);
-  };
+  const isAdmin = () => ADMIN_EMAILS.includes((auth.currentUser?.email || '').toLowerCase());
+
   const dateKeyOffset = (daysOffset = 0, baseMs = Date.now()) => {
     const b = new Date(baseMs);
     const d = new Date(b.getFullYear(), b.getMonth(), b.getDate() + daysOffset);
@@ -109,15 +105,14 @@ import {
   };
 
   /* =========================================================
-     STRICT TRANSACTION CLASSIFIERS (ZERO FALSE POSITIVES)
+     1. STRICT HISTORY CLASSIFIERS (ONLY ONE-TIME MILESTONES)
      ========================================================= */
   const NON_MILESTONE_KEYWORDS = [
     'activity reward', 'daily login', 'daily creator', 'daily post',
     'daily extra', 'saved reward', 'weekly mission', 'monthly bonus',
-    'withdrawal refund', 'adjustment', 'duplicate', 'reversal'
+    'withdrawal refund', 'adjustment', 'duplicate', 'reversal', 'watch '
   ];
 
-  // Matches ONLY One-Time Creator Milestone earn transactions
   function identifyOneTimeMilestoneTx(tx) {
     if (!tx || tx.type !== 'earn' || tx.isDuplicateAdjustment) return null;
     const amt = toNum(tx.amount, 0);
@@ -128,8 +123,7 @@ import {
       return amt === def.coins ? def : null;
     }
 
-    const title = String(tx.title || '').trim();
-    const low = title.toLowerCase();
+    const low = String(tx.title || '').trim().toLowerCase();
     if (!low) return null;
     if (NON_MILESTONE_KEYWORDS.some(k => low.includes(k))) return null;
 
@@ -140,14 +134,12 @@ import {
       low.includes('মাইলস্টোন');
     if (!looksLikeMilestone) return null;
 
-    // 1. Exact labelEn + exact coin amount match (highest precision)
+    // 1. Exact label + exact coin match
     for (const def of MILESTONES) {
-      if (low.includes(def.labelEn.toLowerCase()) && amt === def.coins) {
-        return def;
-      }
+      if (low.includes(def.labelEn.toLowerCase()) && amt === def.coins) return def;
     }
 
-    // 2. Fallback strict target + category + exact coin amount match
+    // 2. Fallback strict target + category + exact coin match
     for (const def of MILESTONES) {
       if (amt !== def.coins) continue;
       const numRe = new RegExp(`(^|[^0-9])${def.target}([^0-9]|$)`);
@@ -172,14 +164,14 @@ import {
   }
 
   /* =========================================================
-     CORE AUDIT ANALYZER (READ-ONLY PREVIEW — CHANGES NOTHING)
+     2. READ-ONLY AUDIT ANALYZER (PREVIEW BEFORE APPLY)
      ========================================================= */
   function analyzeUserAudit(uid, uData, txDocs, realPosts, realReels, wdDocs) {
     const safeU = uData || {};
     const reversedDupTxIds = new Set(Array.isArray(safeU.reversedDuplicateTxIds) ? safeU.reversedDuplicateTxIds : []);
     const reversedWdFixIds = new Set(Array.isArray(safeU.reversedWithdrawFixIds) ? safeU.reversedWithdrawFixIds : []);
 
-    // 1. Collect ALL permanently claimed one-time milestones from every source
+    // Collect every permanently claimed one-time milestone from all sources
     const claimedSet = new Set(
       (Array.isArray(safeU.claimedMilestoneIds) ? safeU.claimedMilestoneIds : []).filter(id => MILESTONE_BY_ID.has(id))
     );
@@ -187,12 +179,10 @@ import {
       ? safeU.creatorMilestones.milestones
       : {};
     Object.entries(rawMsMap).forEach(([id, val]) => {
-      if (MILESTONE_BY_ID.has(id) && val && val.status === 'claimed') {
-        claimedSet.add(id);
-      }
+      if (MILESTONE_BY_ID.has(id) && val && val.status === 'claimed') claimedSet.add(id);
     });
 
-    // 2. Group One-Time Milestone earn transactions by milestoneId
+    // Group One-Time Milestone earn transactions by milestoneId
     const msGroups = new Map();
     txDocs.forEach(tx => {
       const def = identifyOneTimeMilestoneTx(tx);
@@ -202,7 +192,7 @@ import {
       msGroups.get(def.id).push({ ...tx, _def: def });
     });
 
-    // Keep the earliest 1st valid claim; mark 2nd/3rd+ as duplicate to deduct
+    // Keep 1st valid claim; mark 2nd/3rd+ duplicate claims for deduction
     const duplicateMilestoneTxs = [];
     const duplicateMilestoneBreakdown = [];
     msGroups.forEach((arr, msId) => {
@@ -225,43 +215,38 @@ import {
     });
     const duplicateMilestoneCoins = duplicateMilestoneTxs.reduce((s, x) => s + toNum(x.amount, 0), 0);
 
-    // 3. Check Double Withdrawal Deductions & Double Withdrawal Refunds
+    // Check Double Withdrawal Deductions & Double Withdrawal Refunds
     const wdList = [...(wdDocs || [])].sort((a, b) => toNum(a.timestamp, 0) - toNum(b.timestamp, 0));
     const wdByTxId = new Map();
     wdList.forEach(w => { if (w.transactionId) wdByTxId.set(w.transactionId, w); });
 
-    // 3A. Double Withdrawal Refunds (earn) -> Deduct extra duplicate refund from wallet
-    const refundTxs = txDocs
-      .filter(isWithdrawalRefundTx)
-      .sort((a, b) => toNum(a.timestamp, 0) - toNum(b.timestamp, 0));
+    // A. Duplicate Withdrawal Refunds (earn) -> Deduct extra refund from wallet
+    const refundTxs = txDocs.filter(isWithdrawalRefundTx).sort((a, b) => toNum(a.timestamp, 0) - toNum(b.timestamp, 0));
     const rejectedWdCount = wdList.filter(w => normalizeWdStatus(w.status) === 'Rejected' && !w.duplicateCancelled).length;
     const duplicateRefundTxs = [];
+    const keptRefunds = [];
 
-    // Pair identical refund txs within 15 minutes
-    const seenRefundKeep = [];
     refundTxs.forEach(tx => {
       const amt = toNum(tx.amount, 0);
       const ts = toNum(tx.timestamp, 0);
-      const isCloseDup = seenRefundKeep.some(k => toNum(k.amount, 0) === amt && Math.abs(ts - toNum(k.timestamp, 0)) <= 15 * 60 * 1000);
+      const isCloseDup = keptRefunds.some(k => toNum(k.amount, 0) === amt && Math.abs(ts - toNum(k.timestamp, 0)) <= 15 * 60 * 1000);
       if (isCloseDup) {
         if (!reversedWdFixIds.has('ref_' + tx.id)) duplicateRefundTxs.push(tx);
       } else {
-        seenRefundKeep.push(tx);
+        keptRefunds.push(tx);
       }
     });
-    // Also catch if total kept refunds still exceed rejected withdraw_requests (only when wdList exists)
-    if (wdList.length > 0 && seenRefundKeep.length > rejectedWdCount) {
-      const overflow = seenRefundKeep.slice(rejectedWdCount).filter(tx => !reversedWdFixIds.has('ref_' + tx.id));
-      overflow.forEach(tx => {
-        if (!duplicateRefundTxs.some(d => d.id === tx.id)) duplicateRefundTxs.push(tx);
+    if (wdList.length > 0 && keptRefunds.length > rejectedWdCount) {
+      keptRefunds.slice(rejectedWdCount).forEach(tx => {
+        if (!reversedWdFixIds.has('ref_' + tx.id) && !duplicateRefundTxs.some(d => d.id === tx.id)) {
+          duplicateRefundTxs.push(tx);
+        }
       });
     }
     const duplicateRefundCoins = duplicateRefundTxs.reduce((s, x) => s + toNum(x.amount, 0), 0);
 
-    // 3B. Double Withdrawal Spend (same amount deducted twice within 5 minutes)
-    const spendTxs = txDocs
-      .filter(isWithdrawalSpendTx)
-      .sort((a, b) => toNum(a.timestamp, 0) - toNum(b.timestamp, 0));
+    // B. Double Withdrawal Spend (same amount deducted twice within 5 minutes)
+    const spendTxs = txDocs.filter(isWithdrawalSpendTx).sort((a, b) => toNum(a.timestamp, 0) - toNum(b.timestamp, 0));
     const doubleSpendToRefund = [];
     const doublePaidWithdraws = [];
     const keptSpends = [];
@@ -270,12 +255,9 @@ import {
       const amt = toNum(tx.amount, 0);
       const ts = toNum(tx.timestamp, 0);
       const st = normalizeWdStatus(tx.status);
-      if (st === 'Rejected') return; // already refunded
+      if (st === 'Rejected') return;
 
-      const matchPrev = keptSpends.find(k =>
-        toNum(k.amount, 0) === amt &&
-        Math.abs(ts - toNum(k.timestamp, 0)) <= 5 * 60 * 1000
-      );
+      const matchPrev = keptSpends.find(k => toNum(k.amount, 0) === amt && Math.abs(ts - toNum(k.timestamp, 0)) <= 5 * 60 * 1000);
       if (matchPrev) {
         const linkedWd = wdByTxId.get(tx.id);
         const linkedSt = linkedWd ? normalizeWdStatus(linkedWd.status) : st;
@@ -309,17 +291,20 @@ import {
     });
     const doubleSpendRefundCoins = doubleSpendToRefund.reduce((s, x) => s + toNum(x.amountCoins, 0), 0);
 
-    // 4. Real Post & Reel Count Check
+    // Real Posts & Reels Count Sync Check
     const storedProfilePosts = toNum(safeU.postCount, 0);
+    const storedProfileReels = toNum(safeU.reelCount, 0);
     const storedCmPosts = toNum(safeU.creatorMilestones?.totalPosts, 0);
     const storedCmReels = toNum(safeU.creatorMilestones?.totalReels, 0);
     const needsCountSync =
       storedProfilePosts !== realPosts ||
+      storedProfileReels !== realReels ||
       storedCmPosts !== realPosts ||
       storedCmReels !== realReels;
 
     const existingClaimedArr = Array.isArray(safeU.claimedMilestoneIds) ? safeU.claimedMilestoneIds : [];
-    const needsClaimLockSync = Array.from(claimedSet).some(id => !existingClaimedArr.includes(id)) ||
+    const needsClaimLockSync =
+      Array.from(claimedSet).some(id => !existingClaimedArr.includes(id)) ||
       Array.from(claimedSet).some(id => rawMsMap[id]?.status !== 'claimed');
 
     const totalDeductCoins = duplicateMilestoneCoins + duplicateRefundCoins;
@@ -360,7 +345,7 @@ import {
   }
 
   /* =========================================================
-     ATOMIC AUDIT FIX EXECUTOR (IDEMPOTENT VIA runTransaction)
+     3. ATOMIC AUDIT EXECUTOR (IDEMPOTENT VIA runTransaction)
      ========================================================= */
   async function applyUserAuditFix(audit, options = {}) {
     if (!audit || !audit.uid) return { changed: false };
@@ -379,7 +364,6 @@ import {
       const claimedSet = new Set(Array.isArray(uData.claimedMilestoneIds) ? uData.claimedMilestoneIds : []);
       audit.claimedIds.forEach(id => claimedSet.add(id));
 
-      // Re-filter strictly inside transaction so concurrent runs NEVER double-apply
       const newDupMsTxs = audit.duplicateMilestoneTxs.filter(t => !revDupSet.has(t.id));
       const newDupRefTxs = audit.duplicateRefundTxs.filter(t => !revWdSet.has('ref_' + t.id));
       const newDblSpdTxs = audit.doubleSpendToRefund.filter(t => !revWdSet.has(t.fixKey));
@@ -403,19 +387,21 @@ import {
       newDblSpdTxs.forEach(t => revWdSet.add(t.fixKey));
       newDblPaidTxs.forEach(t => revWdSet.add(t.fixKey));
 
-      // Rebuild creatorMilestones safely: NEVER downgrade claimed or expired statuses
-      const existingCm = (uData.creatorMilestones && typeof uData.creatorMilestones === 'object')
-        ? uData.creatorMilestones
-        : {};
-      const existingMs = (existingCm.milestones && typeof existingCm.milestones === 'object')
-        ? existingCm.milestones
-        : {};
-      const storyDates = Array.isArray(existingCm.storyDates)
-        ? Array.from(new Set(existingCm.storyDates.filter(d => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d)))).sort()
-        : [];
+      // Preserve existing story streak dates + weeklyMission.storyDays
+      const existingCm = (uData.creatorMilestones && typeof uData.creatorMilestones === 'object') ? uData.creatorMilestones : {};
+      const existingMs = (existingCm.milestones && typeof existingCm.milestones === 'object') ? existingCm.milestones : {};
+      const dateSet = new Set();
+      (Array.isArray(existingCm.storyDates) ? existingCm.storyDates : []).forEach(d => {
+        if (typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d)) dateSet.add(d);
+      });
+      (Array.isArray(uData.weeklyMission?.storyDays) ? uData.weeklyMission.storyDays : []).forEach(d => {
+        if (typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d)) dateSet.add(d);
+      });
+      const storyDates = Array.from(dateSet).sort();
       const activeStreak = calcStreak(storyDates, nowMs);
       const maxStreak = Math.max(toNum(existingCm.maxStoryStreak, 0), activeStreak);
 
+      // Rebuild milestones safely: NEVER downgrade claimed or expired
       const mergedMs = {};
       MILESTONES.forEach(def => {
         const cur = (existingMs[def.id] && typeof existingMs[def.id] === 'object') ? existingMs[def.id] : {};
@@ -524,7 +510,6 @@ import {
 
     if (!txOutcome.changed) return txOutcome;
 
-    // Best-effort mark duplicate tx docs & cancel duplicate unpaid withdraw_requests
     for (const dtx of txOutcome.newDupMsTxs || []) {
       updateDoc(doc(db, `users/${uid}/transactions`, dtx.id), {
         duplicateReversed: true,
@@ -541,13 +526,10 @@ import {
         }).catch(() => {});
       }
       if (spd.txId) {
-        updateDoc(doc(db, `users/${uid}/transactions`, spd.txId), {
-          status: 'Rejected'
-        }).catch(() => {});
+        updateDoc(doc(db, `users/${uid}/transactions`, spd.txId), { status: 'Rejected' }).catch(() => {});
       }
     }
 
-    // Write transparent audit adjustment logs in user's wallet history
     if (txOutcome.msDeduct > 0) {
       await addDoc(collection(db, `users/${uid}/transactions`), {
         title: 'Duplicate Milestone Reward Reversed',
@@ -596,7 +578,7 @@ import {
   }
 
   /* =========================================================
-     SAFE ONE-TIME CREATOR MILESTONES ENGINE (OVERRIDES app.js)
+     4. SAFE ONE-TIME MILESTONES ENGINE (OVERRIDES app.js)
      ========================================================= */
   let safeCmState = null;
   let safeClaimedSet = new Set();
@@ -648,8 +630,8 @@ import {
 
       defs.forEach(def => {
         const rawM = safeCmState.milestones[def.id] || { status: 'locked' };
-        const isPermanentlyClaimed = safeClaimedSet.has(def.id) || rawM.status === 'claimed';
-        const status = isPermanentlyClaimed ? 'claimed' : rawM.status;
+        const isClaimed = safeClaimedSet.has(def.id) || rawM.status === 'claimed';
+        const status = isClaimed ? 'claimed' : rawM.status;
         const curRaw = getProgress(safeCmState, def, activeStreak);
         const curDisp = Math.min(curRaw, def.target);
         const pct = Math.min(100, Math.round((curDisp / def.target) * 100));
@@ -726,7 +708,7 @@ import {
         }
       });
       if (newlyExpired.length > 0 && auth.currentUser) {
-        // Dot-notation ONLY — never overwrite other milestones!
+        // Dot-notation ONLY — never overwrite other milestones
         const patch = { 'creatorMilestones.updatedAt': nowMs };
         newlyExpired.forEach(id => {
           patch[`creatorMilestones.milestones.${id}.status`] = 'expired';
@@ -745,7 +727,6 @@ import {
     }, 1000);
   };
 
-  // Safe Loader: Always reads fresh Firestore data + full history + real posts/reels + auto-reconciles duplicates once
   window.vbLoadCreatorMilestones = async (forceFullSync = false) => {
     const user = auth.currentUser;
     if (!user) return;
@@ -782,7 +763,6 @@ import {
             }
           }
         } else {
-          // Build clean read-only local view from live server doc
           safeClaimedSet = new Set(audit.claimedIds);
           const cm = uData.creatorMilestones || {};
           const ms = {};
@@ -804,7 +784,6 @@ import {
           };
         }
 
-        // Sync local profile user cache so stat-posts reflects real count
         const localMe = (window.allUsers || []).find(u => (u.uid || u.id) === user.uid);
         if (localMe) {
           localMe.postCount = realPosts;
@@ -827,7 +806,6 @@ import {
     return loadInflight;
   };
 
-  // Safe Milestone Progress Recorder (Atomic Transaction — NEVER wipes claimed milestones!)
   window.vbRecordCreatorMilestone = async (type) => {
     const user = auth.currentUser;
     if (!user || !['post', 'reel', 'story'].includes(type)) return;
@@ -935,18 +913,16 @@ import {
     }
   };
 
-  // Safe Atomic One-Time Claim (Checks Transactions History + claimedMilestoneIds + runTransaction)
   async function executeMilestoneClaimAtomic(milestoneId) {
     const user = auth.currentUser;
     const def = MILESTONE_BY_ID.get(milestoneId);
-    if (!user || !def) return;
-    if (claimingIds.has(milestoneId)) return;
+    if (!user || !def || claimingIds.has(milestoneId)) return;
 
     claimingIds.add(milestoneId);
     renderSafeMilestonesUI();
 
     try {
-      // Layer 1: Live History Verification (impossible to claim twice even if doc was ever touched)
+      // Layer 1: Live Transactions History Cross-Check
       const histSnap = await getDocs(collection(db, `users/${user.uid}/transactions`));
       const alreadyInHistory = histSnap.docs.some(d => {
         const matched = identifyOneTimeMilestoneTx({ id: d.id, ...d.data() });
@@ -967,7 +943,6 @@ import {
         const m = existingMs[milestoneId] ? { ...existingMs[milestoneId] } : { status: 'locked' };
 
         if (alreadyInHistory || claimedArr.includes(milestoneId) || m.status === 'claimed') {
-          // Ensure lock is permanently persisted even if missing before
           if (!claimedArr.includes(milestoneId)) claimedArr.push(milestoneId);
           transaction.update(userRef, {
             claimedMilestoneIds: claimedArr,
@@ -1016,18 +991,12 @@ import {
       });
 
       if (txRes.expired) {
-        if (safeCmState?.milestones?.[milestoneId]) {
-          safeCmState.milestones[milestoneId].status = 'expired';
-        }
+        if (safeCmState?.milestones?.[milestoneId]) safeCmState.milestones[milestoneId].status = 'expired';
         window.showToast && window.showToast('⌛ 24-hour claim window expired for this reward.');
       } else {
         safeClaimedSet = new Set(txRes.nextClaimed);
-        if (safeCmState) {
-          safeCmState.milestones[milestoneId] = txRes.lockedMilestone;
-        }
-        if (typeof window.vbSyncWalletBalance === 'function') {
-          window.vbSyncWalletBalance(txRes.newBalance);
-        }
+        if (safeCmState) safeCmState.milestones[milestoneId] = txRes.lockedMilestone;
+        if (typeof window.vbSyncWalletBalance === 'function') window.vbSyncWalletBalance(txRes.newBalance);
         await addDoc(collection(db, `users/${user.uid}/transactions`), {
           title: `Milestone Reward: ${def.labelEn} (₹${def.rupees})`,
           milestoneId: def.id,
@@ -1042,9 +1011,7 @@ import {
       const msg = String(e?.message || '');
       if (msg === 'ALREADY_CLAIMED') {
         safeClaimedSet.add(milestoneId);
-        if (safeCmState?.milestones?.[milestoneId]) {
-          safeCmState.milestones[milestoneId].status = 'claimed';
-        }
+        if (safeCmState?.milestones?.[milestoneId]) safeCmState.milestones[milestoneId].status = 'claimed';
         window.showToast && window.showToast('✅ This one-time reward was already claimed.');
       } else if (msg === 'EXPIRED') {
         window.showToast && window.showToast('⌛ 24-hour claim window expired.');
@@ -1064,9 +1031,7 @@ import {
   window.vbClaimCreatorMilestone = (milestoneId) => {
     const def = MILESTONE_BY_ID.get(milestoneId);
     if (!def || !auth.currentUser) return;
-    if (!navigator.onLine) {
-      return window.showToast && window.showToast('Please connect to the internet to claim rewards.');
-    }
+    if (!navigator.onLine) return window.showToast && window.showToast('Please connect to the internet to claim rewards.');
     if (safeClaimedSet.has(milestoneId) || safeCmState?.milestones?.[milestoneId]?.status === 'claimed') {
       return window.showToast && window.showToast('✅ Already claimed once.');
     }
@@ -1085,15 +1050,14 @@ import {
           await executeMilestoneClaimAtomic(milestoneId);
         }
       });
-      setTimeout(() => { if (adClaimPendingMs === milestoneId) adClaimPendingMs = null; }, 22000);
+      setTimeout(() => { if (adClaimPendingMs === milestoneId) adClaimPendingMs = null; }, 35000);
     } else {
       executeMilestoneClaimAtomic(milestoneId);
     }
   };
 
   /* =========================================================
-     ATOMIC WITHDRAWAL SUBMIT & ATOMIC ADMIN RESOLVE
-     (Prevents Double Deduction & Double Refund Forever)
+     5. ATOMIC WITHDRAWAL SUBMIT & ADMIN RESOLVE (NO DOUBLE DEDUCT/REFUND)
      ========================================================= */
   let withdrawSubmitting = false;
 
@@ -1143,7 +1107,6 @@ import {
         const nowMs = Date.now();
         const userRef = doc(db, 'users', user.uid);
 
-        // Atomic balance check + lock + deduction inside Firestore transaction
         const newWallet = await runTransaction(db, async (transaction) => {
           const uSnap = await transaction.get(userRef);
           if (!uSnap.exists()) throw new Error('USER_NOT_FOUND');
@@ -1154,10 +1117,7 @@ import {
           const freshCoins = toNum(ud.walletBalance, 0);
           if (requestedCoins > freshCoins) throw new Error('INSUFFICIENT_BALANCE');
           const nextBal = Math.max(0, freshCoins - requestedCoins);
-          transaction.update(userRef, {
-            walletBalance: nextBal,
-            activeWithdrawLockAt: nowMs
-          });
+          transaction.update(userRef, { walletBalance: nextBal, activeWithdrawLockAt: nowMs });
           return nextBal;
         });
 
@@ -1209,7 +1169,6 @@ import {
     });
   }
 
-  // Atomic Admin resolveWithdrawal (prevents double-refund on double click!)
   const resolvingWdIds = new Set();
   window.resolveWithdrawal = async (requestId, data, newStatus) => {
     if (!requestId || resolvingWdIds.has(requestId)) return;
@@ -1232,8 +1191,7 @@ import {
           const uSnap = await transaction.get(userRef);
           if (uSnap.exists()) {
             const refundCoins = toNum(data.amountCoins, 0);
-            const nextBal = toNum(uSnap.data()?.walletBalance, 0) + refundCoins;
-            transaction.update(userRef, { walletBalance: nextBal });
+            transaction.update(userRef, { walletBalance: toNum(uSnap.data()?.walletBalance, 0) + refundCoins });
           }
           reqUpdate.refundedAt = nowMs;
         }
@@ -1274,7 +1232,7 @@ import {
   };
 
   /* =========================================================
-     ADMIN PANEL TAB: 🛡️ MILESTONE & WALLET AUDIT (PREVIEW + FIX)
+     6. ADMIN PANEL TAB: 🛡️ AUDIT & FIX (PREVIEW + APPLY)
      ========================================================= */
   let lastScannedAudits = [];
 
@@ -1299,7 +1257,7 @@ import {
           <div>• Double Withdrawal / Refund Issues: <b style="color:#b45309;">${wdIssueUsers.length} users</b></div>
           <div>• Post / Reel Count Sync Needed: <b style="color:#2563eb;">${countMismatchUsers.length} users</b></div>
         </div>
-        ${actionable.length > 0 ? `
+        ${actionable.some(a => a.hasAnyAction) ? `
           <button type="button" class="publish-btn" style="margin-top:12px;" onclick="window.vbAdminFixAllAuditedUsers()">
             <i class="fa-solid fa-wand-magic-sparkles"></i> Fix All ${actionable.filter(a => a.hasAnyAction).length} Affected Users Safely
           </button>` : `<div style="margin-top:10px;color:#059669;font-weight:700;font-size:12.5px;">✅ All users are clean, locked &amp; synced!</div>`}
@@ -1399,18 +1357,16 @@ import {
           const txSnap = await getDocs(collection(db, `users/${uid}/transactions`));
           txDocs = txSnap.docs.map(d => ({ id: d.id, ...d.data() }));
         } catch (e) {}
-        const audit = analyzeUserAudit(
+        audits.push(analyzeUserAudit(
           uid,
           uData,
           txDocs,
           postCountMap.get(uid) || 0,
           reelCountMap.get(uid) || 0,
           wdByUser.get(uid) || []
-        );
-        audits.push(audit);
+        ));
       }
 
-      // Sort users with duplicate coin issues to the top
       audits.sort((a, b) =>
         (b.duplicateMilestoneCoins + b.duplicateRefundCoins + b.doubleSpendRefundCoins) -
         (a.duplicateMilestoneCoins + a.duplicateRefundCoins + a.doubleSpendRefundCoins)
@@ -1457,9 +1413,7 @@ import {
         try {
           await applyUserAuditFix(a, { deductDoublePaid: false });
           done++;
-        } catch (e) {
-          console.warn('Fix skipped for', a.uid, e);
-        }
+        } catch (e) { console.warn('Fix skipped for', a.uid, e); }
       }
       document.getElementById('global-loader')?.classList.add('hidden');
       window.showToast(`✅ Safely fixed ${done}/${targets.length} users!`);
@@ -1515,7 +1469,6 @@ import {
     }
   }
 
-  // Boot safely
   bindSafeWithdrawForm();
   injectAdminAuditTab();
   new MutationObserver(() => {

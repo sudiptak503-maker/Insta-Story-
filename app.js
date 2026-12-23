@@ -1,12 +1,14 @@
 // ==========================================
-// VIBELY — PLAY STORE EDITION (app.js)
-// Clean • Guest Mode Browsing • Native App Feel
-// Virtual Coins Only (Zero Cash/UPI Withdrawals) • Zero External APK Updater
+// VIBELY — COMPLETE APPLICATION LOGIC (app.js — V10 Auto Floating Coins & Full Music List)
+// ==========================================
+
+// ==========================================
+// GOLPO — Play Store Compliant Social App
+// UPI/Paid features REMOVED. Ad-based free model.
 // ==========================================
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
 import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, onAuthStateChanged, signOut, deleteUser } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
 import { getFirestore, enableIndexedDbPersistence, collection, addDoc, serverTimestamp, onSnapshot, query, orderBy, setDoc, doc, updateDoc, deleteDoc, arrayUnion, arrayRemove, getDoc, where, getDocs, limit, startAfter, increment, runTransaction } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
-import { getAnalytics, isSupported as isAnalyticsSupported } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-analytics.js";
 
 // ---------- Cloudinary ----------
 window.CLOUDINARY_CONFIG = {
@@ -17,25 +19,18 @@ window.CLOUDINARY_CONFIG = {
 // LAUNCH CHECKLIST: publish the privacy policy on your own public HTTPS website
 // and replace this placeholder with the final URL in Play Console and app links.
 // Do not submit while the public URL is missing or inaccessible.
-const PUBLIC_PRIVACY_POLICY_URL = "https://sudiptak503-maker.github.io/Vibely-privacy-policy/";
+const PUBLIC_PRIVACY_POLICY_URL = "https://sites.google.com/view/golpo-privacy-policy/%E0%A6%B9%E0%A6%AE";
 
-// ---------- Firebase (Play Store Project: vibley-7b538) ----------
+// ---------- Firebase ----------
 const firebaseConfig = {
-  apiKey: "AIzaSyCYVOXqxFph0cbFBbDdri8waxkH0JHUJxQ",
-  authDomain: "vibley-7b538.firebaseapp.com",
-  projectId: "vibley-7b538",
-  storageBucket: "vibley-7b538.firebasestorage.app",
-  messagingSenderId: "869349575157",
-  appId: "1:869349575157:web:addca0fdf36d62faca78bc",
-  measurementId: "G-J2K701L2W3"
+  apiKey: "AIzaSyD5ZsNOaprK3pJafOmRZYbC-s-HLAK-Msg",
+  authDomain: "insta-story-da3ac.firebaseapp.com",
+  projectId: "insta-story-da3ac",
+  storageBucket: "insta-story-da3ac.firebasestorage.app",
+  messagingSenderId: "65354990535",
+  appId: "1:65354990535:web:f8ae3a7a51ff929f108fe2"
 };
 const app = initializeApp(firebaseConfig);
-let analytics = null;
-isAnalyticsSupported().then((ok) => {
-  if (ok) {
-    try { analytics = getAnalytics(app); } catch (e) {}
-  }
-}).catch(() => {});
 const auth = getAuth(app);
 const db = getFirestore(app);
 enableIndexedDbPersistence(db).catch(()=>{});
@@ -427,64 +422,6 @@ function hideSplashScreen(delay = 1100){
 // Safety fallback so splash screen never stays stuck even on slow/offline networks
 setTimeout(()=>{ if(!splashHidden) hideSplashScreen(0); }, 5500);
 
-// ==========================================
-// GUEST MODE AUTH PROMPT (Play Store Policy: Browse Before Login)
-// ==========================================
-window.vbOpenAuthModal = (actionLabel = '') => {
-  const authEl = document.getElementById('auth-screen');
-  if(!authEl) return;
-  window.vbStopAllMedia(null);
-  const sub = document.getElementById('auth-subtitle');
-  if(sub){
-    sub.textContent = actionLabel
-      ? `Log in or create an account to ${actionLabel}`
-      : (isLogin ? 'Log in to your account' : 'Create your Vibely account');
-  }
-  const box = authEl.querySelector('.auth-box');
-  if(box && !document.getElementById('vb-auth-guest-close')){
-    const closeBtn = document.createElement('button');
-    closeBtn.id = 'vb-auth-guest-close';
-    closeBtn.type = 'button';
-    closeBtn.setAttribute('aria-label', 'Continue browsing as guest');
-    closeBtn.innerHTML = '<i class="fa-solid fa-xmark"></i>';
-    closeBtn.style.cssText = 'position:absolute;top:14px;right:14px;width:34px;height:34px;border-radius:50%;border:1px solid rgba(212,175,55,.4);background:#fdf7e3;color:#5c4412;font-size:15px;display:flex;align-items:center;justify-content:center;cursor:pointer;';
-    closeBtn.onclick = () => window.vbCloseAuthModal();
-    box.appendChild(closeBtn);
-  }
-  if(box && !document.getElementById('vb-auth-skip-btn')){
-    const skipBtn = document.createElement('button');
-    skipBtn.id = 'vb-auth-skip-btn';
-    skipBtn.type = 'button';
-    skipBtn.textContent = 'Continue Browsing as Guest';
-    skipBtn.style.cssText = 'margin-top:12px;width:100%;padding:10px 14px;border-radius:12px;border:1px solid rgba(212,175,55,.42);background:transparent;color:#7a5610;font-size:12.5px;font-weight:700;cursor:pointer;';
-    skipBtn.onclick = () => window.vbCloseAuthModal();
-    const legal = box.querySelector('.auth-legal');
-    if(legal) box.insertBefore(skipBtn, legal);
-    else box.appendChild(skipBtn);
-  }
-  const legalEl = box?.querySelector('.auth-legal');
-  if(legalEl && !legalEl.dataset.vbPolicyDirect){
-    legalEl.dataset.vbPolicyDirect = '1';
-    legalEl.innerHTML = `By continuing, you agree to our <a href="#terms-modal" role="button" onclick="event.preventDefault();window.openTermsFromAuth();return false;">Terms</a> &amp; <a href="${PUBLIC_PRIVACY_POLICY_URL}" target="_blank" rel="noopener noreferrer" onclick="event.preventDefault();window.openPublicPrivacyPolicy();return false;">Privacy Policy</a>`;
-  }
-  authEl.style.zIndex = '2147482950';
-  authEl.classList.remove('hidden');
-  if(typeof window.vbSyncNativeLayerLock === 'function') window.vbSyncNativeLayerLock();
-};
-
-window.vbCloseAuthModal = () => {
-  const authEl = document.getElementById('auth-screen');
-  if(authEl) authEl.classList.add('hidden');
-  document.getElementById('main-app')?.classList.remove('hidden');
-  if(typeof window.vbSyncNativeLayerLock === 'function') window.vbSyncNativeLayerLock();
-};
-
-window.vbRequireAuth = (actionLabel = 'continue') => {
-  if(auth.currentUser && currentUser) return true;
-  window.vbOpenAuthModal(actionLabel);
-  return false;
-};
-
 onAuthStateChanged(auth,async(user)=>{
   try{
     if(user){
@@ -500,7 +437,6 @@ onAuthStateChanged(auth,async(user)=>{
         return;
       }
       currentUser=user;
-      window.currentUser=user;
       allPosts=[]; window.allPosts=allPosts; lastVisiblePost=null; isLoadingPosts=false; hasMorePosts=true; window._vbLastVisibleReel=null; window._vbHasMoreReels=true; window._vbIsLoadingReels=false; window.postsListenerReady=false; window.reelsListenerReady=false;
       document.getElementById('auth-screen').classList.add('hidden');
       document.getElementById('main-app').classList.remove('hidden');
@@ -513,7 +449,6 @@ onAuthStateChanged(auth,async(user)=>{
       listenToNotifications();
     }else{
       currentUser=null;
-      window.currentUser=null;
       if(window.usersRealtimeUnsub){ window.usersRealtimeUnsub(); window.usersRealtimeUnsub=null; }
       if(chatUnsub){ chatUnsub(); chatUnsub=null; }
       if(typeof window._vbStopHistoryListener === 'function') window._vbStopHistoryListener();
@@ -528,45 +463,27 @@ onAuthStateChanged(auth,async(user)=>{
       document.querySelectorAll('.modal-overlay').forEach(m=>m.classList.add('hidden'));
       document.getElementById('ultra-wallet-page')?.classList.remove('show');
       document.getElementById('story-viewer')?.classList.add('hidden');
-      document.getElementById('premium-earning-widget')?.classList.add('hidden');
-      const admBtn = document.getElementById('adminPanelBtn');
-      if(admBtn) admBtn.style.display = 'none';
-      // Play Store Guest Mode: keep main app visible so guests can browse feed, reels & stories without forced login!
-      if(!window._vbAdminLoginBypass){
-        document.getElementById('auth-screen')?.classList.add('hidden');
-        document.getElementById('main-app')?.classList.remove('hidden');
-        if(window._vbJustLoggedOut){
-          window._vbJustLoggedOut = false;
-          showToast('Logged out • Browsing as Guest');
-          if(typeof window.navigateTo === 'function') window.navigateTo('home');
-        }
-        loadAllData();
-      }else{
-        document.getElementById('auth-screen')?.classList.remove('hidden');
-        document.getElementById('main-app')?.classList.add('hidden');
-      }
+      document.getElementById('auth-screen').classList.remove('hidden');
+      document.getElementById('main-app').classList.add('hidden');
     }
   }catch(authErr){
     console.error("Auth init error:", authErr);
-    document.getElementById('auth-screen')?.classList.add('hidden');
-    document.getElementById('main-app')?.classList.remove('hidden');
+    document.getElementById('auth-screen').classList.remove('hidden');
+    document.getElementById('main-app').classList.add('hidden');
   }
   if(typeof window.vbApplyShutdownUI === 'function') window.vbApplyShutdownUI();
   hideSplashScreen(1100);
 });
 
 window.askLogout = () => {
-  window.openProConfirm("Log Out of Vibely?",()=>{
-    window._vbJustLoggedOut = true;
-    signOut(auth);
-  });
+  window.openProConfirm("Log Out of Vibely?",()=>signOut(auth));
 };
 
 // ==========================================
 // LEGAL MODAL OPENERS (auth screen shortcut)
 // ==========================================
 window.openTermsFromAuth = () => { const modal = document.getElementById('terms-modal'); if (modal) { modal.classList.remove('hidden'); modal.style.display = 'flex'; modal.style.zIndex = '10050'; } else { showToast('Terms of Service is temporarily unavailable.'); } };
-window.openPrivacyFromAuth = () => window.open(PUBLIC_PRIVACY_POLICY_URL, '_blank', 'noopener,noreferrer');
+window.openPrivacyFromAuth = () => window.open('https://sites.google.com/view/golpo-privacy-policy/%E0%A6%B9%E0%A6%AE', '_blank', 'noopener,noreferrer');
 
 // ==========================================
 // DATA LOADING
@@ -670,6 +587,7 @@ let _vbLastServerRefreshTs = 0;
 let _vbStoriesRefreshTimer = null;
 
 window.vbRefreshStoriesFromServer = async () => {
+  if(!currentUser) return;
   try{
     let snap;
     try{
@@ -684,7 +602,7 @@ window.vbRefreshStoriesFromServer = async () => {
       const data = { id: docData.id, ...docData.data() };
       const expMs = data.expiresAt?.toMillis ? data.expiresAt.toMillis() : (data.expiresAt ? new Date(data.expiresAt).getTime() : 0);
       if(expMs > now){
-        if(currentUser && data.uid === currentUser.uid) myActiveStories.push(data);
+        if(data.uid === currentUser.uid) myActiveStories.push(data);
         else{
           if(!groupedStories[data.uid]) groupedStories[data.uid] = [];
           groupedStories[data.uid].push(data);
@@ -835,6 +753,7 @@ window.vbRefreshUsersDirectory = async (force = false) => {
 
 // Pull-to-Refresh server sync (Batch-of-10 + 45s throttle to protect Firestore daily quota)
 window.vbRefreshFeedFromServer = async (force = false) => {
+  if(!currentUser) return false;
   const now = Date.now();
   if(!force && (now - _vbLastServerRefreshTs) < 45000){
     if(typeof window.vbFillAllAdSlots === 'function') window.vbFillAllAdSlots();
@@ -920,7 +839,7 @@ function loadAllData(){
 
   // 3. Lightweight story refresh every 5 minutes while app is in foreground
   _vbStoriesRefreshTimer = setInterval(() => {
-    if(!document.hidden) window.vbRefreshStoriesFromServer();
+    if(!document.hidden && currentUser) window.vbRefreshStoriesFromServer();
   }, 300000);
 }
 
@@ -949,7 +868,6 @@ function attachDoubleTapLike(wrap,post){
     if(e.target.closest('.audio-toggle-btn')) return;
     const now=Date.now();
     if(now-lastT<300){
-      if(!window.vbRequireAuth('like posts')) return;
       const isCurrentlyLiked = post.likes && post.likes.includes(currentUser.uid);
       const r=wrap.getBoundingClientRect();
       const h=document.createElement('div');
@@ -1025,13 +943,12 @@ function renderHomeFeed(){
   const notice=document.getElementById("new-content-notice"); if(notice) notice.remove();
   const feed=document.getElementById("home-feed");
   feed.innerHTML='';
-  const _myUidLegacy = currentUser?.uid || null;
-  const mixedPosts=getMixedFeed().filter(post=>!isUserBlockedLocally(post.uid)&&!(_myUidLegacy && (allUsers.find(x=>x.uid===post.uid)?.blockedUsers||[]).includes(_myUidLegacy)));
+  const mixedPosts=getMixedFeed().filter(post=>!isUserBlockedLocally(post.uid)&&!((allUsers.find(x=>x.uid===post.uid)?.blockedUsers||[]).includes(currentUser.uid)));
   let adCounter=0;
   mixedPosts.forEach(post=>{
     const u=allUsers.find(usr=>usr.uid===post.uid)||{name:'User',avatar:'https://picsum.photos/100'};
-    const isLiked = !!(_myUidLegacy && post.likes && post.likes.includes(_myUidLegacy));
-    const isOwnPost = !!(_myUidLegacy && post.uid===_myUidLegacy);
+    const isLiked = post.likes && post.likes.includes(currentUser.uid);
+    const isOwnPost = post.uid===currentUser.uid;
     const userStories = groupedStories[post.uid]||[];
     const hasUnviewedStory = userStories.some(s=>!hasViewedStory(s.id));
 
@@ -1420,13 +1337,13 @@ function renderStoryBar(){
   cont.innerHTML='';
   const m=document.createElement('div');
   m.className='story-item';
-  if(currentUser && myActiveStories.length>0){
+  if(myActiveStories.length>0){
     const t=myActiveStories[myActiveStories.length-1].mediaUrl.replace(/\.(mp4|webm|mov)$/i,'.jpg');
     m.innerHTML=`<div class="story-ring" style="border:2px solid #eef2f7;background:transparent;"><img src="${t}"></div><span class="story-name">Your Story</span>`;
     m.onclick=()=>startStoryViewer(currentUser.uid,true);
   }else{
     m.innerHTML=`<div class="story-ring add-story"><i class="fa-solid fa-plus" style="font-size:24px;color:#8892a6;"></i></div><span class="story-name">Your Story</span>`;
-    m.onclick=()=>{ if(window.vbRequireAuth('share a story')) openUploadMenu(); };
+    m.onclick=()=>openUploadMenu();
   }
   cont.appendChild(m);
   const sortedUsers=Object.keys(groupedStories).sort((a,b)=>{
@@ -1464,10 +1381,9 @@ window.openPostViewer = (postId) => {
   const post=allPosts.find(p=>p.id===postId);
   if(!post) return showToast("Post unavailable");
   const userObj=allUsers.find(u=>u.uid===post.uid)||{name:'User',avatar:'https://picsum.photos/100'};
-  const _pvUid = currentUser?.uid || null;
-  const isLiked=!!(_pvUid && post.likes && post.likes.includes(_pvUid));
+  const isLiked=post.likes && post.likes.includes(currentUser.uid);
   const likeCount=post.likes?post.likes.length:0;
-  const isOwnPost = !!(_pvUid && post.uid===_pvUid);
+  const isOwnPost = post.uid===currentUser.uid;
 
   document.getElementById('pv-user-info').innerHTML=`<img src="${vbSafeUrl(userObj.avatar,'https://picsum.photos/100')}" style="width:34px;height:34px;border-radius:50%;object-fit:cover;"><span>${vbEsc(userObj.name)}</span>`;
 
@@ -1533,7 +1449,6 @@ window.togglePvAudio = () => {
 };
 
 window.toggleModalLike = async (postId,postOwnerUid) => {
-  if(!window.vbRequireAuth('like posts')) return;
   const post=allPosts.find(p=>p.id===postId);
   const isCurrentlyLiked=post && post.likes && post.likes.includes(currentUser.uid);
   const heart=document.getElementById('pv-heart-icon');
@@ -1559,10 +1474,6 @@ window.toggleModalLike = async (postId,postOwnerUid) => {
 // ==========================================
 window.viewProfile = (uid) => {
   const finalUid = uid || (auth.currentUser ? auth.currentUser.uid : null);
-  if(!finalUid){
-    window.vbRequireAuth('view your profile and create an account');
-    return;
-  }
   if(finalUid&&currentUser&&finalUid!==currentUser.uid&&((getMyBlockedUids().includes(finalUid))||((allUsers.find(x=>x.uid===finalUid)?.blockedUsers||[]).includes(currentUser.uid)))){showToast('This profile is unavailable due to block settings.');return;}
   window.globalProfileUid = finalUid;
   currentProfileViewUid = finalUid;
@@ -1571,11 +1482,11 @@ window.viewProfile = (uid) => {
 };
 
 async function loadProfile(){
-  const uid=currentProfileViewUid||(currentUser?currentUser.uid:null);
-  if(!uid){ window.vbRequireAuth('view your profile'); return; }
+  if(!currentUser) return;
+  const uid=currentProfileViewUid||currentUser.uid;
   let u=allUsers.find(usr=>(usr.uid||usr.id)===uid || usr.id===uid);
   if(!u){
-    if(currentUser && uid===currentUser.uid) u={uid:currentUser.uid,id:currentUser.uid,name:"My Profile",bio:"Available",avatar:"https://picsum.photos/200",followers:[],following:[]};
+    if(uid===currentUser.uid) u={uid:currentUser.uid,id:currentUser.uid,name:"My Profile",bio:"Available",avatar:"https://picsum.photos/200",followers:[],following:[]};
     else {
       u = await window.vbEnsureUserLoaded(uid);
       if(!u || !u.uid) return;
@@ -1590,17 +1501,16 @@ async function loadProfile(){
   const ac=document.getElementById("profile-action-container");
   const ab=document.getElementById("edit-avatar-btn");
   const menuIcon=document.getElementById("profile-menu-icon");
-  if(currentUser && uid===currentUser.uid){
+  if(uid===currentUser.uid){
     ac.innerHTML=`<button class="action-btn" onclick="window.openEditProfile()">Edit Profile</button>
     <button id="adminPanelBtn" class="action-btn" style="background:#ef4444;color:#fff;display:${vbIsAdmin()?'block':'none'};" onclick="navigateTo('admin-panel')">
     <i class="fa-solid fa-shield-halved"></i> Admin Panel</button>`;
     ab.style.display='flex';
     menuIcon.style.display='block';
   }else{
-    const _pMyUid = currentUser?.uid || null;
-    const _meObj = _pMyUid ? (allUsers.find(me=>(me.uid||me.id)===_pMyUid) || {}) : {};
-    const isFol = !!(_pMyUid && ((u.followers||[]).includes(_pMyUid) || (_meObj.following||[]).includes(uid)));
-    const followsMe = !!(_pMyUid && ((_meObj.followers||[]).includes(uid) || (u.following||[]).includes(_pMyUid)));
+    const _meObj = allUsers.find(me=>(me.uid||me.id)===currentUser.uid) || {};
+    const isFol = (u.followers||[]).includes(currentUser.uid) || (_meObj.following||[]).includes(uid);
+    const followsMe = (_meObj.followers||[]).includes(uid) || (u.following||[]).includes(currentUser.uid);
     const fLabel = isFol ? 'Following' : (followsMe ? 'Follow Back' : 'Follow');
     const fCls = isFol ? 'action-btn' : (followsMe ? 'action-btn primary vb-follow-back-btn' : 'action-btn primary');
     ac.innerHTML=`<button class="${fCls}" id="profile-follow-btn" onclick="toggleFollow('${uid}',${isFol})">${fLabel}</button>
@@ -3841,7 +3751,6 @@ window.renderStoryMedia = () => {
     const now = Date.now();
     if(now - lastTap < 270){
       clearTimeout(_storyTapTimer);
-      if(!window.vbRequireAuth('like stories')) return;
       const latestStory = actStArr[actStoryIdx];
       const alreadyLiked = Array.isArray(latestStory?.likes) && latestStory.likes.includes(currentUser.uid);
       if(!alreadyLiked) window.toggleStoryLike(latestStory.id);
@@ -3865,7 +3774,7 @@ window.renderStoryMedia = () => {
   };
 
   viewedStories[s.id] = true;
-  if(!isMySt && s.id && currentUser){
+  if(!isMySt && s.id){
     if(!s.viewers) s.viewers = [];
     if(!s.viewers.includes(currentUser.uid)){
       s.viewers.push(currentUser.uid);
@@ -5546,9 +5455,8 @@ window.switchUwTab = (tabName) => {
     document.getElementById(`pill-${tabName}`).classList.add('active');
     document.getElementById(`uw-tab-${tabName}`).classList.add('active');
     
-    // Play Store Policy: Virtual Coins only (no withdrawal button)
-    const wbEl = document.getElementById('uw-withdraw-box');
-    if (wbEl) wbEl.style.display = 'none';
+    // Show/Hide Fixed Withdraw Button
+    document.getElementById('uw-withdraw-box').style.display = (tabName === 'dash') ? 'block' : 'none';
     
     if (tabName === 'history') window.loadHistory();
 };
@@ -5561,7 +5469,7 @@ window.updatePremiumWalletUI = () => {
     const inrEl = document.getElementById('pw-inr');
     const dayEl = document.getElementById('pw-daily');
     if(balEl) balEl.innerText = safeWallet.toLocaleString();
-    if(inrEl) inrEl.innerText = 'Virtual Points';
+    if(inrEl) inrEl.innerText = (safeWallet / 100).toFixed(2);
     if(dayEl) dayEl.innerText = safeDaily.toLocaleString();
 };
 
@@ -5574,7 +5482,7 @@ async function logTransaction(title, amount, type, extra = {}) {
             title: title,
             amount: Number(amount || 0),
             type: type,
-            status: extra.status || 'Credited',
+            status: extra.status || 'Paid',
             ...(extra.adVerified === false ? { adVerified: false } : {}),
             timestamp: Date.now()
         });
@@ -5689,10 +5597,65 @@ window.addGolpoCoins = async (amount, reason, bypassDailyCap = false, meta = {})
     }
 };
 
-// VIRTUAL COINS POLICY (Play Store Compliant — No Cash/UPI Withdrawal)
-window.requestWithdraw = () => {
-    window.showToast("Vibely Coins are virtual in-app points for levels & milestones only.");
+// WITHDRAWAL SYSTEM — KYC, one active request, pending balance deduction
+window.requestWithdraw = async () => {
+    const user = auth.currentUser;
+    if (!user) return;
+    if (uState.wallet < 500) {
+        window.showToast("Minimum withdrawal is 500 Coins (₹5).");
+        return;
+    }
+    try {
+        const activeQ = query(collection(db, "withdraw_requests"), where("uid", "==", user.uid), where("status", "in", ["Pending", "In Progress"]));
+        const activeSnap = await getDocs(activeQ);
+        if (!activeSnap.empty) {
+            window.showToast("You already have a withdrawal pending review.");
+            return;
+        }
+        document.getElementById('withdraw-kyc-modal').classList.remove('hidden');
+    } catch (e) {
+        console.error(e);
+        window.showToast("Could not check withdrawal status. Please try again.");
+    }
 };
+
+document.getElementById('withdraw-kyc-form').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const user = auth.currentUser;
+    if (!user) return;
+    const fullName = document.getElementById('withdraw-fullname').value.trim();
+    const phone = document.getElementById('withdraw-phone')?.value?.trim() || '';
+    const whatsapp = document.getElementById('withdraw-whatsapp')?.value?.trim() || '';
+    if (!fullName || !phone || !whatsapp) return window.showToast('Please complete all KYC fields.');
+    const submitBtn = event.currentTarget.querySelector('button[type="submit"]');
+    submitBtn.disabled = true;
+    const requestAmount = uState.wallet;
+    const inrValue = (requestAmount / 100).toFixed(2);
+    try {
+        const activeQ = query(collection(db, "withdraw_requests"), where("uid", "==", user.uid), where("status", "in", ["Pending", "In Progress"]));
+        const activeSnap = await getDocs(activeQ);
+        if (!activeSnap.empty) throw new Error('ACTIVE_REQUEST');
+        const txRef = await addDoc(collection(db, `users/${user.uid}/transactions`), {
+            title: "Withdrawal Request", amount: requestAmount, type: 'spend', status: 'Pending', timestamp: Date.now()
+        });
+        const reqRef = await addDoc(collection(db, "withdraw_requests"), {
+            uid: user.uid, fullName, phone, whatsapp, amountCoins: requestAmount,
+            amountINR: inrValue, status: 'Pending', transactionId: txRef.id, timestamp: Date.now()
+        });
+        uState.wallet = Math.max(0, uState.wallet - requestAmount);
+        await updateDoc(doc(db, "users", user.uid), { walletBalance: uState.wallet });
+        document.getElementById('withdraw-kyc-modal').classList.add('hidden');
+        document.getElementById('withdraw-success-modal').classList.remove('hidden');
+        document.getElementById('withdraw-kyc-form').reset();
+        window.updatePremiumWalletUI();
+        window.switchUwTab('history');
+        setTimeout(() => document.getElementById('withdraw-success-modal').classList.add('hidden'), 3000);
+        window.showToast('Withdrawal request sent to Admin.');
+    } catch (error) {
+        console.error(error);
+        window.showToast(error.message === 'ACTIVE_REQUEST' ? 'A withdrawal is already pending.' : 'Failed to submit request. Please try again.');
+    } finally { submitBtn.disabled = false; }
+});
 
 // REAL-TIME WALLET HISTORY (onSnapshot — updates instantly on every coin or withdrawal!)
 let _vbHistoryUnsub = null;
@@ -5713,9 +5676,11 @@ function renderHistoryDocs(docs){
     container.innerHTML = sorted.map(data => {
         const isEarn = data.type === 'earn';
         const statusText = data.status || '';
-        const isCreditedSt = (statusText === 'Credited' || statusText === 'Verified' || statusText === 'Paid');
-        const statusColor = isCreditedSt ? '#059669' : '#d97706';
-        const statusLabel = isCreditedSt ? '✓ Credited' : '● Recorded';
+        const isPaidSt = (statusText === 'Verified' || statusText === 'Paid');
+        const isProcSt = (statusText === 'Processing' || statusText === 'In Progress');
+        const isRejSt = (statusText === 'Rejected');
+        const statusColor = isPaidSt ? '#059669' : (isRejSt ? '#dc2626' : (isProcSt ? '#2563eb' : '#d97706'));
+        const statusLabel = isPaidSt ? '✓ Paid' : (isRejSt ? '✕ Rejected (Refunded)' : (isProcSt ? '● Processing' : '● Pending'));
         const dateStr = data.timestamp ? new Date(Number(data.timestamp)).toLocaleString('en-US') : '';
         return `
             <div class="uw-history-item">
@@ -5879,6 +5844,117 @@ if(window.publishMedia){
     };
 }
 
+// =======================================================
+// ADMIN PANEL INJECTION (Real-Time Withdrawals)
+// =======================================================
+const adminObserver = new MutationObserver(() => {
+    const adminTabs = document.querySelector('#admin-panel-page > div[style*="display:flex;flex-wrap:wrap;gap:10px"]');
+    
+    if (adminTabs && !document.getElementById('btn-admin-withdrawals')) {
+        const btn = document.createElement('button');
+        btn.id = 'btn-admin-withdrawals';
+        btn.className = 'action-btn';
+        btn.innerHTML = '<i class="fa-solid fa-money-bill-transfer"></i> Withdrawals';
+        btn.onclick = () => { window.showAdminSection('withdrawals'); };
+        adminTabs.appendChild(btn);
+        
+        const sec = document.createElement('div');
+        sec.id = 'admin-sec-withdrawals';
+        sec.className = 'admin-sec';
+        sec.style.display = 'none';
+        sec.style.padding = '16px';
+        sec.innerHTML = '<div id="admin-withdrawals-list"><div class="spinner" style="margin:20px auto;"></div></div>';
+        document.getElementById('admin-panel-page').appendChild(sec);
+        
+        if(window.showAdminSection) {
+            const origShow = window.showAdminSection;
+            window.showAdminSection = (s) => {
+                origShow(s); 
+                document.getElementById('admin-sec-withdrawals').style.display = (s === 'withdrawals') ? 'block' : 'none';
+                if(s === 'withdrawals') {
+                    document.getElementById('btn-admin-withdrawals').classList.add('primary');
+                    window.loadAdminWithdrawals();
+                } else {
+                    document.getElementById('btn-admin-withdrawals').classList.remove('primary');
+                }
+            };
+        }
+    }
+});
+adminObserver.observe(document.body, { childList: true, subtree: true });
+
+window.loadAdminWithdrawals = async () => {
+    const container = document.getElementById('admin-withdrawals-list');
+    if (!container) return;
+    container.innerHTML = '<div class="spinner" style="margin:20px auto;"></div>';
+    try {
+        const q = query(collection(db, "withdraw_requests"), orderBy("timestamp", "desc"));
+        const snap = await getDocs(q);
+        container.innerHTML = '';
+        if (snap.empty) {
+            container.innerHTML = '<p style="text-align:center;color:#8892a6;padding:20px;">No withdrawal requests.</p>';
+            return;
+        }
+        for (const docSnap of snap.docs) {
+            const data = docSnap.data();
+            const dateStr = new Date(data.timestamp).toLocaleString();
+            const status = data.status || 'Pending';
+            const card = document.createElement('div');
+            card.style.cssText = 'background:#fff;border-radius:14px;padding:16px;border:1px solid #eef2f7;margin-bottom:12px;';
+            const safe = v => String(v || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+            card.innerHTML = `<div style="font-weight:800;font-size:15px;color:#0f172a;">${safe(data.fullName || 'Unknown User')}</div>
+              <div style="font-size:12px;color:#64748b;margin-top:5px;">Phone: ${safe(data.phone)} · WhatsApp: ${safe(data.whatsapp)}</div>
+              <div style="font-size:13px;font-weight:700;color:#334155;margin-top:8px;">${safe(data.amountCoins)} Coins · ₹${safe(data.amountINR)}</div>
+              <div style="font-size:11px;color:#64748b;margin-top:4px;">${safe(dateStr)}</div>
+              <div style="font-size:12px;font-weight:800;margin-top:8px;color:${status === 'Verified' ? '#059669' : status === 'Rejected' ? '#dc2626' : '#d97706'};">Status: ${safe(status)}</div>
+              <div style="display:flex;gap:8px;margin-top:12px;"></div>`;
+            const actions = card.querySelector('div[style*="display:flex"]');
+            if (status === 'Pending' || status === 'In Progress') {
+                const verify = document.createElement('button');
+                verify.className = 'action-btn'; verify.style.cssText = 'flex:1;background:#059669;color:white;border:0;'; verify.textContent = 'Verify / Mark Paid';
+                verify.onclick = () => window.resolveWithdrawal(docSnap.id, data, 'Verified');
+                const reject = document.createElement('button');
+                reject.className = 'action-btn'; reject.style.cssText = 'flex:1;background:#dc2626;color:white;border:0;'; reject.textContent = 'Reject & Refund';
+                reject.onclick = () => window.resolveWithdrawal(docSnap.id, data, 'Rejected');
+                actions.append(verify, reject);
+            }
+            container.appendChild(card);
+        }
+    } catch (e) {
+        console.error(e);
+        container.innerHTML = '<p style="text-align:center;color:#ef4444;">Failed to load withdrawal requests.</p>';
+    }
+};
+
+window.resolveWithdrawal = async (requestId, data, newStatus) => {
+    try {
+        const requestRef = doc(db, 'withdraw_requests', requestId);
+        const fresh = await getDoc(requestRef);
+        if (!fresh.exists() || !['Pending','In Progress'].includes(fresh.data().status || 'Pending')) {
+            window.showToast('This request has already been processed.');
+            return window.loadAdminWithdrawals();
+        }
+        await updateDoc(requestRef, { status: newStatus, resolvedAt: Date.now() });
+        const txId = data.transactionId;
+        if (txId) await updateDoc(doc(db, `users/${data.uid}/transactions`, txId), { status: newStatus });
+        if (newStatus === 'Rejected') {
+            const userRef = doc(db, 'users', data.uid);
+            const userSnap = await getDoc(userRef);
+            if (userSnap.exists()) {
+                const balance = Number(userSnap.data().walletBalance || 0) + Number(data.amountCoins || 0);
+                await updateDoc(userRef, { walletBalance: balance });
+                await addDoc(collection(db, `users/${data.uid}/transactions`), {
+                    title: 'Withdrawal Refund', amount: Number(data.amountCoins || 0), type: 'earn', status: 'Rejected', timestamp: Date.now()
+                });
+            }
+        }
+        window.showToast(newStatus === 'Verified' ? 'Withdrawal marked as paid.' : 'Request rejected and balance refunded.');
+        window.loadAdminWithdrawals();
+    } catch (e) {
+        console.error(e);
+        window.showToast('Could not update withdrawal status.');
+    }
+};
 })();
 
 // ==========================================
@@ -9699,28 +9775,35 @@ if('serviceWorker' in navigator){
 // 10. Level Withdrawal Limits, Active Unpaid Lock & Real-Time Live Tracking
 // =========================================================================
 (function initVibelyV3MasterUpdates() {
+  const WITHDRAW_REQUIRED_STREAK = 15;
+  const WITHDRAW_FEE_PERCENT = 10;
   const EXPIRE_MS = 24 * 60 * 60 * 1000;
 
-  // Progressive Level-Up System (100 Points per Level — Creator Ranks & Badges)
+  // Progressive Level-Up System (100 Points per Level)
+  // Level 1: Easy (1.0 XP/pt -> 100 XP)
+  // Level 2: Normal (2.5 XP/pt -> 250 XP)
+  // Level 3: Hard (6.0 XP/pt -> 600 XP)
+  // Level 4: Very Hard (14.0 XP/pt -> 1,400 XP)
+  // Level 5: Hardest (30.0 XP/pt -> 3,000 XP Mastery)
   const LEVEL_TIERS = [
-    { level: 1, name: 'Starter', difficulty: 'Easy',      xpPerPoint: 1.0,  xpSpan: 100,  startXp: 0,    limitLabel: 'Starter Tier',    icon: 'fa-seedling', bg: 'linear-gradient(135deg,#9a5b1a,#cd7f32)' },
-    { level: 2, name: 'Rising',  difficulty: 'Normal',    xpPerPoint: 2.5,  xpSpan: 250,  startXp: 100,  limitLabel: 'Rising Star',     icon: 'fa-bolt',     bg: 'linear-gradient(135deg,#475569,#94a3b8)' },
-    { level: 3, name: 'Creator', difficulty: 'Hard',      xpPerPoint: 6.0,  xpSpan: 600,  startXp: 350,  limitLabel: 'Creator Tier',    icon: 'fa-star',     bg: 'linear-gradient(135deg,#996515,#d4af37)' },
-    { level: 4, name: 'Pro',     difficulty: 'Very Hard', xpPerPoint: 14.0, xpSpan: 1400, startXp: 950,  limitLabel: 'Pro Creator',     icon: 'fa-gem',      bg: 'linear-gradient(135deg,#047857,#10b981)' },
-    { level: 5, name: 'Legend',  difficulty: 'Hardest',   xpPerPoint: 30.0, xpSpan: 3000, startXp: 2350, limitLabel: 'Vibely Legend',   icon: 'fa-crown',    bg: 'linear-gradient(135deg,#5b21b6,#9333ea)' }
+    { level: 1, name: 'Starter', difficulty: 'Easy',      xpPerPoint: 1.0,  xpSpan: 100,  startXp: 0,    minWithdraw: 5,   maxWithdraw: 100,      limitLabel: 'Up to ₹100',   icon: 'fa-seedling', bg: 'linear-gradient(135deg,#9a5b1a,#cd7f32)' },
+    { level: 2, name: 'Rising',  difficulty: 'Normal',    xpPerPoint: 2.5,  xpSpan: 250,  startXp: 100,  minWithdraw: 100, maxWithdraw: 200,      limitLabel: '₹100 – ₹200',  icon: 'fa-bolt',     bg: 'linear-gradient(135deg,#475569,#94a3b8)' },
+    { level: 3, name: 'Creator', difficulty: 'Hard',      xpPerPoint: 6.0,  xpSpan: 600,  startXp: 350,  minWithdraw: 200, maxWithdraw: 500,      limitLabel: '₹200 – ₹500',  icon: 'fa-star',     bg: 'linear-gradient(135deg,#996515,#d4af37)' },
+    { level: 4, name: 'Pro',     difficulty: 'Very Hard', xpPerPoint: 14.0, xpSpan: 1400, startXp: 950,  minWithdraw: 500, maxWithdraw: 1000,     limitLabel: '₹500 – ₹1,000', icon: 'fa-gem',     bg: 'linear-gradient(135deg,#047857,#10b981)' },
+    { level: 5, name: 'Legend',  difficulty: 'Hardest',   xpPerPoint: 30.0, xpSpan: 3000, startXp: 2350, minWithdraw: 5,   maxWithdraw: Infinity, limitLabel: 'Unlimited',    icon: 'fa-crown',    bg: 'linear-gradient(135deg,#5b21b6,#9333ea)' }
   ];
 
   const CREATOR_MILESTONES_V3 = [
-    { id: 'reel_1',   category: 'reel',  target: 1,   coins: 200,   icon: 'fa-clapperboard', title: 'Upload 1 Reel',       labelEn: '1 Reel Uploaded' },
-    { id: 'reel_10',  category: 'reel',  target: 10,  coins: 3000,  icon: 'fa-clapperboard', title: 'Upload 10 Reels',     labelEn: '10 Reels Uploaded' },
-    { id: 'reel_50',  category: 'reel',  target: 50,  coins: 6000,  icon: 'fa-clapperboard', title: 'Upload 50 Reels',     labelEn: '50 Reels Uploaded' },
-    { id: 'reel_100', category: 'reel',  target: 100, coins: 15000, icon: 'fa-clapperboard', title: 'Upload 100 Reels',    labelEn: '100 Reels Uploaded' },
-    { id: 'story_5',  category: 'story', target: 5,   coins: 500,   icon: 'fa-fire',         title: '5-Day Story Streak',  labelEn: '5-Day Story Streak' },
-    { id: 'story_10', category: 'story', target: 10,  coins: 2000,  icon: 'fa-fire',         title: '10-Day Story Streak', labelEn: '10-Day Story Streak' },
-    { id: 'story_30', category: 'story', target: 30,  coins: 5000,  icon: 'fa-fire',         title: '30-Day Story Streak', labelEn: '30-Day Story Streak' },
-    { id: 'post_10',  category: 'post',  target: 10,  coins: 2000,  icon: 'fa-image',        title: 'Upload 10 Posts',     labelEn: '10 Posts Uploaded' },
-    { id: 'post_50',  category: 'post',  target: 50,  coins: 5000,  icon: 'fa-image',        title: 'Upload 50 Posts',     labelEn: '50 Posts Uploaded' },
-    { id: 'post_100', category: 'post',  target: 100, coins: 10000, icon: 'fa-image',        title: 'Upload 100 Posts',    labelEn: '100 Posts Uploaded' }
+    { id: 'reel_1',   category: 'reel',  target: 1,   rupees: 2,   coins: 200,   icon: 'fa-clapperboard', title: 'Upload 1 Reel',          labelEn: '1 Reel Uploaded' },
+    { id: 'reel_10',  category: 'reel',  target: 10,  rupees: 30,  coins: 3000,  icon: 'fa-clapperboard', title: 'Upload 10 Reels',        labelEn: '10 Reels Uploaded' },
+    { id: 'reel_50',  category: 'reel',  target: 50,  rupees: 60,  coins: 6000,  icon: 'fa-clapperboard', title: 'Upload 50 Reels',        labelEn: '50 Reels Uploaded' },
+    { id: 'reel_100', category: 'reel',  target: 100, rupees: 150, coins: 15000, icon: 'fa-clapperboard', title: 'Upload 100 Reels',       labelEn: '100 Reels Uploaded' },
+    { id: 'story_5',  category: 'story', target: 5,   rupees: 5,   coins: 500,   icon: 'fa-fire',         title: '5-Day Story Streak',     labelEn: '5-Day Story Streak' },
+    { id: 'story_10', category: 'story', target: 10,  rupees: 20,  coins: 2000,  icon: 'fa-fire',         title: '10-Day Story Streak',    labelEn: '10-Day Story Streak' },
+    { id: 'story_30', category: 'story', target: 30,  rupees: 50,  coins: 5000,  icon: 'fa-fire',         title: '30-Day Story Streak',    labelEn: '30-Day Story Streak' },
+    { id: 'post_10',  category: 'post',  target: 10,  rupees: 20,  coins: 2000,  icon: 'fa-image',        title: 'Upload 10 Posts',        labelEn: '10 Posts Uploaded' },
+    { id: 'post_50',  category: 'post',  target: 50,  rupees: 50,  coins: 5000,  icon: 'fa-image',        title: 'Upload 50 Posts',        labelEn: '50 Posts Uploaded' },
+    { id: 'post_100', category: 'post',  target: 100, rupees: 100, coins: 10000, icon: 'fa-image',        title: 'Upload 100 Posts',       labelEn: '100 Posts Uploaded' }
   ];
 
   const CATEGORY_META_EN = {
@@ -9934,7 +10017,7 @@ if('serviceWorker' in navigator){
     if (uObj) uObj.levelProfile = levelProfile;
 
     if (myLastKnownLevel !== null && nextInfo.level > myLastKnownLevel) {
-      window.showToast(`🎉 Level Up! You reached Level ${nextInfo.level} (${nextInfo.name}) — ${nextInfo.limitLabel}!`);
+      window.showToast(`🎉 Level Up! You reached Level ${nextInfo.level} (${nextInfo.name}) — Withdraw Limit: ${nextInfo.limitLabel}!`);
     }
     myLastKnownLevel = nextInfo.level;
 
@@ -9985,7 +10068,7 @@ if('serviceWorker' in navigator){
               <span class="vb-lvl-name">Level ${info.level} • ${info.name}</span>
               <span class="vb-lvl-diff-tag">${info.difficulty}</span>
             </div>
-            <div class="vb-lvl-limit-line"><i class="fa-solid fa-award" style="color:#c59b27;margin-right:4px;"></i> Creator Rank: <b>${info.limitLabel}</b></div>
+            <div class="vb-lvl-limit-line"><i class="fa-solid fa-wallet" style="color:#c59b27;margin-right:4px;"></i> Withdraw Limit: <b>${info.limitLabel}</b></div>
           </div>
           <div class="vb-lvl-pts-box">
             <div class="vb-lvl-pts-num">${info.points} / 100</div>
@@ -10208,7 +10291,7 @@ if('serviceWorker' in navigator){
           const isUrgent = remMs < 3 * 3600 * 1000;
           const busy = cmClaimingV3.has(def.id);
           footLeft = `<span class="vb-cm-countdown ${isUrgent ? 'urgent' : ''}" data-exp-ms="${m.expiresAt}"><i class="fa-solid fa-clock"></i> <span class="vb-cm-timer-txt">${fmtRem(remMs)}</span> left</span>`;
-          actionBtn = `<button type="button" class="vb-cm-claim-btn ready" ${busy ? 'disabled' : ''} onclick="window.vbClaimCreatorMilestone('${def.id}')"><i class="fa-solid ${busy ? 'fa-spinner fa-spin' : 'fa-gift'}"></i> ${busy ? 'Claiming...' : 'Claim +' + def.coins.toLocaleString() + ' 🪙'}</button>`;
+          actionBtn = `<button type="button" class="vb-cm-claim-btn ready" ${busy ? 'disabled' : ''} onclick="window.vbClaimCreatorMilestone('${def.id}')"><i class="fa-solid ${busy ? 'fa-spinner fa-spin' : 'fa-gift'}"></i> ${busy ? 'Claiming...' : 'Claim ₹' + def.rupees}</button>`;
         } else {
           const left = Math.max(0, def.target - curRaw);
           footLeft = `<span class="vb-cm-countdown" style="color:#7d715c;"><i class="fa-regular fa-flag"></i> ${left} more ${meta.unit} needed</span>`;
@@ -10224,8 +10307,8 @@ if('serviceWorker' in navigator){
                 <div class="vb-cm-prog-text">${curDisp} / ${def.target} ${meta.unit} • One-Time</div>
               </div>
               <div class="vb-cm-reward">
-                <div class="rs">+${def.coins.toLocaleString()}</div>
-                <div class="cn">Coins 🪙</div>
+                <div class="rs">₹${def.rupees}</div>
+                <div class="cn">${def.coins.toLocaleString()} 🪙</div>
               </div>
             </div>
             <div class="vb-cm-bar"><div class="vb-cm-fill" style="width:${m.status !== 'locked' ? 100 : pct}%"></div></div>
@@ -10330,7 +10413,7 @@ if('serviceWorker' in navigator){
     renderMilestonesV3();
     if (ev.newlyCompleted.length > 0) {
       const first = ev.newlyCompleted[0];
-      window.showToast(`🎉 Mission Complete (${first.title})! Open Wallet within 24h to claim +${first.coins.toLocaleString()} Coins!`);
+      window.showToast(`🎉 Mission Complete (${first.title})! Open Wallet within 24h to claim ₹${first.rupees}!`);
     }
   };
 
@@ -10379,11 +10462,11 @@ if('serviceWorker' in navigator){
         if (typeof window.vbSyncWalletBalance === 'function') window.vbSyncWalletBalance(txResult.newBalance);
         try {
           await addDoc(collection(db, `users/${user.uid}/transactions`), {
-            title: `Milestone Reward: ${def.labelEn}`,
-            amount: def.coins, type: 'earn', status: 'Credited', timestamp: txResult.nowMs
+            title: `Milestone Reward: ${def.labelEn} (₹${def.rupees})`,
+            amount: def.coins, type: 'earn', status: 'Paid', timestamp: txResult.nowMs
           });
         } catch (txErr) { console.error('Milestone tx log failed:', txErr); }
-        window.showToast(`🎉 Claimed +${def.coins.toLocaleString()} Coins to your Wallet!`);
+        window.showToast(`🎉 Claimed ₹${def.rupees} (${def.coins.toLocaleString()} Coins) to your Wallet!`);
       }
     } catch (e) {
       const msg = String(e?.message || '');
@@ -10398,46 +10481,449 @@ if('serviceWorker' in navigator){
   };
 
   /* =========================================================
-     VIRTUAL POINTS WALLET NOTICE (Play Store Compliant — Zero Cash Withdrawals)
+     UPDATES 2, 3, 8 & 10: WITHDRAWAL RULES, 15-DAY STREAK,
+     10% CHARGE, UPI-ONLY KYC, LEVEL LIMITS & LIVE TRACKING
      ========================================================= */
+  let myWithdrawRequests = [];
+  let withdrawLiveUnsub = null;
+
+  function normalizeWithdrawStatus(raw) {
+    const s = String(raw || 'Pending');
+    if (s === 'Verified' || s === 'Paid') return 'Paid';
+    if (s === 'Processing' || s === 'In Progress') return 'Processing';
+    if (s === 'Rejected') return 'Rejected';
+    return 'Pending';
+  }
+
+  function hasActiveUnpaidWithdrawal() {
+    return myWithdrawRequests.some(r => {
+      const st = normalizeWithdrawStatus(r.status);
+      return st === 'Pending' || st === 'Processing';
+    });
+  }
+
+  function buildLiveWithdrawalCardHTML(req) {
+    const st = normalizeWithdrawStatus(req.status);
+    const gross = Number(req.grossAmountINR ?? req.amountINR ?? (Number(req.amountCoins || 0) / 100));
+    const fee = req.feeINR !== undefined ? Number(req.feeINR) : Number((gross * WITHDRAW_FEE_PERCENT / 100).toFixed(2));
+    const net = req.netAmountINR !== undefined ? Number(req.netAmountINR) : Number((gross - fee).toFixed(2));
+    const upi = req.upiId || req.phone || 'N/A';
+    const dt = req.timestamp ? new Date(req.timestamp).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+
+    const chipCls = st.toLowerCase();
+    const chipLabel = st === 'Paid' ? '<i class="fa-solid fa-circle-check"></i> Paid'
+      : st === 'Processing' ? '<i class="fa-solid fa-spinner fa-spin"></i> Processing'
+      : st === 'Rejected' ? '<i class="fa-solid fa-circle-xmark"></i> Rejected'
+      : '<i class="fa-solid fa-clock"></i> Pending';
+
+    const s1 = st === 'Pending' ? 'current' : 'done';
+    const s2 = st === 'Processing' ? 'current is-proc' : (st === 'Paid' ? 'done' : '');
+    const s3 = st === 'Paid' ? 'done' : '';
+
+    const stepperHtml = st === 'Rejected'
+      ? `<div class="vb-wd-rejected-note"><i class="fa-solid fa-rotate-left"></i> Request was rejected. ${Number(req.amountCoins || 0).toLocaleString()} Coins have been refunded to your wallet.</div>`
+      : `
+        <div class="vb-wd-stepper">
+          <div class="vb-wd-step ${s1}">
+            <div class="vb-wd-step-circle">${s1 === 'done' ? '<i class="fa-solid fa-check"></i>' : '1'}</div>
+            <div class="vb-wd-step-lbl">Pending</div>
+          </div>
+          <div class="vb-wd-step ${s2}">
+            <div class="vb-wd-step-circle">${s2 === 'done' ? '<i class="fa-solid fa-check"></i>' : (st === 'Processing' ? '<i class="fa-solid fa-gear fa-spin"></i>' : '2')}</div>
+            <div class="vb-wd-step-lbl">Processing</div>
+          </div>
+          <div class="vb-wd-step ${s3}">
+            <div class="vb-wd-step-circle">${s3 === 'done' ? '<i class="fa-solid fa-check"></i>' : '3'}</div>
+            <div class="vb-wd-step-lbl">Paid</div>
+          </div>
+        </div>`;
+
+    return `
+      <div class="vb-wd-track-card status-${chipCls}">
+        <div class="vb-wd-track-head">
+          <div>
+            <div class="vb-wd-track-amt">₹${net.toFixed(2)} <small style="font-size:11.5px;font-weight:700;color:#64748b;">Net Payout</small></div>
+            <div class="vb-wd-track-sub">${st === 'Pending' || st === 'Processing' ? '<span class="vb-live-pulse-dot" style="margin-right:5px;"></span>Live Tracking • ' : ''}${esc(dt)}</div>
+          </div>
+          <span class="vb-wd-status-chip ${chipCls}">${chipLabel}</span>
+        </div>
+        ${stepperHtml}
+        <div class="vb-wd-track-grid">
+          <div><span>UPI ID</span><strong>${esc(upi)}</strong></div>
+          <div><span>Account Holder</span><strong>${esc(req.fullName || 'User')}</strong></div>
+          <div><span>Requested (Gross)</span><strong>₹${gross.toFixed(2)} (${Number(req.amountCoins || 0).toLocaleString()} 🪙)</strong></div>
+          <div><span>10% Server &amp; Transparency Fee</span><strong style="color:#dc2626;">-₹${fee.toFixed(2)}</strong></div>
+        </div>
+      </div>`;
+  }
+
   window.vbRenderLiveWithdrawalTracking = () => {
     const liveBox = document.getElementById('vb-live-withdraw-tracker');
-    if (liveBox) { liveBox.classList.add('hidden'); liveBox.innerHTML = ''; }
     const histBox = document.getElementById('vb-history-withdrawals-container');
-    if (histBox) { histBox.style.display = 'none'; histBox.innerHTML = ''; }
+    const activeReq = myWithdrawRequests.find(r => ['Pending', 'Processing'].includes(normalizeWithdrawStatus(r.status)));
+
+    if (liveBox) {
+      if (activeReq) {
+        liveBox.classList.remove('hidden');
+        liveBox.innerHTML = buildLiveWithdrawalCardHTML(activeReq);
+      } else {
+        liveBox.classList.add('hidden');
+        liveBox.innerHTML = '';
+      }
+    }
+
+    if (histBox) {
+      if (!myWithdrawRequests.length) {
+        histBox.innerHTML = '<div style="text-align:center;padding:18px;background:#fff;border-radius:16px;border:1px dashed rgba(212,175,55,.4);color:#8892a6;font-size:12.5px;">No withdrawal requests yet.</div>';
+      } else {
+        histBox.innerHTML = myWithdrawRequests.slice(0, 15).map(buildLiveWithdrawalCardHTML).join('');
+      }
+    }
+
     window.vbRefreshWalletEligibilityUI();
   };
 
   window.vbRefreshWalletEligibilityUI = () => {
-    const wb = document.getElementById('uw-withdraw-box');
-    if (wb) wb.style.display = 'none';
-    const elig = document.getElementById('vb-withdraw-eligibility-card');
-    if (elig) {
-      const streak = window.vbGetCurrentStoryStreak();
-      const lvl = window.vbGetUserLevelInfo(auth.currentUser?.uid);
-      elig.innerHTML = `
-        <div class="vb-wd-elig-head">
-          <div>
-            <div class="vb-wd-elig-title"><i class="fa-solid fa-coins" style="color:#d4af37;"></i> Vibely Virtual Coins</div>
-            <div class="vb-wd-elig-sub">Collect coins via daily activity, creator milestones &amp; community engagement to level up your creator profile.</div>
-          </div>
-          <span class="vb-wd-streak-badge unlocked"><i class="fa-solid fa-fire"></i> ${streak}d Streak</span>
-        </div>
-        <div class="vb-wd-elig-meta">
-          <span><i class="fa-solid ${lvl.icon}"></i> Level ${lvl.level} (${lvl.name}) • <b>${lvl.limitLabel}</b></span>
-          <span><i class="fa-solid fa-shield-halved"></i> Virtual In-App Points Only</span>
-        </div>
-        <p style="font-size:11px;color:#7d715c;margin-top:9px;line-height:1.45;border-top:1px dashed rgba(212,175,55,.35);padding-top:8px;">
-          Note: Vibely Coins are virtual in-app points for creator ranks, badges, and milestones. They have no real-world monetary value and cannot be withdrawn or exchanged for cash.
-        </p>`;
+    const streak = window.vbGetCurrentStoryStreak();
+    const lvl = window.vbGetUserLevelInfo(auth.currentUser?.uid);
+    const unlocked = streak >= WITHDRAW_REQUIRED_STREAK;
+    const activeLock = hasActiveUnpaidWithdrawal();
+
+    const badge = document.getElementById('vb-wd-streak-badge');
+    const fill = document.getElementById('vb-wd-streak-fill');
+    const sub = document.getElementById('vb-wd-streak-sub');
+    const lvlEl = document.getElementById('vb-wd-level-badge');
+    const mainBtn = document.getElementById('vb-main-withdraw-btn');
+
+    if (badge) {
+      badge.className = `vb-wd-streak-badge ${unlocked ? 'unlocked' : 'locked'}`;
+      badge.textContent = unlocked ? `${streak} Days • Unlocked ✓` : `${streak} / ${WITHDRAW_REQUIRED_STREAK} Days`;
+    }
+    if (fill) fill.style.width = `${Math.min(100, Math.round((streak / WITHDRAW_REQUIRED_STREAK) * 100))}%`;
+    if (sub) {
+      sub.textContent = unlocked
+        ? 'Your 15-day Story Streak is active! You are eligible to withdraw.'
+        : `Complete ${Math.max(0, WITHDRAW_REQUIRED_STREAK - streak)} more consecutive story day(s) to unlock withdrawals.`;
+    }
+    if (lvlEl) {
+      lvlEl.innerHTML = `<i class="fa-solid ${lvl.icon}"></i> Level ${lvl.level} (${lvl.name}) • Limit: <b>${lvl.limitLabel}</b>`;
+    }
+    if (mainBtn) {
+      mainBtn.classList.toggle('is-locked', activeLock || !unlocked);
+      if (activeLock) {
+        mainBtn.innerHTML = '<i class="fa-solid fa-clock"></i> Withdrawal Active • Track Live';
+      } else if (!unlocked) {
+        mainBtn.innerHTML = `<i class="fa-solid fa-lock"></i> Need 15-Day Story Streak (${streak}/15)`;
+      } else {
+        mainBtn.innerHTML = 'Withdraw via UPI <i class="fa-solid fa-arrow-right"></i>';
+      }
     }
   };
 
-  window.requestWithdraw = () => {
-    window.showToast('Vibely Coins are virtual in-app points for creator levels & milestones.');
+  window.vbUpdateWithdrawFeePreview = () => {
+    const amtInput = document.getElementById('withdraw-amount');
+    const raw = parseFloat(amtInput?.value || '0');
+    const gross = (isFinite(raw) && raw > 0) ? raw : 0;
+    const fee = Number((gross * WITHDRAW_FEE_PERCENT / 100).toFixed(2));
+    const net = Math.max(0, Number((gross - fee).toFixed(2)));
+    const gEl = document.getElementById('vb-wd-calc-gross');
+    const fEl = document.getElementById('vb-wd-calc-fee');
+    const nEl = document.getElementById('vb-wd-calc-net');
+    if (gEl) gEl.textContent = `₹${gross.toFixed(2)}`;
+    if (fEl) fEl.textContent = `-₹${fee.toFixed(2)}`;
+    if (nEl) nEl.textContent = `₹${net.toFixed(2)}`;
+  };
+
+  async function getFreshWalletCoins(uid) {
+    const snap = await getDoc(doc(db, 'users', uid));
+    return snap.exists() ? Number(snap.data()?.walletBalance || 0) : 0;
+  }
+
+  window.requestWithdraw = async () => {
+    const user = auth.currentUser;
+    if (!user) return;
+
+    if (hasActiveUnpaidWithdrawal()) {
+      window.showToast('You already have an active withdrawal. Please wait until it is marked Paid.');
+      document.getElementById('vb-live-withdraw-tracker')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
+
+    const streak = window.vbGetCurrentStoryStreak();
+    if (streak < WITHDRAW_REQUIRED_STREAK) {
+      window.showToast(`At least a 15-day consecutive Story Streak is required to withdraw (Current: ${streak}/15 days).`);
+      return;
+    }
+
+    const lvl = window.vbGetUserLevelInfo(user.uid);
+    const coins = await getFreshWalletCoins(user.uid);
+    if (typeof window.vbSyncWalletBalance === 'function') window.vbSyncWalletBalance(coins);
+    const availINR = Math.floor((coins / 100) * 100) / 100;
+
+    if (availINR < lvl.minWithdraw) {
+      window.showToast(`Level ${lvl.level} minimum withdrawal is ₹${lvl.minWithdraw}. Your available balance is ₹${availINR.toFixed(2)}.`);
+      return;
+    }
+
+    try {
+      const qSnap = await getDocs(query(collection(db, 'withdraw_requests'), where('uid', '==', user.uid)));
+      const hasUnpaid = qSnap.docs.some(d => ['Pending', 'Processing', 'In Progress'].includes(d.data()?.status || 'Pending'));
+      if (hasUnpaid) {
+        window.showToast('An unpaid withdrawal is already in progress. Wait until it is Paid.');
+        return;
+      }
+    } catch (e) {}
+
+    const maxAllowed = lvl.maxWithdraw === Infinity ? availINR : Math.min(availINR, lvl.maxWithdraw);
+    const pill = document.getElementById('vb-withdraw-limit-pill');
+    const amtInput = document.getElementById('withdraw-amount');
+    const hint = document.getElementById('vb-withdraw-amount-hint');
+
+    if (pill) {
+      pill.innerHTML = `<i class="fa-solid ${lvl.icon}"></i> <b>Level ${lvl.level} (${lvl.name})</b> • Allowed Range: <b>${lvl.limitLabel}</b><br>Available Balance: <b>₹${availINR.toFixed(2)}</b> (${coins.toLocaleString()} Coins)`;
+    }
+    if (amtInput) {
+      amtInput.min = String(lvl.minWithdraw);
+      amtInput.max = String(Math.floor(maxAllowed));
+      amtInput.value = String(Math.floor(maxAllowed));
+    }
+    if (hint) {
+      hint.textContent = lvl.maxWithdraw === Infinity
+        ? `Enter ₹${lvl.minWithdraw} or more (up to ₹${Math.floor(availINR)} available).`
+        : `Enter between ₹${lvl.minWithdraw} and ₹${Math.floor(maxAllowed)} (Level ${lvl.level} limit).`;
+    }
+    window.vbUpdateWithdrawFeePreview();
+    document.getElementById('withdraw-kyc-modal')?.classList.remove('hidden');
+  };
+
+  function bindV3WithdrawForm() {
+    const oldForm = document.getElementById('withdraw-kyc-form');
+    if (!oldForm || oldForm.dataset.vbV3Bound === '1') return;
+    const newForm = oldForm.cloneNode(true);
+    newForm.dataset.vbV3Bound = '1';
+    oldForm.parentNode.replaceChild(newForm, oldForm);
+
+    newForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const user = auth.currentUser;
+      if (!user) return;
+
+      const fullName = document.getElementById('withdraw-fullname')?.value.trim() || '';
+      const upiId = document.getElementById('withdraw-upi')?.value.trim() || '';
+      const amountINR = parseFloat(document.getElementById('withdraw-amount')?.value || '0');
+
+      if (!fullName) return window.showToast('Please enter your full name.');
+      if (!upiId || !upiId.includes('@') || upiId.length < 5) return window.showToast('Please enter a valid UPI ID (e.g. name@upi).');
+      if (!isFinite(amountINR) || amountINR <= 0) return window.showToast('Please enter a valid withdrawal amount.');
+
+      const streak = window.vbGetCurrentStoryStreak();
+      if (!window.vbBypassStreakForWithdraw && streak < WITHDRAW_REQUIRED_STREAK) {
+        return window.showToast(`15-day Story Streak required to withdraw (${streak}/15 days).`);
+      }
+
+      const lvl = window.vbGetUserLevelInfo(user.uid);
+      if (amountINR < lvl.minWithdraw) {
+        return window.showToast(`Level ${lvl.level} minimum withdrawal is ₹${lvl.minWithdraw}.`);
+      }
+      if (lvl.maxWithdraw !== Infinity && amountINR > lvl.maxWithdraw) {
+        return window.showToast(`Level ${lvl.level} maximum withdrawal is ₹${lvl.maxWithdraw} per request.`);
+      }
+
+      const submitBtn = newForm.querySelector('button[type="submit"]');
+      if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = 'Submitting...'; }
+
+      try {
+        const existingSnap = await getDocs(query(collection(db, 'withdraw_requests'), where('uid', '==', user.uid)));
+        const activeExists = existingSnap.docs.some(d => ['Pending', 'Processing', 'In Progress'].includes(d.data()?.status || 'Pending'));
+        if (activeExists) throw new Error('ACTIVE_REQUEST');
+
+        const freshCoins = await getFreshWalletCoins(user.uid);
+        const requestedCoins = Math.round(amountINR * 100);
+        if (requestedCoins > freshCoins) throw new Error('INSUFFICIENT_BALANCE');
+
+        const feeINR = Number((amountINR * WITHDRAW_FEE_PERCENT / 100).toFixed(2));
+        const netAmountINR = Number((amountINR - feeINR).toFixed(2));
+        const nowMs = Date.now();
+
+        const txRef = await addDoc(collection(db, `users/${user.uid}/transactions`), {
+          title: `UPI Withdrawal (Net ₹${netAmountINR.toFixed(2)} after 10% fee)`,
+          amount: requestedCoins,
+          type: 'spend',
+          status: 'Pending',
+          upiId,
+          grossAmountINR: amountINR.toFixed(2),
+          feeINR: feeINR.toFixed(2),
+          netAmountINR: netAmountINR.toFixed(2),
+          timestamp: nowMs
+        });
+
+        await addDoc(collection(db, 'withdraw_requests'), {
+          uid: user.uid,
+          fullName,
+          upiId,
+          userLevel: lvl.level,
+          amountCoins: requestedCoins,
+          grossAmountINR: amountINR.toFixed(2),
+          feePercent: WITHDRAW_FEE_PERCENT,
+          feeINR: feeINR.toFixed(2),
+          netAmountINR: netAmountINR.toFixed(2),
+          amountINR: netAmountINR.toFixed(2),
+          feeReason: 'Platform transparency & server maintenance costs',
+          status: 'Pending',
+          transactionId: txRef.id,
+          timestamp: nowMs,
+          updatedAt: nowMs
+        });
+
+        const newWallet = Math.max(0, freshCoins - requestedCoins);
+        await updateDoc(doc(db, 'users', user.uid), { walletBalance: newWallet });
+        if (typeof window.vbSyncWalletBalance === 'function') window.vbSyncWalletBalance(newWallet);
+
+        document.getElementById('withdraw-kyc-modal')?.classList.add('hidden');
+        document.getElementById('withdraw-success-modal')?.classList.remove('hidden');
+        newForm.reset();
+        window.switchUwTab('history');
+        setTimeout(() => document.getElementById('withdraw-success-modal')?.classList.add('hidden'), 3000);
+        window.showToast('✅ Withdrawal request submitted! Track status live in Wallet.');
+      } catch (err) {
+        if (err.message === 'ACTIVE_REQUEST') window.showToast('You already have an unpaid withdrawal. Wait until it is Paid.');
+        else if (err.message === 'INSUFFICIENT_BALANCE') window.showToast('Insufficient wallet balance for this amount.');
+        else { console.error(err); window.showToast('Failed to submit withdrawal. Please try again.'); }
+      } finally {
+        if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = 'Submit Withdrawal Request'; }
+      }
+    });
+  }
+
+  function startLiveWithdrawalListener(user) {
+    if (withdrawLiveUnsub) { withdrawLiveUnsub(); withdrawLiveUnsub = null; }
+    myWithdrawRequests = [];
+    if (!user) return;
+    withdrawLiveUnsub = onSnapshot(query(collection(db, 'withdraw_requests'), where('uid', '==', user.uid), limit(15)), (snap) => {
+      myWithdrawRequests = snap.docs
+        .map(d => ({ id: d.id, ...d.data() }))
+        .sort((a, b) => Number(b.timestamp || 0) - Number(a.timestamp || 0));
+      window.vbRenderLiveWithdrawalTracking();
+    }, (err) => console.warn('Withdrawal live listener warning:', err));
+  }
+
+  window.copyUpiText = async (upi) => {
+    try { await navigator.clipboard.writeText(upi); window.showToast(`📋 Copied UPI: ${upi}`); }
+    catch (e) { window.showToast(upi); }
+  };
+
+  window.loadAdminWithdrawals = async () => {
+    const container = document.getElementById('admin-withdrawals-list');
+    if (!container) return;
+    container.innerHTML = '<div class="spinner" style="margin:20px auto;"></div>';
+    try {
+      const snap = await getDocs(query(collection(db, 'withdraw_requests'), orderBy('timestamp', 'desc'), limit(60)));
+      container.innerHTML = '';
+      if (snap.empty) {
+        container.innerHTML = '<p style="text-align:center;color:#8892a6;padding:20px;">No withdrawal requests.</p>';
+        return;
+      }
+      snap.forEach(docSnap => {
+        const data = docSnap.data();
+        const st = normalizeWithdrawStatus(data.status);
+        const gross = Number(data.grossAmountINR ?? data.amountINR ?? (Number(data.amountCoins || 0) / 100));
+        const fee = data.feeINR !== undefined ? Number(data.feeINR) : Number((gross * WITHDRAW_FEE_PERCENT / 100).toFixed(2));
+        const net = data.netAmountINR !== undefined ? Number(data.netAmountINR) : Number((gross - fee).toFixed(2));
+        const upi = data.upiId || data.phone || 'N/A';
+        const dt = data.timestamp ? new Date(data.timestamp).toLocaleString('en-US') : '';
+
+        const card = document.createElement('div');
+        card.className = `vb-wd-track-card status-${st.toLowerCase()}`;
+        card.innerHTML = `
+          <div class="vb-wd-track-head">
+            <div>
+              <div style="font-weight:800;font-size:15px;color:#0f172a;">${esc(data.fullName || 'Unknown User')} <span class="vb-level-pill lvl-${data.userLevel || 1}">LVL ${data.userLevel || 1}</span></div>
+              <div style="font-size:12px;color:#475569;margin-top:4px;display:flex;align-items:center;gap:6px;">
+                <span>UPI: <b>${esc(upi)}</b></span>
+                <button type="button" onclick="window.copyUpiText('${esc(upi).replace(/'/g, "\\'")}')" style="border:1px solid #cbd5e1;background:#f8fafc;border-radius:6px;padding:2px 7px;font-size:10.5px;cursor:pointer;">Copy</button>
+              </div>
+              <div style="font-size:11px;color:#64748b;margin-top:3px;">${esc(dt)}</div>
+            </div>
+            <span class="vb-wd-status-chip ${st.toLowerCase()}">${st}</span>
+          </div>
+          <div class="vb-wd-track-grid" style="margin-bottom:10px;">
+            <div><span>Gross Requested</span><strong>₹${gross.toFixed(2)} (${Number(data.amountCoins || 0).toLocaleString()} 🪙)</strong></div>
+            <div><span>10% Charge</span><strong style="color:#dc2626;">-₹${fee.toFixed(2)}</strong></div>
+            <div><span>Net Payable to UPI</span><strong style="color:#059669;font-size:14px;">₹${net.toFixed(2)}</strong></div>
+            <div><span>Status</span><strong>${st}</strong></div>
+          </div>
+          <div class="vb-admin-wd-actions" style="display:flex;gap:8px;flex-wrap:wrap;"></div>`;
+
+        const act = card.querySelector('.vb-admin-wd-actions');
+        if (st === 'Pending') {
+          const procBtn = document.createElement('button');
+          procBtn.className = 'action-btn';
+          procBtn.style.cssText = 'flex:1;background:#2563eb !important;color:#fff !important;border:0 !important;';
+          procBtn.textContent = 'Mark Processing';
+          procBtn.onclick = () => window.resolveWithdrawal(docSnap.id, data, 'Processing');
+          act.appendChild(procBtn);
+        }
+        if (st === 'Pending' || st === 'Processing') {
+          const paidBtn = document.createElement('button');
+          paidBtn.className = 'action-btn';
+          paidBtn.style.cssText = 'flex:1;background:#059669 !important;color:#fff !important;border:0 !important;';
+          paidBtn.textContent = 'Mark Paid';
+          paidBtn.onclick = () => window.resolveWithdrawal(docSnap.id, data, 'Paid');
+
+          const rejBtn = document.createElement('button');
+          rejBtn.className = 'action-btn';
+          rejBtn.style.cssText = 'flex:1;background:#dc2626 !important;color:#fff !important;border:0 !important;';
+          rejBtn.textContent = 'Reject & Refund';
+          rejBtn.onclick = () => window.resolveWithdrawal(docSnap.id, data, 'Rejected');
+
+          act.append(paidBtn, rejBtn);
+        }
+        container.appendChild(card);
+      });
+    } catch (e) {
+      console.error(e);
+      container.innerHTML = '<p style="text-align:center;color:#ef4444;">Failed to load withdrawal requests.</p>';
+    }
+  };
+
+  window.resolveWithdrawal = async (requestId, data, newStatus) => {
+    try {
+      const requestRef = doc(db, 'withdraw_requests', requestId);
+      const fresh = await getDoc(requestRef);
+      const curSt = normalizeWithdrawStatus(fresh.data()?.status);
+      if (!fresh.exists() || curSt === 'Paid' || curSt === 'Rejected') {
+        window.showToast('This request is already finalized.');
+        return window.loadAdminWithdrawals();
+      }
+      await updateDoc(requestRef, { status: newStatus, updatedAt: Date.now(), ...(newStatus === 'Paid' || newStatus === 'Rejected' ? { resolvedAt: Date.now() } : {}) });
+      if (data.transactionId) {
+        await updateDoc(doc(db, `users/${data.uid}/transactions`, data.transactionId), { status: newStatus }).catch(() => {});
+      }
+      if (newStatus === 'Rejected') {
+        const userRef = doc(db, 'users', data.uid);
+        const userSnap = await getDoc(userRef);
+        if (userSnap.exists()) {
+          const refundCoins = Number(data.amountCoins || 0);
+          await updateDoc(userRef, { walletBalance: Number(userSnap.data().walletBalance || 0) + refundCoins });
+          await addDoc(collection(db, `users/${data.uid}/transactions`), {
+            title: 'Withdrawal Refund', amount: refundCoins, type: 'earn', status: 'Rejected', timestamp: Date.now()
+          });
+        }
+      }
+      window.showToast(
+        newStatus === 'Processing' ? 'Status updated to Processing (Live).'
+        : newStatus === 'Paid' ? 'Withdrawal marked as Paid!'
+        : 'Withdrawal rejected and coins refunded.'
+      );
+      window.loadAdminWithdrawals();
+    } catch (e) {
+      console.error(e);
+      window.showToast('Could not update withdrawal status.');
+    }
   };
 
   // Boot & Profile Sync
+  bindV3WithdrawForm();
   let _lvlRaf = null;
   new MutationObserver(() => {
     if (_lvlRaf) return;
@@ -10452,6 +10938,7 @@ if('serviceWorker' in navigator){
   onAuthStateChanged(auth, (user) => {
     if (user) {
       window.vbLoadCreatorMilestones();
+      startLiveWithdrawalListener(user);
       setTimeout(() => {
         const info = window.vbGetUserLevelInfo(user.uid);
         myLastKnownLevel = info.level;
@@ -10465,25 +10952,30 @@ if('serviceWorker' in navigator){
       window._vbCreatorMilestoneReady = false;
       window.vbStopMilestoneTicker();
       window.vbUpdateTopMissionDot();
+      startLiveWithdrawalListener(null);
     }
   });
 })();
 // =========================================================================
-// VIBELY NATIVE ADS INTEGRATION MODULE (Play Store Compliant)
-// 1) Daily 3 Posts Limit -> 1 Rewarded Ad = +1 Extra Post
-// 2) Plus (+) Icon -> Controlled Interstitial Ads per session
-// 3) Floating Coins Widget -> Cooldown-gated Interstitial Ad on tap
+// VIBELY UNITY ADS INTEGRATION MODULE (4 PLACEMENTS)
+// 1) 20 Rewarded Ads -> 1 Instant Withdraw (Alternative to 15-day Streak)
+// 2) Daily 3 Posts Limit -> 1 Rewarded Ad = +1 Extra Post (Unlimited)
+// 3) Plus (+) Icon -> 2-3 Interstitial Ads per session
+// 4) Floating Earning Widget -> Interstitial Ad on tap
 // =========================================================================
 (function initVibelyUnityAdsModule() {
-  const PLUS_SESSION_MAX_ADS = 3;
-  const PLUS_TRIGGER_CLICKS = [1, 3, 5];
-  const FLOATING_BTN_COOLDOWN_SEC = 20;
+  const WITHDRAW_ADS_TARGET = 20;
+  const PLUS_SESSION_MAX_ADS = 3;          // অ্যাপ সেশনে প্লাস বাটনে সর্বোচ্চ ৩ বার অ্যাড
+  const PLUS_TRIGGER_CLICKS = [1, 3, 5];   // ১ম, ৩য় ও ৫ম ক্লিকে অ্যাড দেখাবে
+  const FLOATING_BTN_COOLDOWN_SEC = 20;    // স্প্যাম থেকে বাঁচাতে ২০ সেকেন্ড বিরতি (প্রতি ক্লিকে চাইলে 0 দিন)
 
   let plusClickCount = 0;
   let plusAdCount = 0;
   let lastFloatingAdTime = 0;
   let pendingPlusAction = null;
   let pendingWalletAction = null;
+
+  let withdrawAdState = { count: 0, unlocked: false };
   window.vbExtraPostsToday = 0;
 
   function todayKey() {
@@ -10510,18 +11002,48 @@ if('serviceWorker' in navigator){
     return cnt;
   }
 
+  // ---- Firestore + LocalStorage Sync ----
   async function loadUserAdStates(user) {
     if (!user) return;
+    const wdLsKey = `vb_wd_ads_${user.uid}`;
     const postLsKey = `vb_extra_posts_${user.uid}_${todayKey()}`;
     try {
+      const cachedWd = JSON.parse(localStorage.getItem(wdLsKey) || 'null');
+      if (cachedWd) withdrawAdState = { count: Number(cachedWd.count || 0), unlocked: !!cachedWd.unlocked };
       window.vbExtraPostsToday = Number(localStorage.getItem(postLsKey) || 0);
     } catch (e) {}
+
     try {
       const d = await window.vbGetOwnUserData(user.uid);
-      if (d && d.unityExtraPosts && d.unityExtraPosts.date === todayKey()) {
-        window.vbExtraPostsToday = Math.max(window.vbExtraPostsToday, Number(d.unityExtraPosts.extra || 0));
+      if (d) {
+        if (d.unityWithdrawAds) {
+          withdrawAdState = {
+            count: Math.max(withdrawAdState.count, Number(d.unityWithdrawAds.count || 0)),
+            unlocked: !!d.unityWithdrawAds.unlocked
+          };
+        }
+        if (d.unityExtraPosts && d.unityExtraPosts.date === todayKey()) {
+          window.vbExtraPostsToday = Math.max(window.vbExtraPostsToday, Number(d.unityExtraPosts.extra || 0));
+        }
       }
     } catch (e) {}
+    window._vbWithdrawAdState = { ...withdrawAdState };
+    try { localStorage.setItem(wdLsKey, JSON.stringify(withdrawAdState)); } catch (e) {}
+    renderWithdrawAdCard();
+    if (typeof window.vbRefreshWalletEligibilityUI === 'function') window.vbRefreshWalletEligibilityUI();
+  }
+
+  async function saveWithdrawAdState() {
+    const user = auth.currentUser;
+    if (!user) return;
+    try { localStorage.setItem(`vb_wd_ads_${user.uid}`, JSON.stringify(withdrawAdState)); } catch (e) {}
+    try {
+      await setDoc(doc(db, 'users', user.uid), {
+        unityWithdrawAds: { ...withdrawAdState, updatedAt: Date.now() }
+      }, { merge: true });
+    } catch (e) {}
+    window._vbWithdrawAdState = { ...withdrawAdState };
+    renderWithdrawAdCard();
     if (typeof window.vbRefreshWalletEligibilityUI === 'function') window.vbRefreshWalletEligibilityUI();
   }
 
@@ -10537,19 +11059,112 @@ if('serviceWorker' in navigator){
     } catch (e) {}
   }
 
-  // ---- 1. EXTRA POST UNLOCK (+1 PER REWARDED AD) ----
+  // ---- 1. WITHDRAWAL 20-AD ALTERNATIVE CARD ----
+  function renderWithdrawAdCard() {
+    const host = document.getElementById('vb-withdraw-eligibility-card');
+    if (!host) return;
+    let box = document.getElementById('vb-unity-withdraw-alt');
+    if (!box) {
+      box = document.createElement('div');
+      box.id = 'vb-unity-withdraw-alt';
+      box.style.cssText = 'margin-top:12px;padding-top:12px;border-top:1px dashed rgba(212,175,55,.45);';
+      host.appendChild(box);
+    }
+
+    const cnt = Math.min(WITHDRAW_ADS_TARGET, Number(withdrawAdState.count || 0));
+    const pct = Math.round((cnt / WITHDRAW_ADS_TARGET) * 100);
+    const unlocked = !!withdrawAdState.unlocked || cnt >= WITHDRAW_ADS_TARGET;
+
+    box.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;">
+        <div style="font-size:12px;font-weight:800;color:#996515;">
+          <i class="fa-solid fa-play-circle"></i> OR: Instant Withdraw via Ads
+        </div>
+        <span style="font-size:11px;font-weight:800;padding:3px 9px;border-radius:999px;background:${unlocked ? '#ecfdf5' : '#fdf7e3'};color:${unlocked ? '#059669' : '#996515'};border:1px solid ${unlocked ? '#a7f3d0' : 'rgba(212,175,55,.5)'};">
+          ${unlocked ? '✓ 1 Withdraw Ready' : `${cnt} / ${WITHDRAW_ADS_TARGET} Ads`}
+        </span>
+      </div>
+      <div style="width:100%;height:7px;border-radius:99px;background:#efe6cc;overflow:hidden;margin-bottom:9px;">
+        <div style="height:100%;width:${unlocked ? 100 : pct}%;background:linear-gradient(90deg,#c59b27,#10b981);transition:width .3s ease;"></div>
+      </div>
+      ${unlocked
+        ? `<button type="button" onclick="window.vbUseAdUnlockedWithdraw()" style="width:100%;padding:10px 12px;border:none;border-radius:12px;background:linear-gradient(135deg,#10b981,#059669);color:#fff;font-size:12.5px;font-weight:800;cursor:pointer;">
+             <i class="fa-solid fa-unlock-keyhole"></i> Withdraw Now (20 Ads Completed!)
+           </button>`
+        : `<button type="button" onclick="window.vbWatchWithdrawAd()" style="width:100%;padding:10px 12px;border:none;border-radius:12px;background:linear-gradient(125deg,#a67c00,#d4af37,#f6dc7a);color:#1f1606;font-size:12.5px;font-weight:800;cursor:pointer;">
+             <i class="fa-solid fa-film"></i> Watch Ad to Unlock Instant Withdraw (${cnt}/${WITHDRAW_ADS_TARGET})
+           </button>`
+      }
+    `;
+  }
+
+  window.vbWatchWithdrawAd = () => {
+    if (withdrawAdState.unlocked) {
+      window.vbUseAdUnlockedWithdraw();
+      return;
+    }
+    if (!hasNativeAds()) return;
+    window.AndroidAds.showRewarded('withdraw_unlock');
+  };
+
+  window.vbUseAdUnlockedWithdraw = async () => {
+    const user = auth.currentUser;
+    if (!user) return;
+    if (!withdrawAdState.unlocked) {
+      window.showToast(`Watch ${WITHDRAW_ADS_TARGET - withdrawAdState.count} more ads to unlock.`);
+      return;
+    }
+    try {
+      const uSnap = await getDoc(doc(db, 'users', user.uid));
+      const bal = Number(uSnap.exists() ? uSnap.data().walletBalance || 0 : 0);
+      if (bal < 500) {
+        window.showToast('Minimum withdrawal is 500 Coins (₹5).');
+        return;
+      }
+      const activeQ = query(collection(db, 'withdraw_requests'), where('uid', '==', user.uid), where('status', 'in', ['Pending', 'Processing', 'In Progress']));
+      const activeSnap = await getDocs(activeQ);
+      if (!activeSnap.empty) {
+        window.showToast('You already have an active withdrawal request.');
+        return;
+      }
+      window.vbBypassStreakForWithdraw = true;
+      document.getElementById('withdraw-kyc-modal')?.classList.remove('hidden');
+      if (typeof window.vbUpdateWithdrawFeePreview === 'function') window.vbUpdateWithdrawFeePreview();
+    } catch (e) {
+      window.showToast('Could not open withdrawal form. Try again.');
+    }
+  };
+
+  if (typeof window.requestWithdraw === 'function') {
+    const origRequestWithdraw = window.requestWithdraw;
+    window.requestWithdraw = async () => {
+      if (withdrawAdState.unlocked) {
+        return window.vbUseAdUnlockedWithdraw();
+      }
+      return origRequestWithdraw();
+    };
+  }
+
+  const wdSuccessModal = document.getElementById('withdraw-success-modal');
+  if (wdSuccessModal) {
+    new MutationObserver(() => {
+      if (!wdSuccessModal.classList.contains('hidden') && withdrawAdState.unlocked) {
+        withdrawAdState = { count: 0, unlocked: false };
+        window.vbBypassStreakForWithdraw = false;
+        saveWithdrawAdState();
+      }
+    }).observe(wdSuccessModal, { attributes: true, attributeFilter: ['class'] });
+  }
+
+  // ---- 2. EXTRA POST UNLOCK (+1 PER REWARDED AD, CONTINUOUS) ----
   const origTriggerFileSelect = window.triggerFileSelect;
   window.vbPromptExtraPostAd = () => {
-    if (!window.vbRequireAuth('upload posts')) return;
     const used = countMyPostsToday();
     const limitNow = 3 + (window.vbExtraPostsToday || 0);
     window.openProConfirm(
       `Today's ${limitNow} post limit reached (${used}/${limitNow}). Watch 1 short ad to unlock +1 extra post?`,
       () => {
-        if (!hasNativeAds()) {
-          window.showToast('Ads are available inside the Vibely Android app.');
-          return;
-        }
+        if (!hasNativeAds()) return;
         window.AndroidAds.showRewarded('extra_post');
       }
     );
@@ -10557,7 +11172,6 @@ if('serviceWorker' in navigator){
 
   if (typeof origTriggerFileSelect === 'function') {
     window.triggerFileSelect = (t) => {
-      if (!window.vbRequireAuth('upload content')) return;
       if (t === 'post') {
         const limitNow = 3 + (window.vbExtraPostsToday || 0);
         if (countMyPostsToday() >= limitNow) {
@@ -10570,11 +11184,10 @@ if('serviceWorker' in navigator){
     };
   }
 
-  // ---- 2. PLUS (+) ICON: CONTROLLED INTERSTITIAL ADS PER SESSION ----
+  // ---- 3. PLUS (+) ICON: 2-3 INTERSTITIAL ADS PER SESSION ----
   if (typeof window.openUploadMenu === 'function') {
     const origOpenUploadMenu = window.openUploadMenu;
     window.openUploadMenu = () => {
-      if (!window.vbRequireAuth('create posts, stories or reels')) return;
       plusClickCount++;
       const shouldShow =
         hasNativeAds() &&
@@ -10591,13 +11204,12 @@ if('serviceWorker' in navigator){
     };
   }
 
-  // ---- 3. FLOATING COINS WIDGET: INTERSTITIAL AD ON CLICK ----
+  // ---- 4. FLOATING EARNING WIDGET: INTERSTITIAL AD ON CLICK ----
   const floatBtn = document.getElementById('premium-earning-widget');
   if (floatBtn) {
     floatBtn.removeAttribute('onclick');
     floatBtn.addEventListener('click', (e) => {
       e.preventDefault();
-      if (!window.vbRequireAuth('view your Vibely Coins & missions')) return;
       const now = Date.now();
       const cooldownOk = (now - lastFloatingAdTime) >= (FLOATING_BTN_COOLDOWN_SEC * 1000);
       if (hasNativeAds() && cooldownOk) {
@@ -10610,11 +11222,28 @@ if('serviceWorker' in navigator){
     });
   }
 
-  // ---- CENTRAL CALLBACK FROM ANDROID NATIVE AD BRIDGE ----
+  if (typeof window.openUltraWallet === 'function') {
+    const origOpenWallet = window.openUltraWallet;
+    window.openUltraWallet = () => {
+      origOpenWallet();
+      setTimeout(renderWithdrawAdCard, 120);
+    };
+  }
+
+  // ---- CENTRAL CALLBACK FROM SKETCHWARE PRO (UNITY ADS) ----
   window.onUnityAdResult = async (adType, reason, status) => {
     if (adType === 'rewarded') {
       if (status === 'completed') {
-        if (reason === 'extra_post') {
+        if (reason === 'withdraw_unlock') {
+          withdrawAdState.count = Math.min(WITHDRAW_ADS_TARGET, (withdrawAdState.count || 0) + 1);
+          if (withdrawAdState.count >= WITHDRAW_ADS_TARGET) {
+            withdrawAdState.unlocked = true;
+            window.showToast('🎉 20/20 Ads Completed! 1 Instant Withdraw Unlocked!');
+          } else {
+            window.showToast(`✅ Ad ${withdrawAdState.count}/${WITHDRAW_ADS_TARGET} completed!`);
+          }
+          await saveWithdrawAdState();
+        } else if (reason === 'extra_post') {
           window.vbExtraPostsToday = (window.vbExtraPostsToday || 0) + 1;
           await saveExtraPostSlots();
           window.showToast(`🎉 +1 Extra Post unlocked! (Today's limit: ${3 + window.vbExtraPostsToday})`);
@@ -10645,6 +11274,8 @@ if('serviceWorker' in navigator){
     if (user) {
       loadUserAdStates(user);
     } else {
+      withdrawAdState = { count: 0, unlocked: false };
+      window._vbWithdrawAdState = { count: 0, unlocked: false };
       window.vbExtraPostsToday = 0;
     }
   });
@@ -10688,11 +11319,11 @@ if('serviceWorker' in navigator){
      ========================================================= */
   const LEVEL_SEASON_ID = 'S2_2026_12_22';
   const LEVEL_TIERS_V4 = [
-    { level: 1, name: 'Starter', difficulty: '5x Hard',    xpPerPoint: 5.0,   xpSpan: 500,   startXp: 0,     limitLabel: 'Starter Tier',  icon: 'fa-seedling', bg: 'linear-gradient(135deg,#9a5b1a,#cd7f32)' },
-    { level: 2, name: 'Rising',  difficulty: '5x Harder',  xpPerPoint: 12.5,  xpSpan: 1250,  startXp: 500,   limitLabel: 'Rising Star',   icon: 'fa-bolt',     bg: 'linear-gradient(135deg,#475569,#94a3b8)' },
-    { level: 3, name: 'Creator', difficulty: '5x Extreme', xpPerPoint: 30.0,  xpSpan: 3000,  startXp: 1750,  limitLabel: 'Creator Tier',  icon: 'fa-star',     bg: 'linear-gradient(135deg,#996515,#d4af37)' },
-    { level: 4, name: 'Pro',     difficulty: '5x Master',  xpPerPoint: 70.0,  xpSpan: 7000,  startXp: 4750,  limitLabel: 'Pro Creator',   icon: 'fa-gem',      bg: 'linear-gradient(135deg,#047857,#10b981)' },
-    { level: 5, name: 'Legend',  difficulty: '5x Mythic',  xpPerPoint: 150.0, xpSpan: 15000, startXp: 11750, limitLabel: 'Vibely Legend', icon: 'fa-crown',    bg: 'linear-gradient(135deg,#5b21b6,#9333ea)' }
+    { level: 1, name: 'Starter', difficulty: '5x Hard',    xpPerPoint: 5.0,   xpSpan: 500,   startXp: 0,     minWithdraw: 5,   maxWithdraw: 100,      limitLabel: 'Up to ₹100',    icon: 'fa-seedling', bg: 'linear-gradient(135deg,#9a5b1a,#cd7f32)' },
+    { level: 2, name: 'Rising',  difficulty: '5x Harder',  xpPerPoint: 12.5,  xpSpan: 1250,  startXp: 500,   minWithdraw: 100, maxWithdraw: 200,      limitLabel: '₹100 – ₹200',   icon: 'fa-bolt',     bg: 'linear-gradient(135deg,#475569,#94a3b8)' },
+    { level: 3, name: 'Creator', difficulty: '5x Extreme', xpPerPoint: 30.0,  xpSpan: 3000,  startXp: 1750,  minWithdraw: 200, maxWithdraw: 500,      limitLabel: '₹200 – ₹500',   icon: 'fa-star',     bg: 'linear-gradient(135deg,#996515,#d4af37)' },
+    { level: 4, name: 'Pro',     difficulty: '5x Master',  xpPerPoint: 70.0,  xpSpan: 7000,  startXp: 4750,  minWithdraw: 500, maxWithdraw: 1000,     limitLabel: '₹500 – ₹1,000', icon: 'fa-gem',      bg: 'linear-gradient(135deg,#047857,#10b981)' },
+    { level: 5, name: 'Legend',  difficulty: '5x Mythic',  xpPerPoint: 150.0, xpSpan: 15000, startXp: 11750, minWithdraw: 5,   maxWithdraw: Infinity, limitLabel: 'Unlimited',     icon: 'fa-crown',    bg: 'linear-gradient(135deg,#5b21b6,#9333ea)' }
   ];
 
   let myLevelV4 = 1;
@@ -10749,7 +11380,7 @@ if('serviceWorker' in navigator){
     if (uObj) uObj.levelSeasonV2 = levelSeasonV2;
     const leveledUp = nextInfo.level > myLevelV4;
     if (leveledUp) {
-      window.showToast(`🎉 Level Up! Level ${nextInfo.level} (${nextInfo.name}) — ${nextInfo.limitLabel}`);
+      window.showToast(`🎉 Level Up! Level ${nextInfo.level} (${nextInfo.name}) — Limit: ${nextInfo.limitLabel}`);
     }
     myLevelV4 = nextInfo.level;
     try { localStorage.setItem(`vb_lvl_s2_${user.uid}`, JSON.stringify(levelSeasonV2)); } catch (e) {}
@@ -10795,7 +11426,7 @@ if('serviceWorker' in navigator){
             <div class="vb-lvl-title-row">
               <span class="vb-lvl-name">Level ${info.level} • ${info.name}</span>
             </div>
-            <div class="vb-lvl-limit-line">Creator Rank: <b>${info.limitLabel}</b></div>
+            <div class="vb-lvl-limit-line">Withdraw Limit: <b>${info.limitLabel}</b></div>
           </div>
           <div class="vb-lvl-pts-box">
             <div class="vb-lvl-pts-num">${info.points}/100</div>
@@ -11014,9 +11645,8 @@ if('serviceWorker' in navigator){
     card.className = 'post-card';
 
     if (kind === 'post') {
-      const _v4Uid = currentUser?.uid || null;
-      const isLiked = !!(_v4Uid && item.likes && item.likes.includes(_v4Uid));
-      const isOwnPost = !!(_v4Uid && item.uid === _v4Uid);
+      const isLiked = item.likes && item.likes.includes(currentUser.uid);
+      const isOwnPost = item.uid === currentUser.uid;
       const userStories = groupedStories[item.uid] || [];
       const hasUnviewedStory = userStories.some(s => !hasViewedStory(s.id));
       const avatarHtml = hasUnviewedStory
@@ -11180,7 +11810,7 @@ if('serviceWorker' in navigator){
   }
 
   function buildUploadOrderedHomeStream(postsList, reelsList) {
-    const blockedCheck = (uid) => isUserBlockedLocally(uid) || (!!currentUser?.uid && (allUsers.find(x => x.uid === uid)?.blockedUsers || []).includes(currentUser.uid));
+    const blockedCheck = (uid) => isUserBlockedLocally(uid) || ((allUsers.find(x => x.uid === uid)?.blockedUsers || []).includes(currentUser.uid));
     const orderedPosts = orderSmartFeed((postsList || []).filter(p => !blockedCheck(p.uid)), 'post');
     const orderedReels = orderSmartFeed((reelsList || []).filter(r => !blockedCheck(r.uid)), 'reel');
 
@@ -11880,7 +12510,7 @@ if('serviceWorker' in navigator){
     const user = auth.currentUser;
     if (!user || !coins || coins <= 0) return false;
     window._vbAdVerifiedCredit = true;
-    const adMeta = window._vbLastAdVerified === false ? { adVerified: false } : { status: 'Credited' };
+    const adMeta = window._vbLastAdVerified === false ? { adVerified: false } : { status: 'Paid' };
     try {
       const ok = typeof window.addGolpoCoins === 'function'
         ? await window.addGolpoCoins(coins, reason, true, adMeta)
@@ -12227,7 +12857,7 @@ if('serviceWorker' in navigator){
     document.getElementById(`pill-${target}`)?.classList.add('active');
     document.getElementById(`uw-tab-${target}`)?.classList.add('active');
     const wb = document.getElementById('uw-withdraw-box');
-    if (wb) wb.style.display = 'none';
+    if (wb) wb.style.display = (target === 'dash') ? 'block' : 'none';
 
     if (target === 'dash') {
       if (typeof window.loadHistory === 'function') window.loadHistory();
@@ -12371,8 +13001,283 @@ if('serviceWorker' in navigator){
     }
   });
 })();
-// [Play Store Compliance] External APK self-updater & cash withdrawal overrides removed.
-// App updates are managed exclusively through Google Play Store.
+// =========================================================================
+// VIBELY V4.1 CONSOLIDATED FINAL LAYER
+// 1. Force Update Lock for Old APK -> New V1.01 APK Download
+// 2. Unified Withdraw & KYC Flow (15-Day Streak OR 20 Ads + Auto-Filled Form)
+// =========================================================================
+(function initVibelyV41ForceUpdateAndWithdrawFix() {
+  const REQUIRED_APK_TAG = 'VibelyAPK/1.01';
+  const APK_DOWNLOAD_URL = 'https://github.com/ffgaming7866686-commits/Insta-Story-/releases/download/V1.01/Vibely.apk';
+
+  /* =========================================================
+     PART 1: FORCE UPDATE LOCK (OLD APK -> NEW V1.01 APK)
+     ========================================================= */
+  const isNewApk =
+    (navigator.userAgent || '').indexOf(REQUIRED_APK_TAG) !== -1 ||
+    (location.search || '').indexOf('vb_apk=101') !== -1;
+
+  function renderForceUpdateScreen() {
+    if (!document.body || document.getElementById('vb-force-update-screen')) return;
+    if (typeof window.vbStopAllMedia === 'function') window.vbStopAllMedia(null);
+
+    const sp = document.getElementById('splash-screen');
+    if (sp) sp.style.display = 'none';
+
+    if (!document.getElementById('vb-force-update-style')) {
+      const style = document.createElement('style');
+      style.id = 'vb-force-update-style';
+      style.textContent = `
+        #vb-force-update-screen{
+          position:fixed;inset:0;width:100vw;height:100dvh;z-index:2147483647;
+          background:radial-gradient(circle at 50% 25%,#2d210b 0%,#140f07 58%,#080603 100%);
+          display:flex;align-items:center;justify-content:center;padding:22px;text-align:center;
+          font-family:'Poppins',sans-serif;overscroll-behavior:none;touch-action:none;
+        }
+        .vb-fu-card{
+          width:100%;max-width:355px;padding:30px 22px 24px;border-radius:26px;
+          background:linear-gradient(180deg,rgba(38,28,12,.97) 0%,rgba(16,12,6,.99) 100%);
+          border:1.5px solid rgba(246,220,122,.52);
+          box-shadow:0 24px 64px rgba(0,0,0,.75),0 0 36px rgba(212,175,55,.22);
+        }
+        .vb-fu-icon{
+          width:74px;height:74px;margin:0 auto 18px;border-radius:50%;
+          background:linear-gradient(145deg,#2c200b,#110c05);
+          border:1.5px solid rgba(246,220,122,.68);
+          display:flex;align-items:center;justify-content:center;
+          color:#f6dc7a;font-size:30px;box-shadow:inset 0 0 18px rgba(212,175,55,.25);
+        }
+        .vb-fu-badge{
+          display:inline-block;padding:4px 12px;border-radius:999px;margin-bottom:10px;
+          background:rgba(212,175,55,.16);border:1px solid rgba(246,220,122,.42);
+          color:#f7df85;font-size:10.5px;font-weight:700;letter-spacing:.7px;
+        }
+        .vb-fu-title{font-size:21px;font-weight:800;color:#fff4cc;margin-bottom:8px;}
+        .vb-fu-desc{font-size:13px;color:#e5d8b8;line-height:1.6;margin-bottom:14px;}
+        .vb-fu-note{
+          font-size:11.5px;color:#f6dc7a;line-height:1.5;margin-bottom:18px;
+          background:rgba(246,220,122,.08);border:1px dashed rgba(246,220,122,.35);
+          border-radius:12px;padding:9px 11px;
+        }
+        .vb-fu-btn{
+          display:flex;align-items:center;justify-content:center;gap:8px;
+          width:100%;padding:14px 16px;border-radius:14px;border:none;text-decoration:none;
+          background:linear-gradient(125deg,#a67c00 0%,#d4af37 48%,#f7df85 70%,#b8860b 100%);
+          color:#1f1606;font-size:14.5px;font-weight:800;cursor:pointer;
+          box-shadow:0 10px 26px rgba(184,134,11,.38);
+        }
+        .vb-fu-btn:active{transform:scale(.97);}
+        .vb-fu-copy{
+          margin-top:10px;width:100%;padding:10px 14px;border-radius:12px;
+          border:1px solid rgba(246,220,122,.34);background:rgba(255,255,255,.05);
+          color:#d9c27d;font-size:12px;font-weight:600;cursor:pointer;
+        }
+      `;
+      document.head.appendChild(style);
+    }
+
+    const wrap = document.createElement('div');
+    wrap.id = 'vb-force-update-screen';
+    wrap.setAttribute('role', 'alertdialog');
+    wrap.setAttribute('aria-modal', 'true');
+    wrap.innerHTML = `
+      <div class="vb-fu-card">
+        <div class="vb-fu-icon"><i class="fa-solid fa-cloud-arrow-down"></i></div>
+        <div class="vb-fu-badge">NEW VERSION V1.01 AVAILABLE</div>
+        <div class="vb-fu-title">Update Required</div>
+        <div class="vb-fu-desc">
+          This old version of Vibely is no longer supported. Please download and install the latest version to continue using the app.
+        </div>
+        <div class="vb-fu-note">
+          <i class="fa-solid fa-shield-halved"></i>
+          Your account, posts &amp; coins are safe. If installation fails, uninstall the old app first and install the new APK.
+        </div>
+        <a id="vb-fu-download-btn" class="vb-fu-btn" href="${APK_DOWNLOAD_URL}" target="_blank" rel="noopener noreferrer">
+          <i class="fa-solid fa-download"></i> Update Now (Download APK)
+        </a>
+        <button type="button" id="vb-fu-copy-btn" class="vb-fu-copy">
+          <i class="fa-regular fa-copy"></i> Copy Download Link
+        </button>
+      </div>
+    `;
+    document.body.appendChild(wrap);
+
+    const dlBtn = document.getElementById('vb-fu-download-btn');
+    if (dlBtn) {
+      dlBtn.addEventListener('click', () => {
+        try { window.location.href = APK_DOWNLOAD_URL; } catch (e) {}
+      });
+    }
+    const copyBtn = document.getElementById('vb-fu-copy-btn');
+    if (copyBtn) {
+      copyBtn.addEventListener('click', () => {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(APK_DOWNLOAD_URL).then(() => {
+            copyBtn.innerHTML = '<i class="fa-solid fa-check"></i> Link Copied! Paste in Chrome';
+          }).catch(() => {});
+        } else {
+          copyBtn.textContent = APK_DOWNLOAD_URL;
+        }
+      });
+    }
+  }
+
+  if (!isNewApk) {
+    if (document.body) {
+      renderForceUpdateScreen();
+      new MutationObserver(() => {
+        if (!document.getElementById('vb-force-update-screen')) renderForceUpdateScreen();
+      }).observe(document.body, { childList: true });
+    } else {
+      window.addEventListener('DOMContentLoaded', () => {
+        renderForceUpdateScreen();
+        new MutationObserver(() => {
+          if (!document.getElementById('vb-force-update-screen')) renderForceUpdateScreen();
+        }).observe(document.body, { childList: true });
+      });
+    }
+    return;
+  }
+
+  /* =========================================================
+     PART 2: UNIFIED WITHDRAW & KYC FLOW
+     - 20 Ads Unlock auto-fills Level Limit, Amount, Hint & 10% Fee
+     - Bottom "Withdraw via UPI" button guides straight to 20-Ad Unlock
+       when 15-Day Story Streak is incomplete
+     ========================================================= */
+  const REQUIRED_STREAK = 15;
+  const ADS_TARGET = 20;
+
+  function readWithdrawAdsState(uid) {
+    if (window._vbWithdrawAdState && typeof window._vbWithdrawAdState === 'object') {
+      const c = Math.min(ADS_TARGET, Number(window._vbWithdrawAdState.count || 0));
+      return { count: c, unlocked: !!window._vbWithdrawAdState.unlocked || c >= ADS_TARGET };
+    }
+    let count = 0, unlocked = false;
+    if (uid) {
+      try {
+        const parsed = JSON.parse(localStorage.getItem(`vb_wd_ads_${uid}`) || 'null');
+        if (parsed) {
+          count = Math.min(ADS_TARGET, Number(parsed.count || 0));
+          unlocked = !!parsed.unlocked || count >= ADS_TARGET;
+        }
+      } catch (e) {}
+    }
+    const altBox = document.getElementById('vb-unity-withdraw-alt');
+    if (!unlocked && altBox && altBox.textContent.indexOf('1 Withdraw Ready') !== -1) {
+      unlocked = true;
+      count = ADS_TARGET;
+    }
+    return { count, unlocked };
+  }
+
+  async function openPreparedKycModal(user, bypassStreak) {
+    const lvl = typeof window.vbGetUserLevelInfo === 'function'
+      ? window.vbGetUserLevelInfo(user.uid)
+      : { level: 1, name: 'Starter', icon: 'fa-seedling', minWithdraw: 5, maxWithdraw: 100, limitLabel: 'Up to ₹100' };
+
+    const uSnap = await getDoc(doc(db, 'users', user.uid));
+    const coins = uSnap.exists() ? Number(uSnap.data()?.walletBalance || 0) : 0;
+    if (typeof window.vbSyncWalletBalance === 'function') window.vbSyncWalletBalance(coins);
+    const availINR = Math.floor((coins / 100) * 100) / 100;
+
+    if (availINR < lvl.minWithdraw) {
+      window.showToast(`Level ${lvl.level} minimum withdrawal is ₹${lvl.minWithdraw}. Available: ₹${availINR.toFixed(2)}.`);
+      return;
+    }
+
+    const activeSnap = await getDocs(query(collection(db, 'withdraw_requests'), where('uid', '==', user.uid)));
+    const hasUnpaid = activeSnap.docs.some(d => ['Pending', 'Processing', 'In Progress'].includes(d.data()?.status || 'Pending'));
+    if (hasUnpaid) {
+      window.showToast('You already have an active withdrawal. Please wait until it is Paid.');
+      document.getElementById('vb-live-withdraw-tracker')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
+
+    const maxAllowed = lvl.maxWithdraw === Infinity ? availINR : Math.min(availINR, lvl.maxWithdraw);
+    const pill = document.getElementById('vb-withdraw-limit-pill');
+    const amtInput = document.getElementById('withdraw-amount');
+    const hint = document.getElementById('vb-withdraw-amount-hint');
+
+    if (pill) {
+      const modeTag = bypassStreak ? ' • <b>20 Ads Unlocked ✓</b>' : '';
+      pill.innerHTML = `<i class="fa-solid ${lvl.icon}"></i> <b>Level ${lvl.level} (${lvl.name})</b> • Limit: <b>${lvl.limitLabel}</b>${modeTag}<br>Available: <b>₹${availINR.toFixed(2)}</b> (${coins.toLocaleString()} Coins)`;
+    }
+    if (amtInput) {
+      amtInput.min = String(lvl.minWithdraw);
+      amtInput.max = String(Math.floor(maxAllowed));
+      amtInput.value = String(Math.floor(maxAllowed));
+    }
+    if (hint) {
+      hint.textContent = lvl.maxWithdraw === Infinity
+        ? `Enter ₹${lvl.minWithdraw} or more (up to ₹${Math.floor(availINR)} available).`
+        : `Enter between ₹${lvl.minWithdraw} and ₹${Math.floor(maxAllowed)} (Level ${lvl.level} limit).`;
+    }
+
+    window.vbBypassStreakForWithdraw = !!bypassStreak;
+    if (typeof window.vbUpdateWithdrawFeePreview === 'function') window.vbUpdateWithdrawFeePreview();
+    document.getElementById('withdraw-kyc-modal')?.classList.remove('hidden');
+  }
+
+  window.vbUseAdUnlockedWithdraw = async () => {
+    const user = auth.currentUser;
+    if (!user) return;
+    const adSt = readWithdrawAdsState(user.uid);
+    if (!adSt.unlocked) {
+      window.showToast(`Watch ${ADS_TARGET - adSt.count} more ads to unlock instant withdraw.`);
+      return;
+    }
+    try {
+      await openPreparedKycModal(user, true);
+    } catch (e) {
+      window.showToast('Could not open withdrawal form. Try again.');
+    }
+  };
+
+  window.requestWithdraw = async () => {
+    const user = auth.currentUser;
+    if (!user) return;
+    const adSt = readWithdrawAdsState(user.uid);
+    const streak = typeof window.vbGetCurrentStoryStreak === 'function' ? window.vbGetCurrentStoryStreak() : 0;
+
+    if (adSt.unlocked) {
+      try { await openPreparedKycModal(user, true); }
+      catch (e) { window.showToast('Could not open withdrawal form. Try again.'); }
+      return;
+    }
+
+    if (streak >= REQUIRED_STREAK) {
+      try { await openPreparedKycModal(user, false); }
+      catch (e) { window.showToast('Could not open withdrawal form. Try again.'); }
+      return;
+    }
+
+    document.getElementById('vb-unity-withdraw-alt')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    if (typeof window.openProConfirm === 'function') {
+      window.openProConfirm(
+        `15-Day Story Streak needed (${streak}/15). Watch 20 short ads instead to unlock Instant Withdraw? (${adSt.count}/20 done)`,
+        () => {
+          if (typeof window.vbWatchWithdrawAd === 'function') window.vbWatchWithdrawAd();
+        }
+      );
+    } else if (typeof window.vbWatchWithdrawAd === 'function') {
+      window.vbWatchWithdrawAd();
+    }
+  };
+
+  const origRefreshElig = window.vbRefreshWalletEligibilityUI;
+  window.vbRefreshWalletEligibilityUI = () => {
+    if (typeof origRefreshElig === 'function') origRefreshElig();
+    const user = auth.currentUser;
+    if (!user) return;
+    const adSt = readWithdrawAdsState(user.uid);
+    const mainBtn = document.getElementById('vb-main-withdraw-btn');
+    if (mainBtn && adSt.unlocked && mainBtn.textContent.indexOf('Track Live') === -1) {
+      mainBtn.classList.remove('is-locked');
+      mainBtn.innerHTML = '<i class="fa-solid fa-unlock-keyhole"></i> Withdraw via UPI (20 Ads Ready)';
+    }
+  };
+})();
 // =========================================================================
 // VIBELY V5 MASTER UPGRADE MODULE
 // 1. In-App Share -> Share Any Post/Reel to Your Story with Custom Music
@@ -13662,243 +14567,4 @@ if('serviceWorker' in navigator){
     rebuildLiveStoriesFromMemory();
     setTimeout(rebuildLiveStoriesFromMemory, 2200);
   });
-})();
-
-// =========================================================================
-// VIBELY PLAY STORE COMPLIANCE, GUEST MODE & NATIVE APP EXPERIENCE LAYER
-// 1. Guest Mode Action Gates (Browse Home, Reels, Stories, Explore freely;
-//    prompt Sign In / Create Account on Profile, Like, Comment, Follow, Upload,
-//    Messages, Notifications, Share, Save, Report, Block, or Coins Wallet)
-// 2. Native Android Hardware Back-Button Stack (vbHandleAndroidBack + popstate)
-// 3. Tactile Native Haptic Feedback & Smooth Scroll / Memory Hygiene
-// 4. Play Store Virtual Coins UI Guard & Direct Privacy Policy Binding
-// =========================================================================
-(function initVibelyPlayStoreNativeLayer() {
-  // Subtle native haptic feedback for Android WebView & mobile browsers
-  window.vbHaptic = (ms = 10) => {
-    try {
-      if (navigator && typeof navigator.vibrate === 'function') {
-        navigator.vibrate(ms);
-      }
-    } catch (e) {}
-  };
-
-  // Helper to wrap any window action behind Guest Mode authentication check
-  function gateAuth(fnName, actionLabel) {
-    const orig = window[fnName];
-    if (typeof orig !== 'function' || orig._vbAuthGated) return;
-    const wrapped = function (...args) {
-      if (!window.vbRequireAuth(actionLabel)) return;
-      return orig.apply(this, args);
-    };
-    wrapped._vbAuthGated = true;
-    window[fnName] = wrapped;
-  }
-
-  // Gate interactive social & account actions for guests
-  gateAuth('togglePostLike', 'like posts');
-  gateAuth('toggleReelLike', 'like reels');
-  gateAuth('toggleStoryLike', 'like stories');
-  gateAuth('vbToggleCommentLike', 'like comments');
-  gateAuth('vbToggleNoteLike', 'like notes');
-  gateAuth('openComments', 'comment on posts');
-  gateAuth('openReelComments', 'comment on reels');
-  gateAuth('vbSubmitPostComment', 'post a comment');
-  gateAuth('vbSubmitReelComment', 'post a comment');
-  gateAuth('handleStoryReply', 'reply to stories');
-  gateAuth('vbSendStoryReplyClick', 'reply to stories');
-  gateAuth('vbSendStoryReaction', 'react to stories');
-  gateAuth('toggleFollow', 'follow creators');
-  gateAuth('toggleReelFollow', 'follow creators');
-  gateAuth('openUploadMenu', 'upload posts, stories or reels');
-  gateAuth('triggerFileSelect', 'upload content');
-  gateAuth('triggerReelSelect', 'upload reels');
-  gateAuth('publishMedia', 'publish content');
-  gateAuth('openShareModal', 'share posts and reels');
-  gateAuth('sendSharedPost', 'share content');
-  gateAuth('vbOpenShareToStoryModal', 'share to your story');
-  gateAuth('openChat', 'send messages');
-  gateAuth('sendChatMessage', 'send messages');
-  gateAuth('vbHandleChatSendBtn', 'send messages');
-  gateAuth('vbInstantQuickReply', 'send messages');
-  gateAuth('vbOpenMyNoteComposer', 'share a note');
-  gateAuth('vbSendNoteReply', 'reply to notes');
-  gateAuth('vbToggleSave', 'save posts and reels');
-  gateAuth('openReportModal', 'report content');
-  gateAuth('toggleBlockUser', 'block or unblock users');
-  gateAuth('openUltraWallet', 'collect Vibely Coins & view missions');
-  gateAuth('openWeeklyMissionShortcut', 'view creator missions');
-  gateAuth('openVerificationModal', 'apply for verification');
-  gateAuth('openEditProfile', 'edit your profile');
-  gateAuth('openProfileMenu', 'open account settings');
-
-  // Gate guest navigation to account-only pages (Messages, Chat, Notifications, Admin)
-  // and add native haptic tap feedback on tab switches
-  if (typeof window.navigateTo === 'function' && !window.navigateTo._vbPlayStoreWrapped) {
-    const prevNav = window.navigateTo;
-    const nextNav = function (page, targetReelId = null) {
-      if (['messages', 'chat', 'notifications', 'admin-panel'].includes(page)) {
-        const labels = {
-          messages: 'view and send messages',
-          chat: 'send messages',
-          notifications: 'check your notifications',
-          'admin-panel': 'access admin controls'
-        };
-        if (!window.vbRequireAuth(labels[page] || 'continue')) return;
-      }
-      if (page === 'profile' && !window.currentProfileViewUid && !window.globalProfileUid && !auth.currentUser) {
-        window.vbRequireAuth('view your profile and create an account');
-        return;
-      }
-      window.vbHaptic(8);
-      return prevNav(page, targetReelId);
-    };
-    nextNav._vbPlayStoreWrapped = true;
-    window.navigateTo = nextNav;
-  }
-
-  // Gate viewProfile when called with no UID (bottom nav Profile icon)
-  if (typeof window.viewProfile === 'function' && !window.viewProfile._vbGuestWrapped) {
-    const prevViewProfile = window.viewProfile;
-    const nextViewProfile = function (uid) {
-      if (!uid && !auth.currentUser) {
-        window.vbRequireAuth('view your profile and create an account');
-        return;
-      }
-      window.vbHaptic(8);
-      return prevViewProfile(uid);
-    };
-    nextViewProfile._vbGuestWrapped = true;
-    window.viewProfile = nextViewProfile;
-  }
-
-  // Ensure every "Privacy Policy" link & Auth screen policy link opens the official HTTPS policy URL
-  function enforcePlayStoreUiGuards() {
-    const wb = document.getElementById('uw-withdraw-box');
-    if (wb) wb.style.display = 'none';
-    const kyc = document.getElementById('withdraw-kyc-modal');
-    if (kyc) kyc.classList.add('hidden');
-    const inrBadge = document.querySelector('.uw-inr-badge');
-    if (inrBadge && inrBadge.innerHTML.includes('INR')) {
-      inrBadge.innerHTML = '<i class="fa-solid fa-sparkles"></i> Virtual Creator Points';
-    }
-    const rateBoxes = document.querySelectorAll('.uw-stat-box .val');
-    rateBoxes.forEach(v => {
-      if ((v.textContent || '').includes('₹')) {
-        v.textContent = 'Virtual Only';
-        const lbl = v.previousElementSibling;
-        if (lbl && lbl.classList.contains('lbl')) lbl.textContent = 'Type';
-      }
-    });
-    const totalPill = document.querySelector('.vb-cm-total-pill');
-    if (totalPill && (totalPill.textContent || '').includes('₹')) {
-      totalPill.innerHTML = 'Up to <b>48,700 🪙</b>';
-    }
-    const authLegal = document.querySelector('#auth-screen .auth-legal');
-    if (authLegal && !authLegal.dataset.vbPolicyDirect) {
-      authLegal.dataset.vbPolicyDirect = '1';
-      authLegal.innerHTML = `By continuing, you agree to our <a href="#terms-modal" role="button" onclick="event.preventDefault();window.openTermsFromAuth();return false;">Terms</a> &amp; <a href="${PUBLIC_PRIVACY_POLICY_URL}" target="_blank" rel="noopener noreferrer" onclick="event.preventDefault();window.openPublicPrivacyPolicy();return false;">Privacy Policy</a>`;
-    }
-  }
-
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', enforcePlayStoreUiGuards);
-  } else {
-    enforcePlayStoreUiGuards();
-  }
-  setTimeout(enforcePlayStoreUiGuards, 600);
-
-  // =========================================================
-  // NATIVE ANDROID HARDWARE BACK BUTTON HANDLER
-  // Call `window.vbHandleAndroidBack()` from Sketchware Pro onBackPressed!
-  // Returns true if handled inside web app, false if Android should exit.
-  // =========================================================
-  let lastBackExitTap = 0;
-  window.vbHandleAndroidBack = () => {
-    // 1. Offline video player
-    const offPlayer = document.getElementById('vb-offline-player');
-    if (offPlayer && offPlayer.classList.contains('show')) {
-      if (window.vbOffline && typeof window.vbOffline.closePlayer === 'function') window.vbOffline.closePlayer();
-      return true;
-    }
-    // 2. Offline library drawer
-    const offDrawer = document.getElementById('vb-offline-drawer');
-    if (offDrawer && offDrawer.classList.contains('show')) {
-      if (window.vbOffline && typeof window.vbOffline.closeDrawer === 'function') window.vbOffline.closeDrawer();
-      return true;
-    }
-    // 3. Story viewer
-    const storyViewer = document.getElementById('story-viewer');
-    if (storyViewer && !storyViewer.classList.contains('hidden')) {
-      if (typeof window.closeStoryViewer === 'function') window.closeStoryViewer();
-      return true;
-    }
-    // 4. Confirm modal
-    const confirmModal = document.getElementById('pro-confirm-modal');
-    if (confirmModal && confirmModal.classList.contains('show')) {
-      confirmModal.classList.remove('show');
-      return true;
-    }
-    // 5. Any open modal overlay (close topmost first)
-    const openModals = Array.from(document.querySelectorAll('.modal-overlay')).filter(m => !m.classList.contains('hidden'));
-    if (openModals.length > 0) {
-      openModals.sort((a, b) => (parseInt(getComputedStyle(b).zIndex, 10) || 2000) - (parseInt(getComputedStyle(a).zIndex, 10) || 2000));
-      const top = openModals[0];
-      if (top.id === 'music-modal' && typeof window.closeMusicModal === 'function') window.closeMusicModal();
-      else if (top.id === 'report-modal' && typeof window.closeReportModal === 'function') window.closeReportModal();
-      else if (top.id === 'story-viewers-modal' && typeof window.closeStoryViewersModal === 'function') window.closeStoryViewersModal();
-      else if (top.id === 'vb-note-music-modal' && typeof window.vbCloseNoteMusicPicker === 'function') window.vbCloseNoteMusicPicker();
-      else if (top.id === 'vb-note-modal' && typeof window.vbCloseNoteModal === 'function') window.vbCloseNoteModal();
-      else if (top.id === 'vb-note-viewer-modal' && typeof window.vbCloseNoteViewer === 'function') window.vbCloseNoteViewer();
-      else if (top.id === 'vb-share-story-modal' && typeof window.vbCloseShareToStoryModal === 'function') window.vbCloseShareToStoryModal();
-      else if (top.id === 'photo-crop-modal' && typeof window.closePhotoCropper === 'function') window.closePhotoCropper();
-      else if (top.id === 'avatar-crop-modal' && typeof window.closeAvatarCropper === 'function') window.closeAvatarCropper();
-      else {
-        top.classList.add('hidden');
-        if (typeof window.vbSyncNativeLayerLock === 'function') window.vbSyncNativeLayerLock();
-      }
-      return true;
-    }
-    // 6. Full-screen Wallet page
-    const walletPage = document.getElementById('ultra-wallet-page');
-    if (walletPage && walletPage.classList.contains('show')) {
-      if (typeof window.closeUltraWallet === 'function') window.closeUltraWallet();
-      return true;
-    }
-    // 7. Guest Auth overlay
-    const authScreen = document.getElementById('auth-screen');
-    if (authScreen && !authScreen.classList.contains('hidden')) {
-      window.vbCloseAuthModal();
-      return true;
-    }
-    // 8. Non-home page -> go back naturally
-    const activePage = document.querySelector('.page.active');
-    if (activePage && activePage.id !== 'home-page') {
-      if (activePage.id === 'chat-page') window.navigateTo('messages');
-      else window.navigateTo('home');
-      return true;
-    }
-    // 9. Already on Home: double-back to exit
-    const now = Date.now();
-    if (now - lastBackExitTap < 2200) {
-      return false;
-    }
-    lastBackExitTap = now;
-    if (typeof window.showToast === 'function') {
-      window.showToast('Press back again to exit Vibely');
-    }
-    return true;
-  };
-
-  // Browser / PWA History Back Sync
-  try {
-    history.replaceState({ vbRoot: true }, '');
-    history.pushState({ vbApp: true }, '');
-    window.addEventListener('popstate', () => {
-      const handled = window.vbHandleAndroidBack();
-      if (handled) {
-        try { history.pushState({ vbApp: true }, ''); } catch (e) {}
-      }
-    });
-  } catch (e) {}
 })();

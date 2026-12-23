@@ -1,7 +1,5 @@
 /* ==========================================
-   VIBELY — PLAY STORE EDITION (style.css)
-   Clean • Guest Mode Ready • Native Android 60FPS Feel
-   Virtual Coins Only (Zero Cash/Withdraw UI)
+   VIBELY V1.01 — COMPLETE OPTIMIZED STYLESHEET (style.css)
    ========================================== */
 *{margin:0;padding:0;box-sizing:border-box;font-family:'Poppins',sans-serif;-webkit-tap-highlight-color:transparent;}
 body{background:#fafafa;color:#1a1a2e;overflow-x:hidden;}
@@ -890,6 +888,9 @@ body{
   border:1px solid rgba(212,175,55,.22) !important;
   box-shadow:0 4px 18px rgba(153,101,21,.05) !important;
 }
+.uw-bottom-action{
+  background:linear-gradient(to top,rgba(250,246,236,1) 70%,rgba(250,246,236,0)) !important;
+}
 #vb-daily-bonus-card{
   background:linear-gradient(135deg,#ffffff,#fdf8e8) !important;
   border:1px solid rgba(212,175,55,.35) !important;
@@ -1456,6 +1457,10 @@ html, body{
 .uw-policy-item h5 { font-size: 14px; font-weight: 700; color: #1e293b; margin-bottom: 4px; }
 .uw-policy-item p { font-size: 13px; color: #64748b; line-height: 1.5; }
 
+/* Fixed Bottom Action Area */
+.uw-bottom-action { position: absolute; bottom: 0; left: 0; width: 100%; padding: 20px 24px; background: linear-gradient(to top, rgba(244,247,246,1) 70%, rgba(244,247,246,0)); z-index: 20; }
+.btn-ultra-withdraw { width: 100%; background: linear-gradient(135deg, #10b981, #059669); color: #fff; padding: 18px; border-radius: 20px; border: none; font-size: 17px; font-weight: 800; box-shadow: 0 10px 30px rgba(16,185,129,0.3); display: flex; justify-content: center; align-items: center; gap: 10px; cursor: pointer; transition: 0.2s; }
+.btn-ultra-withdraw:active { transform: scale(0.96); box-shadow: 0 5px 15px rgba(16,185,129,0.2); }
 
 /* Badges */
 .ver-badge { display: inline-flex; justify-content: center; align-items: center; width: 14px; height: 14px; border-radius: 50%; font-size: 8px; margin-left: 5px; vertical-align: middle; box-shadow: 0 2px 4px rgba(0,0,0,0.15); }
@@ -3091,7 +3096,7 @@ body.vb-dark-mode .vb-ol-cache-tag{background:rgba(16,185,129,0.2) !important;co
 
 /* =========================================================
    VIBELY V3 UPDATES — TEXT-ONLY SPLASH, REELS TOP TABS,
-   DISTINCT ADS, PROFILE LEVELS (1-5) & CREATOR RANKS & VIRTUAL COINS
+   DISTINCT ADS, PROFILE LEVELS (1-5) & LIVE WITHDRAWAL TRACKER
    ========================================================= */
 
 /* 1. Text-Only Kinetic Splash Animation (No Emblem/Logo) */
@@ -3523,7 +3528,7 @@ body.vb-dark-mode .vb-lvl-pts-num{color:#f6dc7a !important;}
 body.vb-dark-mode .vb-lvl-bar{background:#2d2417 !important;}
 body.vb-dark-mode .vb-lvl-diff-tag{background:#2e2310 !important;color:#f6dc7a !important;}
 
-/* 5. Virtual Coins Info Card & Creator Streak Summary (Play Store Compliant) */
+/* 5. Withdrawal Eligibility, 10% Fee Transparency & Live Withdrawal Tracking */
 .vb-wd-elig-card{
   background:#ffffff;
   border:1.5px solid rgba(212,175,55,.38);
@@ -3537,7 +3542,7 @@ body.vb-dark-mode .vb-lvl-diff-tag{background:#2e2310 !important;color:#f6dc7a !
   align-items:flex-start;
   justify-content:space-between;
   gap:10px;
-  margin-bottom:8px;
+  margin-bottom:10px;
 }
 .vb-wd-elig-title{font-size:14px;font-weight:800;color:#1c1710;display:flex;align-items:center;gap:6px;}
 .vb-wd-elig-sub{font-size:11.5px;color:#7d715c;margin-top:2px;line-height:1.4;}
@@ -3551,6 +3556,20 @@ body.vb-dark-mode .vb-lvl-diff-tag{background:#2e2310 !important;color:#f6dc7a !
 }
 .vb-wd-streak-badge.locked{background:#fef2f2;color:#dc2626;border:1px solid #fecaca;}
 .vb-wd-streak-badge.unlocked{background:#ecfdf5;color:#059669;border:1px solid #a7f3d0;}
+.vb-wd-streak-bar{
+  width:100%;
+  height:7px;
+  border-radius:999px;
+  background:#efe6cc;
+  overflow:hidden;
+  margin-bottom:10px;
+}
+.vb-wd-streak-fill{
+  height:100%;
+  border-radius:999px;
+  background:linear-gradient(90deg,#f59e0b,#d4af37,#10b981);
+  transition:width .35s ease;
+}
 .vb-wd-elig-meta{
   display:flex;
   justify-content:space-between;
@@ -3561,14 +3580,232 @@ body.vb-dark-mode .vb-lvl-diff-tag{background:#2e2310 !important;color:#f6dc7a !
   font-weight:700;
   color:#7a5610;
 }
-body.vb-dark-mode .vb-wd-elig-card{
+
+/* KYC Form Limit Pill & 10% Fee Transparency Card */
+.vb-wd-limit-pill{
+  padding:9px 12px;
+  border-radius:12px;
+  background:#fdf7e3;
+  border:1px solid rgba(212,175,55,.45);
+  color:#6e4b0a;
+  font-size:12px;
+  font-weight:700;
+  margin-bottom:14px;
+  line-height:1.45;
+}
+.vb-wd-fee-card{
+  background:#fffaf0;
+  border:1.5px solid rgba(212,175,55,.42);
+  border-radius:14px;
+  padding:12px 13px;
+  margin-bottom:16px;
+}
+.vb-wd-fee-notice{
+  display:flex;
+  align-items:flex-start;
+  gap:8px;
+  font-size:11.5px;
+  line-height:1.48;
+  color:#784f08;
+  padding-bottom:9px;
+  margin-bottom:9px;
+  border-bottom:1px dashed rgba(212,175,55,.4);
+}
+.vb-wd-fee-notice i{color:#d97706;margin-top:2px;flex-shrink:0;}
+.vb-wd-fee-row{
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  font-size:12.5px;
+  color:#475569;
+  margin-bottom:5px;
+}
+.vb-wd-fee-row.fee{color:#dc2626;}
+.vb-wd-fee-row.net{
+  margin-top:6px;
+  margin-bottom:0;
+  padding-top:7px;
+  border-top:1px solid rgba(212,175,55,.32);
+  font-size:14px;
+  font-weight:800;
+  color:#059669;
+}
+
+/* Live Withdrawal Tracking Stepper Cards */
+.vb-live-pulse-dot{
+  display:inline-block;
+  width:9px;
+  height:9px;
+  border-radius:50%;
+  background:#10b981;
+  box-shadow:0 0 0 0 rgba(16,185,129,.7);
+  animation:vbLivePulse 1.6s infinite;
+}
+@keyframes vbLivePulse{
+  0%{box-shadow:0 0 0 0 rgba(16,185,129,.7);}
+  70%{box-shadow:0 0 0 9px rgba(16,185,129,0);}
+  100%{box-shadow:0 0 0 0 rgba(16,185,129,0);}
+}
+.vb-wd-track-card{
+  background:#ffffff;
+  border:1.5px solid rgba(212,175,55,.42);
+  border-radius:20px;
+  padding:16px;
+  margin-bottom:14px;
+  box-shadow:0 8px 24px rgba(15,23,42,.06);
+}
+.vb-wd-track-card.status-paid{border-color:#86efac;background:linear-gradient(180deg,#ffffff,#f0fdf4);}
+.vb-wd-track-card.status-processing{border-color:#93c5fd;background:linear-gradient(180deg,#ffffff,#eff6ff);}
+.vb-wd-track-card.status-pending{border-color:#fcd34d;background:linear-gradient(180deg,#ffffff,#fffbeb);}
+.vb-wd-track-card.status-rejected{border-color:#fca5a5;background:linear-gradient(180deg,#ffffff,#fef2f2);}
+
+.vb-wd-track-head{
+  display:flex;
+  justify-content:space-between;
+  align-items:flex-start;
+  gap:10px;
+  margin-bottom:12px;
+}
+.vb-wd-track-amt{
+  font-size:20px;
+  font-weight:900;
+  color:#0f172a;
+  line-height:1.15;
+}
+.vb-wd-track-sub{
+  font-size:11.5px;
+  color:#64748b;
+  margin-top:3px;
+  font-weight:600;
+}
+.vb-wd-status-chip{
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+  padding:5px 11px;
+  border-radius:999px;
+  font-size:11px;
+  font-weight:800;
+  white-space:nowrap;
+  flex-shrink:0;
+}
+.vb-wd-status-chip.pending{background:#fef3c7;color:#b45309;}
+.vb-wd-status-chip.processing{background:#dbeafe;color:#1d4ed8;}
+.vb-wd-status-chip.paid{background:#dcfce7;color:#15803d;}
+.vb-wd-status-chip.rejected{background:#fee2e2;color:#b91c1c;}
+
+/* 3-Step Horizontal Timeline Stepper */
+.vb-wd-stepper{
+  display:flex;
+  align-items:flex-start;
+  justify-content:space-between;
+  position:relative;
+  margin:14px 4px 12px;
+}
+.vb-wd-stepper::before{
+  content:'';
+  position:absolute;
+  top:14px;
+  left:16%;
+  right:16%;
+  height:3px;
+  background:#e2e8f0;
+  z-index:0;
+}
+.vb-wd-step{
+  position:relative;
+  z-index:1;
+  flex:1;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  text-align:center;
+  gap:5px;
+}
+.vb-wd-step-circle{
+  width:30px;
+  height:30px;
+  border-radius:50%;
+  background:#e2e8f0;
+  color:#64748b;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  font-size:12px;
+  font-weight:800;
+  border:2px solid #fff;
+  box-shadow:0 2px 6px rgba(0,0,0,.08);
+}
+.vb-wd-step.done .vb-wd-step-circle{
+  background:linear-gradient(135deg,#10b981,#059669);
+  color:#fff;
+}
+.vb-wd-step.current .vb-wd-step-circle{
+  background:linear-gradient(135deg,#f59e0b,#d97706);
+  color:#fff;
+  box-shadow:0 0 0 4px rgba(245,158,11,.25);
+}
+.vb-wd-step.current.is-proc .vb-wd-step-circle{
+  background:linear-gradient(135deg,#3b82f6,#1d4ed8);
+  box-shadow:0 0 0 4px rgba(59,130,246,.25);
+}
+.vb-wd-step-lbl{font-size:10.5px;font-weight:700;color:#64748b;}
+.vb-wd-step.done .vb-wd-step-lbl{color:#059669;}
+.vb-wd-step.current .vb-wd-step-lbl{color:#0f172a;}
+
+.vb-wd-track-grid{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:8px;
+  background:rgba(15,23,42,.03);
+  border-radius:12px;
+  padding:10px 12px;
+  font-size:11.5px;
+}
+.vb-wd-track-grid div span{display:block;font-size:10px;color:#64748b;font-weight:600;}
+.vb-wd-track-grid div strong{color:#0f172a;font-weight:700;word-break:break-all;}
+
+.vb-wd-rejected-note{
+  margin-top:8px;
+  padding:9px 11px;
+  border-radius:10px;
+  background:#fee2e2;
+  color:#991b1b;
+  font-size:11.5px;
+  font-weight:600;
+  display:flex;
+  align-items:center;
+  gap:7px;
+}
+.btn-ultra-withdraw.is-locked{
+  background:linear-gradient(135deg,#475569,#334155) !important;
+  box-shadow:0 8px 20px rgba(51,65,85,.25) !important;
+}
+
+/* Dark Mode for Withdrawal Cards */
+body.vb-dark-mode .vb-wd-elig-card,
+body.vb-dark-mode .vb-wd-track-card{
   background:#19130b !important;
   border-color:rgba(212,175,55,.32) !important;
 }
-body.vb-dark-mode .vb-wd-elig-title{color:#f5ebd6 !important;}
-body.vb-dark-mode .vb-wd-elig-sub{color:#c9bba0 !important;}
+body.vb-dark-mode .vb-wd-elig-title,
+body.vb-dark-mode .vb-wd-track-amt,
+body.vb-dark-mode .vb-wd-track-grid div strong,
+body.vb-dark-mode .vb-wd-step.current .vb-wd-step-lbl{color:#f5ebd6 !important;}
+body.vb-dark-mode .vb-wd-elig-sub,
+body.vb-dark-mode .vb-wd-track-sub,
+body.vb-dark-mode .vb-wd-track-grid div span{color:#c9bba0 !important;}
 body.vb-dark-mode .vb-wd-elig-meta{color:#f6dc7a !important;}
-
+body.vb-dark-mode .vb-wd-streak-bar{background:#2d2417 !important;}
+body.vb-dark-mode .vb-wd-limit-pill,
+body.vb-dark-mode .vb-wd-fee-card{
+  background:#221a0e !important;
+  border-color:rgba(212,175,55,.38) !important;
+  color:#f5ebd6 !important;
+}
+body.vb-dark-mode .vb-wd-fee-notice{color:#f6dc7a !important;}
+body.vb-dark-mode .vb-wd-fee-row{color:#e2d6bc !important;}
+body.vb-dark-mode .vb-wd-track-grid{background:rgba(255,255,255,.04) !important;}
 /* =========================================================
    VIBELY V4 FINAL UPGRADE — FULLSCREEN UPLOAD STUDIO,
    COMPACT 4-TAB WALLET, DAILY EXTRA REWARDS & SMOOTH REELS
@@ -4011,8 +4248,8 @@ body.vb-dark-mode .vb-carryover-row{background:rgba(0,0,0,.35) !important;color:
 #ultra-wallet-page .uw-header{
   padding-top:calc(env(safe-area-inset-top, 0px) + 14px) !important;
 }
-#ultra-wallet-page .uw-body{
-  padding-bottom:calc(36px + env(safe-area-inset-bottom, 0px)) !important;
+#ultra-wallet-page .uw-bottom-action{
+  padding-bottom:calc(env(safe-area-inset-bottom, 0px) + 16px) !important;
 }
 
 /* 2. Active state for Wallet Rules (#pill-about) info button */
@@ -4074,6 +4311,7 @@ body.vb-dark-mode .pro-msg{
 }
 body.vb-dark-mode .pro-msg h3,
 body.vb-dark-mode .pro-btns button#pro-no,
+body.vb-dark-mode #withdraw-success-modal h3,
 body.vb-dark-mode .veri-title,
 body.vb-dark-mode .uw-policy-title,
 body.vb-dark-mode .uw-policy-item h5{
@@ -4083,7 +4321,9 @@ body.vb-dark-mode .legal-content,
 body.vb-dark-mode .legal-content p,
 body.vb-dark-mode .legal-content li,
 body.vb-dark-mode .uw-policy-item p,
-body.vb-dark-mode .veri-perks li{
+body.vb-dark-mode .veri-perks li,
+body.vb-dark-mode #withdraw-success-modal p,
+body.vb-dark-mode #vb-withdraw-amount-hint{
   color:#d2c5ab !important;
 }
 body.vb-dark-mode .veri-card,
@@ -4108,6 +4348,9 @@ body.vb-dark-mode .uw-tabs-pills{
 body.vb-dark-mode .uw-close-btn{
   background:#241c10 !important;
   color:#f6dc7a !important;
+}
+body.vb-dark-mode .uw-bottom-action{
+  background:linear-gradient(to top, rgba(14,11,7,1) 70%, rgba(14,11,7,0)) !important;
 }
 body.vb-dark-mode .edit-field label{
   color:#d8be74 !important;
@@ -4716,165 +4959,3 @@ body.vb-dark-mode .vb-nv-like-btn.liked{
 }
 body.vb-dark-mode .vb-nv-like-count,
 body.vb-dark-mode .vb-nv-likers-txt{color:#c9bba0;}
-
-/* =========================================================
-   VIBELY PLAY STORE & NATIVE ANDROID APP POLISH
-   - Guest Mode Auth Overlay (Close + Continue as Guest + Policy Link)
-   - Native App Chrome (No accidental text selection, hidden scrollbars)
-   - Tactile Active Press Feedback & Safe-Area Edge-to-Edge Polish
-   - Defensive Play Store Guard (No Cash/Withdraw UI)
-   ========================================================= */
-
-/* Defensive hide for any legacy withdrawal elements */
-#uw-withdraw-box,
-#withdraw-kyc-modal,
-#withdraw-success-modal,
-#vb-live-withdraw-tracker,
-#vb-history-withdrawals-container{
-  display:none !important;
-}
-
-/* Native Android WebView App Feel: prevent accidental highlight on UI controls */
-body,
-.top-bar,
-.bottom-nav,
-.nav-item,
-.action-btn,
-.modal-option-btn,
-.story-item,
-.reel-actions,
-.reel-action-btn,
-.vb-top-icon-btn,
-.uw-pill,
-.uw-header,
-.vb-chip,
-.vb-reels-tab,
-.vb-reels-offline-tab,
-button{
-  user-select:none;
-  -webkit-user-select:none;
-  -webkit-touch-callout:none;
-}
-
-/* Keep selectable text where users expect it */
-input,
-textarea,
-.post-caption,
-.bio-text,
-.chat-bubble,
-.legal-content,
-.vb-ig-comment-text{
-  user-select:text;
-  -webkit-user-select:text;
-}
-
-/* Hide desktop scrollbars on mobile WebView for pure native appearance */
-.page::-webkit-scrollbar,
-.uw-body::-webkit-scrollbar,
-.modal-content::-webkit-scrollbar,
-.chat-messages-area::-webkit-scrollbar,
-.legal-content::-webkit-scrollbar{
-  width:0;
-  height:0;
-  display:none;
-}
-.page,
-.uw-body,
-.modal-content,
-.chat-messages-area,
-.legal-content{
-  scrollbar-width:none;
-}
-
-/* Guest-Friendly Auth Screen Overlay */
-#auth-screen{
-  z-index:2147482950 !important;
-  padding:calc(env(safe-area-inset-top, 0px) + 20px) 20px calc(env(safe-area-inset-bottom, 0px) + 20px) !important;
-}
-#auth-screen .auth-box{
-  position:relative;
-  animation:vbAuthPop .24s cubic-bezier(.22,1,.36,1);
-}
-@keyframes vbAuthPop{
-  from{opacity:0;transform:translate3d(0,18px,0) scale(.96);}
-  to{opacity:1;transform:translate3d(0,0,0) scale(1);}
-}
-.vb-auth-close-btn{
-  position:absolute;
-  top:14px;
-  right:14px;
-  width:34px;
-  height:34px;
-  border-radius:50%;
-  border:1px solid rgba(212,175,55,.42);
-  background:#fdf7e3;
-  color:#5c4412;
-  font-size:15px;
-  display:flex;
-  align-items:center;
-  justify-content:center;
-  cursor:pointer;
-  transition:transform .14s ease, background .18s ease;
-}
-.vb-auth-close-btn:active{transform:scale(.9);}
-.vb-auth-guest-btn{
-  margin-top:12px;
-  width:100%;
-  padding:11px 14px;
-  border-radius:12px;
-  border:1.5px solid rgba(212,175,55,.45);
-  background:rgba(212,175,55,.08);
-  color:#7a5610;
-  font-size:13px;
-  font-weight:700;
-  cursor:pointer;
-  transition:transform .14s ease, background .18s ease;
-}
-.vb-auth-guest-btn:active{
-  transform:scale(.97);
-  background:rgba(212,175,55,.16);
-}
-.auth-legal{
-  margin-top:14px !important;
-  font-size:11.5px !important;
-  color:#7d715c !important;
-  line-height:1.55 !important;
-}
-.auth-legal a{
-  color:#996515 !important;
-  text-decoration:underline !important;
-  font-weight:700 !important;
-}
-
-/* Native Tactile Touch Transitions */
-.nav-item{
-  transition:transform .14s cubic-bezier(.22,1,.36,1), color .16s ease !important;
-}
-.nav-item:active{
-  transform:scale(.86) !important;
-}
-.bottom-nav{
-  box-shadow:0 -4px 20px rgba(28,23,16,.06) !important;
-}
-body.vb-dark-mode .vb-auth-close-btn{
-  background:#241c10;
-  color:#f6dc7a;
-  border-color:rgba(246,220,122,.4);
-}
-body.vb-dark-mode .vb-auth-guest-btn{
-  background:rgba(246,220,122,.1);
-  color:#f6dc7a;
-  border-color:rgba(246,220,122,.4);
-}
-body.vb-dark-mode .auth-box{
-  background:linear-gradient(180deg,#1c150c 0%,#120e08 100%) !important;
-  border-color:rgba(212,175,55,.45) !important;
-}
-body.vb-dark-mode #auth-subtitle,
-body.vb-dark-mode .toggle-auth,
-body.vb-dark-mode .auth-legal{
-  color:#c9bba0 !important;
-}
-body.vb-dark-mode .auth-legal a{
-  color:#f6dc7a !important;
-}

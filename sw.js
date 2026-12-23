@@ -1,11 +1,5 @@
 // =========================================================
 // VIBELY V1.02 SERVICE WORKER (sw.js — Shell Cache v7 + Zero-Lag Video Range)
-// - Network-First App Shell (index.html, style.css, app.js, vb-milestone-fix.js) with 7s timeout
-// - In-Memory LRU Blob Cache (max 3 active videos) for <1ms HTTP 206 Range slicing
-// - 1 MB Range Chunk Cap for smooth Android WebView playback & low RAM pressure
-// - Protected Offline Videos cache (vibely-offline-videos-v1) — never evicted
-// - Auto-Cached Streaming Videos (vibely-video-cache-v1)
-// - Bounded Image/Avatar Cache (max 180 items) + Clean APK/API Bypass
 // =========================================================
 
 const SHELL_CACHE = 'vibely-shell-v7';
@@ -30,12 +24,11 @@ const APP_SHELL = [
   './vb-milestone-fix.js'
 ];
 
-const MAX_SW_AUTOCACHE_BYTES = 14 * 1024 * 1024; // 14 MB safety limit per auto-cached video
-const MAX_MEDIA_CACHE_ITEMS = 180;               // Cap cached images/avatars to save phone storage
-const SHELL_NET_TIMEOUT_MS = 7000;               // Fast fallback on stalled mobile networks
-const MAX_RANGE_CHUNK_BYTES = 1048576;           // 1 MB max per 206 chunk for lag-free WebView streaming
+const MAX_SW_AUTOCACHE_BYTES = 14 * 1024 * 1024;
+const MAX_MEDIA_CACHE_ITEMS = 180;
+const SHELL_NET_TIMEOUT_MS = 7000;
+const MAX_RANGE_CHUNK_BYTES = 1048576;
 
-// In-memory LRU cache (max 3 active videos) so HTTP 206 Range chunks slice in <1ms without disk thrashing
 const activeVideoBlobLRU = new Map();
 function getLRUBlob(key) {
   if (!activeVideoBlobLRU.has(key)) return null;
@@ -77,8 +70,6 @@ function isBypassRequest(urlObj, request) {
   if (!urlObj.protocol.startsWith('http')) return true;
   const h = urlObj.hostname;
   const p = urlObj.pathname;
-
-  // Never intercept service worker script itself, APK downloads, Firebase APIs, uploads, or ad SDK endpoints
   if (
     /\/sw\.js$/i.test(p) ||
     /\.apk(\?|$)/i.test(p) ||
@@ -126,27 +117,11 @@ function fetchWithTimeout(request, timeoutMs) {
   return new Promise((resolve, reject) => {
     let settled = false;
     const timer = setTimeout(() => {
-      if (!settled) {
-        settled = true;
-        reject(new Error('NETWORK_TIMEOUT'));
-      }
+      if (!settled) { settled = true; reject(new Error('NETWORK_TIMEOUT')); }
     }, timeoutMs);
-
     fetch(request)
-      .then((res) => {
-        if (!settled) {
-          settled = true;
-          clearTimeout(timer);
-          resolve(res);
-        }
-      })
-      .catch((err) => {
-        if (!settled) {
-          settled = true;
-          clearTimeout(timer);
-          reject(err);
-        }
-      });
+      .then((res) => { if (!settled) { settled = true; clearTimeout(timer); resolve(res); } })
+      .catch((err) => { if (!settled) { settled = true; clearTimeout(timer); reject(err); } });
   });
 }
 
@@ -155,9 +130,7 @@ async function trimCache(cache, maxItems) {
     const keys = await cache.keys();
     if (keys.length <= maxItems) return;
     const excess = keys.length - maxItems;
-    for (let i = 0; i < excess; i++) {
-      await cache.delete(keys[i]);
-    }
+    for (let i = 0; i < excess; i++) await cache.delete(keys[i]);
   } catch (e) {}
 }
 
@@ -194,13 +167,9 @@ async function buildRangeResponse(cacheKey, cleanUrl, cachedResponse, rangeHeade
   }
 
   if (isNaN(start) || isNaN(end) || start >= total || start > end || total === 0) {
-    return new Response(null, {
-      status: 416,
-      headers: { 'Content-Range': `bytes */${total}` }
-    });
+    return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${total}` } });
   }
 
-  // Cap single range chunk to 1 MB for instant mobile playback & low RAM pressure
   end = Math.min(end, total - 1, start + MAX_RANGE_CHUNK_BYTES - 1);
   const sliced = blob.slice(start, end + 1, contentType);
   return new Response(sliced, {
@@ -221,7 +190,6 @@ async function handleVideoFetch(request) {
   const cleanUrl = stripHash(request.url);
   const rangeHeader = request.headers.get('Range');
 
-  // 1. User-saved offline videos (highest priority, never evicted)
   try {
     const offCache = await caches.open(VIDEO_OFFLINE_CACHE);
     const offHit = (await offCache.match(cleanUrl)) || (await offCache.match(request.url));
@@ -231,7 +199,6 @@ async function handleVideoFetch(request) {
     }
   } catch (e) {}
 
-  // 2. Auto-cached streaming videos (instant local playback via RAM LRU)
   try {
     const autoCache = await caches.open(VIDEO_AUTO_CACHE);
     const autoHit = (await autoCache.match(cleanUrl)) || (await autoCache.match(request.url));
@@ -241,32 +208,19 @@ async function handleVideoFetch(request) {
     }
   } catch (e) {}
 
-  // 3. Cache miss -> stream straight from network (do NOT stall range requests!)
   const netRes = await fetch(request);
-
-  // If this was a full 200 non-range response, silently cache a copy for next time
-  if (
-    !rangeHeader &&
-    netRes &&
-    netRes.ok &&
-    netRes.status === 200 &&
-    netRes.type !== 'opaque'
-  ) {
+  if (!rangeHeader && netRes && netRes.ok && netRes.status === 200 && netRes.type !== 'opaque') {
     const len = parseInt(netRes.headers.get('Content-Length') || '0', 10);
     if (!len || len <= MAX_SW_AUTOCACHE_BYTES) {
       const clone = netRes.clone();
-      caches.open(VIDEO_AUTO_CACHE)
-        .then(cache => cache.put(cleanUrl, clone))
-        .catch(() => {});
+      caches.open(VIDEO_AUTO_CACHE).then(cache => cache.put(cleanUrl, clone)).catch(() => {});
     }
   }
   return netRes;
 }
 
 self.addEventListener('message', (event) => {
-  if (event.data && event.data.type === 'SKIP_WAITING') {
-    self.skipWaiting();
-  }
+  if (event.data && event.data.type === 'SKIP_WAITING') self.skipWaiting();
 });
 
 self.addEventListener('install', (event) => {
@@ -280,38 +234,25 @@ self.addEventListener('install', (event) => {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then(keys =>
-      Promise.all(
-        keys
-          .filter(k => !KEEP_CACHES.has(k))
-          .map(k => caches.delete(k))
-      )
-    ).then(() => self.clients.claim())
+    caches.keys()
+      .then(keys => Promise.all(keys.filter(k => !KEEP_CACHES.has(k)).map(k => caches.delete(k))))
+      .then(() => self.clients.claim())
   );
 });
 
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   let urlObj;
-  try {
-    urlObj = new URL(req.url);
-  } catch (e) {
-    return;
-  }
-
+  try { urlObj = new URL(req.url); } catch (e) { return; }
   if (isBypassRequest(urlObj, req)) return;
 
-  // A. Videos & Media Streams (Telegram Cloudflare Worker & Cloudinary)
   if (isVideoRequest(urlObj, req)) {
     event.respondWith(
-      handleVideoFetch(req).catch(() =>
-        new Response('Video unavailable offline', { status: 503, statusText: 'Offline' })
-      )
+      handleVideoFetch(req).catch(() => new Response('Video unavailable offline', { status: 503, statusText: 'Offline' }))
     );
     return;
   }
 
-  // B. Same-origin app shell (index.html, style.css, app.js, vb-milestone-fix.js) -> Network-First (7s timeout) + Offline Cache fallback
   if (urlObj.origin === self.location.origin) {
     event.respondWith(
       fetchWithTimeout(req, SHELL_NET_TIMEOUT_MS)
@@ -325,24 +266,19 @@ self.addEventListener('fetch', (event) => {
         })
         .catch(async () => {
           const shell = await caches.open(SHELL_CACHE);
-          const hit =
-            (await shell.match(req, { ignoreSearch: true })) ||
-            (await shell.match('./index.html', { ignoreSearch: true }));
+          const hit = (await shell.match(req, { ignoreSearch: true })) || (await shell.match('./index.html', { ignoreSearch: true }));
           return hit || new Response('Offline', { status: 503 });
         })
     );
     return;
   }
 
-  // C. Firebase ESM SDKs & Fonts/Icons -> Stale-While-Revalidate (so app can boot in Airplane Mode!)
   if (isVendorAsset(urlObj)) {
     event.respondWith(
       caches.open(VENDOR_CACHE).then(async cache => {
         const cached = await cache.match(req);
         const networkPromise = fetch(req).then(res => {
-          if (res && (res.ok || res.type === 'opaque')) {
-            cache.put(req, res.clone()).catch(() => {});
-          }
+          if (res && (res.ok || res.type === 'opaque')) cache.put(req, res.clone()).catch(() => {});
           return res;
         }).catch(() => null);
         return cached || (await networkPromise) || new Response('', { status: 503 });
@@ -351,7 +287,6 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // D. Images / Avatars / Thumbnails -> Cache-First with bounded storage cap
   if (req.destination === 'image' || /res\.cloudinary\.com\/.+\/image\/upload\//i.test(urlObj.href)) {
     event.respondWith(
       caches.open(MEDIA_CACHE).then(async cache => {
@@ -360,9 +295,7 @@ self.addEventListener('fetch', (event) => {
         try {
           const res = await fetch(req);
           if (res && (res.ok || res.type === 'opaque')) {
-            cache.put(req, res.clone())
-              .then(() => trimCache(cache, MAX_MEDIA_CACHE_ITEMS))
-              .catch(() => {});
+            cache.put(req, res.clone()).then(() => trimCache(cache, MAX_MEDIA_CACHE_ITEMS)).catch(() => {});
           }
           return res;
         } catch (e) {
