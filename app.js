@@ -3039,7 +3039,7 @@ async function handleReelPublish(){
   (async () => {
     try{
       let compReelFile = file;
-      if(file.size > 1.5 * 1024 * 1024){
+      if(file.size > MAX_REEL_BYTES){
         const targetBps = file.size > MAX_REEL_BYTES ? 480000 : 650000;
         job.setProgress(2, 'Compressing Reel...', 'You can keep using the app');
         compReelFile = await compressVideo(file, (pct)=>{

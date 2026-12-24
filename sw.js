@@ -1,18 +1,16 @@
 // =========================================================
-// VIBELY V1.02 SERVICE WORKER (sw.js — Shell Cache v7 + Zero-Lag Video Range)
+// VIBELY V1.03 SERVICE WORKER (sw.js — Shell Cache v9 + Native Video Streaming)
 // =========================================================
 
-const SHELL_CACHE = 'vibely-shell-v8';
+const SHELL_CACHE = 'vibely-shell-v9';
 const VENDOR_CACHE = 'vibely-vendor-v1';
 const MEDIA_CACHE = 'vibely-media-cache-v1';
-const VIDEO_AUTO_CACHE = 'vibely-video-cache-v1';
 const VIDEO_OFFLINE_CACHE = 'vibely-offline-videos-v1';
 
 const KEEP_CACHES = new Set([
   SHELL_CACHE,
   VENDOR_CACHE,
   MEDIA_CACHE,
-  VIDEO_AUTO_CACHE,
   VIDEO_OFFLINE_CACHE
 ]);
 
@@ -24,10 +22,9 @@ const APP_SHELL = [
   './vb-milestone-fix.js'
 ];
 
-const MAX_SW_AUTOCACHE_BYTES = 14 * 1024 * 1024;
-const MAX_MEDIA_CACHE_ITEMS = 180;
+const MAX_MEDIA_CACHE_ITEMS = 140;
 const SHELL_NET_TIMEOUT_MS = 7000;
-const MAX_RANGE_CHUNK_BYTES = 1048576;
+const MAX_RANGE_CHUNK_BYTES = 262144; // 256 KB (লো-র‍্যাম ফ্রেন্ডলি)
 
 const activeVideoBlobLRU = new Map();
 function getLRUBlob(key) {
@@ -40,7 +37,7 @@ function getLRUBlob(key) {
 function setLRUBlob(key, blob, contentType) {
   if (activeVideoBlobLRU.has(key)) activeVideoBlobLRU.delete(key);
   activeVideoBlobLRU.set(key, { blob, contentType });
-  while (activeVideoBlobLRU.size > 3) {
+  while (activeVideoBlobLRU.size > 1) {
     const oldest = activeVideoBlobLRU.keys().next().value;
     activeVideoBlobLRU.delete(oldest);
   }
@@ -186,6 +183,7 @@ async function buildRangeResponse(cacheKey, cleanUrl, cachedResponse, rangeHeade
   });
 }
 
+// শুধুমাত্র ইউজারের সেভ করা অফলাইন ভিডিও ক্যাশ থেকে চলবে; বাকি অনলাইন ভিডিও সরাসরি নেটিভ স্ট্রিম হবে
 async function handleVideoFetch(request) {
   const cleanUrl = stripHash(request.url);
   const rangeHeader = request.headers.get('Range');
@@ -199,24 +197,7 @@ async function handleVideoFetch(request) {
     }
   } catch (e) {}
 
-  try {
-    const autoCache = await caches.open(VIDEO_AUTO_CACHE);
-    const autoHit = (await autoCache.match(cleanUrl)) || (await autoCache.match(request.url));
-    if (autoHit) {
-      if (rangeHeader) return await buildRangeResponse('auto:' + cleanUrl, cleanUrl, autoHit, rangeHeader, 'auto-cache');
-      return autoHit;
-    }
-  } catch (e) {}
-
-  const netRes = await fetch(request);
-  if (!rangeHeader && netRes && netRes.ok && netRes.status === 200 && netRes.type !== 'opaque') {
-    const len = parseInt(netRes.headers.get('Content-Length') || '0', 10);
-    if (!len || len <= MAX_SW_AUTOCACHE_BYTES) {
-      const clone = netRes.clone();
-      caches.open(VIDEO_AUTO_CACHE).then(cache => cache.put(cleanUrl, clone)).catch(() => {});
-    }
-  }
-  return netRes;
+  return fetch(request);
 }
 
 self.addEventListener('message', (event) => {

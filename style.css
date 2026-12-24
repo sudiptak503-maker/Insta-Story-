@@ -4959,3 +4959,52 @@ body.vb-dark-mode .vb-nv-like-btn.liked{
 }
 body.vb-dark-mode .vb-nv-like-count,
 body.vb-dark-mode .vb-nv-likers-txt{color:#c9bba0;}
+/* =========================================================
+   VIBELY SMOOTH VIDEO & GPU PERFORMANCE OVERRIDE
+   ========================================================= */
+
+/* ভিডিও সারফেস রিসেট হওয়া বন্ধ করা */
+video.post-media,
+.home-reel-video,
+.reel-video {
+  content-visibility: visible !important;
+}
+
+/* অপ্রয়োজনীয় GPU লেয়ার ও মেমোরি চাপ কমানো */
+.page,
+.top-bar,
+.bottom-nav,
+.post-card,
+.reel-item,
+.post-media,
+.home-reel-video {
+  transform: none !important;
+  -webkit-transform: none !important;
+  will-change: auto !important;
+}
+.reel-item {
+  contain: layout style !important;
+}
+
+/* ভারী কন্টিনিউয়াস রিপেইন্ট অ্যানিমেশন বন্ধ করা */
+.story-ring.has-story,
+.feed-story-ring.has-story {
+  animation: none !important;
+  box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.35) !important;
+}
+.top-bar h2,
+.auth-box h2,
+.upload-btn-nav {
+  animation: none !important;
+  background-size: 100% 100% !important;
+}
+.vb-reel-shimmer {
+  display: none !important;
+}
+
+/* রিলস চলাকালীন ব্যাকগ্রাউন্ড অ্যানিমেশন পজ রাখা */
+body.vb-reels-active .widget-icon,
+body.vb-reels-active .vb-online-pulse,
+body.vb-reels-active .vb-mission-ready-dot {
+  animation: none !important;
+}

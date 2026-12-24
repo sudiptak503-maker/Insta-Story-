@@ -1449,5 +1449,143 @@
 <script type="module" src="app.js" onerror="var o=document.getElementById('offline-screen');if(o)o.classList.add('show');"></script>
 <script type="module" src="vb-milestone-fix.js"></script>
 </body>
+  <!-- VIBELY ZERO-LAG VIDEO OVERRIDE PATCH -->
+<script type="module">
+(function initVibelySmoothVideoPatch() {
+  const unloadVideo = (v) => {
+    if (!v) return;
+    if (v._vbCacheWarmTimer) {
+      clearTimeout(v._vbCacheWarmTimer);
+      v._vbCacheWarmTimer = null;
+    }
+    const curSrc = v.getAttribute('src');
+    if (curSrc && !curSrc.startsWith('blob:') && !v.dataset.streamSrc) {
+      v.dataset.streamSrc = curSrc;
+    }
+    try { v.pause(); } catch (e) {}
+    if (curSrc) {
+      v.removeAttribute('src');
+      try { v.load(); } catch (e) {}
+    }
+  };
+
+  // ১. ব্যাকগ্রাউন্ডে একসাথে ৩-৪টি ভিডিও ডাউনলোড ও প্রি-ফেচ বন্ধ করা (অফলাইন সেভ ঠিক থাকবে)
+  let cachePatched = false;
+  function patchVideoCache() {
+    if (cachePatched || !window.vbVideoCache) return;
+    cachePatched = true;
+    const origAttach = typeof window.vbVideoCache.attachAndPlay === 'function'
+      ? window.vbVideoCache.attachAndPlay.bind(window.vbVideoCache)
+      : null;
+
+    window.vbVideoCache.warmCacheBackground = () => Promise.resolve();
+    window.vbVideoCache.prefetchSequence = () => Promise.resolve();
+
+    if (origAttach) {
+      window.vbVideoCache.attachAndPlay = (videoEl, rawUrl, opts = {}) => {
+        if (!videoEl) return Promise.resolve();
+        if (rawUrl && !videoEl.dataset.streamSrc) videoEl.dataset.streamSrc = rawUrl;
+        const hadSrc = !!videoEl.getAttribute('src');
+        const safeOpts = Object.assign({}, opts, { autoCacheDelayMs: 999999999 });
+        const res = origAttach(videoEl, rawUrl, safeOpts);
+        if (!hadSrc && rawUrl) {
+          Promise.resolve(res).finally(() => {
+            if (videoEl.isConnected && !videoEl.getAttribute('src')) {
+              videoEl.src = rawUrl;
+              videoEl.play().catch(() => {});
+            }
+          });
+        }
+        return res;
+      };
+    }
+  }
+  patchVideoCache();
+  setTimeout(patchVideoCache, 400);
+  setTimeout(patchVideoCache, 1500);
+
+  // ২. রিলস স্ক্রল করার সময় স্ক্রিনের বাইরের ভিডিও আনলোড করা (হার্ডওয়্যার ডিকোডার ফ্রি রাখা)
+  function cleanupOffscreenReels(activeEl = null) {
+    const cont = document.getElementById('reels-feed-container');
+    if (!cont) return;
+    const items = Array.from(cont.querySelectorAll('.reel-item'));
+    if (!items.length) return;
+
+    let activeIdx = activeEl ? items.indexOf(activeEl) : -1;
+    if (activeIdx < 0) {
+      let bestDist = Infinity;
+      items.forEach((item, idx) => {
+        const dist = Math.abs(item.getBoundingClientRect().top);
+        if (dist < bestDist) { bestDist = dist; activeIdx = idx; }
+      });
+    }
+
+    items.forEach((item, idx) => {
+      const v = item.querySelector('video.reel-video');
+      if (!v) return;
+      if (Math.abs(idx - activeIdx) > 1) {
+        unloadVideo(v);
+      } else if (idx === activeIdx && !v.getAttribute('src') && v.dataset.streamSrc && !window.vbVideoCache) {
+        v.src = v.dataset.streamSrc;
+        v.play().catch(() => {});
+      }
+    });
+  }
+
+  const reelsCont = document.getElementById('reels-feed-container');
+  if (reelsCont) {
+    let reelScrollTimer = null;
+    reelsCont.addEventListener('scroll', () => {
+      clearTimeout(reelScrollTimer);
+      reelScrollTimer = setTimeout(() => cleanupOffscreenReels(), 180);
+    }, { passive: true });
+
+    reelsCont.addEventListener('play', (e) => {
+      const item = e.target?.closest?.('.reel-item');
+      if (item) cleanupOffscreenReels(item);
+    }, true);
+  }
+
+  // ৩. হোম ফিডের স্ক্রিনের বাইরের ভিডিও আনলোড করা
+  const homePage = document.getElementById('home-page');
+  if (homePage) {
+    let homeScrollTimer = null;
+    homePage.addEventListener('scroll', () => {
+      clearTimeout(homeScrollTimer);
+      homeScrollTimer = setTimeout(() => {
+        const vh = window.innerHeight || 800;
+        homePage.querySelectorAll('video.post-media, video.home-reel-video').forEach((v) => {
+          const r = v.getBoundingClientRect();
+          if (r.bottom < -vh * 1.2 || r.top > vh * 2.2) {
+            unloadVideo(v);
+          }
+        });
+      }, 240);
+    }, { passive: true });
+  }
+
+  // ৪. পেজ বদলানোর সময় লুকানো গ্রিড ও রিলস ডিকোডার ফ্রি করা
+  function unloadHiddenDecoders(targetPage) {
+    if (targetPage !== 'reels') {
+      document.querySelectorAll('#reels-feed-container video.reel-video').forEach(unloadVideo);
+    }
+    if (targetPage === 'reels' || targetPage === 'home') {
+      document.querySelectorAll('#explore-page video.vb-thumb-video, #profile-page video.vb-thumb-video').forEach(unloadVideo);
+    }
+    document.body.classList.toggle('vb-reels-active', targetPage === 'reels');
+  }
+
+  if (typeof window.navigateTo === 'function' && !window.navigateTo._vbLagPatched) {
+    const origNav = window.navigateTo;
+    const wrappedNav = (page, targetReelId = null) => {
+      unloadHiddenDecoders(page);
+      return origNav(page, targetReelId);
+    };
+    wrappedNav._vbLagPatched = true;
+    window.navigateTo = wrappedNav;
+  }
+})();
+</script>
+
 </html>
 
