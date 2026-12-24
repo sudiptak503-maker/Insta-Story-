@@ -2,7 +2,7 @@
 // VIBELY V1.02 SERVICE WORKER (sw.js — Shell Cache v7 + Zero-Lag Video Range)
 // =========================================================
 
-const SHELL_CACHE = 'vibely-shell-v7';
+const SHELL_CACHE = 'vibely-shell-v8';
 const VENDOR_CACHE = 'vibely-vendor-v1';
 const MEDIA_CACHE = 'vibely-media-cache-v1';
 const VIDEO_AUTO_CACHE = 'vibely-video-cache-v1';
