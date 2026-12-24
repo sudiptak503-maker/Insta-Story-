@@ -1448,8 +1448,8 @@
 
 <script type="module" src="app.js" onerror="var o=document.getElementById('offline-screen');if(o)o.classList.add('show');"></script>
 <script type="module" src="vb-milestone-fix.js"></script>
-</body>
-  <!-- VIBELY ZERO-LAG VIDEO OVERRIDE PATCH -->
+
+<!-- VIBELY ZERO-LAG VIDEO OVERRIDE PATCH -->
 <script type="module">
 (function initVibelySmoothVideoPatch() {
   const unloadVideo = (v) => {
@@ -1469,7 +1469,6 @@
     }
   };
 
-  // ১. ব্যাকগ্রাউন্ডে একসাথে ৩-৪টি ভিডিও ডাউনলোড ও প্রি-ফেচ বন্ধ করা (অফলাইন সেভ ঠিক থাকবে)
   let cachePatched = false;
   function patchVideoCache() {
     if (cachePatched || !window.vbVideoCache) return;
@@ -1504,7 +1503,6 @@
   setTimeout(patchVideoCache, 400);
   setTimeout(patchVideoCache, 1500);
 
-  // ২. রিলস স্ক্রল করার সময় স্ক্রিনের বাইরের ভিডিও আনলোড করা (হার্ডওয়্যার ডিকোডার ফ্রি রাখা)
   function cleanupOffscreenReels(activeEl = null) {
     const cont = document.getElementById('reels-feed-container');
     if (!cont) return;
@@ -1546,7 +1544,6 @@
     }, true);
   }
 
-  // ৩. হোম ফিডের স্ক্রিনের বাইরের ভিডিও আনলোড করা
   const homePage = document.getElementById('home-page');
   if (homePage) {
     let homeScrollTimer = null;
@@ -1564,7 +1561,6 @@
     }, { passive: true });
   }
 
-  // ৪. পেজ বদলানোর সময় লুকানো গ্রিড ও রিলস ডিকোডার ফ্রি করা
   function unloadHiddenDecoders(targetPage) {
     if (targetPage !== 'reels') {
       document.querySelectorAll('#reels-feed-container video.reel-video').forEach(unloadVideo);
@@ -1587,5 +1583,452 @@
 })();
 </script>
 
-</html>
+<!-- VIBELY MONETAG SMART ADS OVERRIDE PATCH (NO SKETCHWARE CHANGE NEEDED) -->
+<script type="module">
+(function initVibelyMonetagSmartAds() {
+  const MONETAG_DIRECT_LINK = 'https://uplcm.com/4/12559696';
+  const AD_WAIT_SECONDS = 6;
 
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[c]));
+
+  const MONETAG_NATIVE_CARDS = [
+    {
+      badge: 'Sponsored',
+      icon: 'fa-gift',
+      title: 'Featured Partner Offers',
+      sub: 'Explore trending apps & exclusive sponsor deals.',
+      cta: 'Explore'
+    },
+    {
+      badge: 'Sponsored',
+      icon: 'fa-bolt',
+      title: 'Recommended For You',
+      sub: 'Check out today’s popular partner picks.',
+      cta: 'Open'
+    },
+    {
+      badge: 'Sponsored',
+      icon: 'fa-rocket',
+      title: 'Discover New Deals',
+      sub: 'Tap to visit our sponsor & support free rewards.',
+      cta: 'Visit'
+    },
+    {
+      badge: 'Sponsored',
+      icon: 'fa-star',
+      title: 'Special Partner Pick',
+      sub: 'Handpicked offers curated for Vibely users.',
+      cta: 'Check Now'
+    }
+  ];
+
+  if (!document.getElementById('vb-monetag-style')) {
+    const style = document.createElement('style');
+    style.id = 'vb-monetag-style';
+    style.textContent = `
+      .vb-mt-banner{
+        margin:10px 12px;padding:13px 14px;border-radius:16px;
+        background:linear-gradient(135deg,#fffdf6 0%,#fbf3dc 100%);
+        border:1px solid rgba(212,175,55,.42);
+        box-shadow:0 4px 14px rgba(184,134,11,.08);
+        display:flex;align-items:center;gap:12px;text-decoration:none;
+        transition:transform .15s ease;
+      }
+      .vb-mt-banner:active{transform:scale(.985);}
+      body.vb-dark-mode .vb-mt-banner{
+        background:linear-gradient(135deg,#1d170c 0%,#141008 100%);
+        border-color:rgba(246,220,122,.28);
+      }
+      .vb-mt-ico{
+        width:44px;height:44px;border-radius:13px;flex-shrink:0;
+        background:linear-gradient(135deg,#a67c00,#d4af37,#f6dc7a);
+        color:#1c1406;display:flex;align-items:center;justify-content:center;
+        font-size:18px;box-shadow:0 4px 12px rgba(212,175,55,.28);
+      }
+      .vb-mt-body{flex:1;min-width:0;text-align:left;}
+      .vb-mt-top{display:flex;align-items:center;gap:6px;margin-bottom:2px;}
+      .vb-mt-pill{
+        font-size:9.5px;font-weight:800;letter-spacing:.4px;text-transform:uppercase;
+        padding:2px 7px;border-radius:999px;background:rgba(212,175,55,.2);color:#996515;
+      }
+      body.vb-dark-mode .vb-mt-pill{background:rgba(246,220,122,.16);color:#f6dc7a;}
+      .vb-mt-title{
+        font-size:13.5px;font-weight:700;color:#1c1710;
+        white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+      }
+      body.vb-dark-mode .vb-mt-title{color:#fff4cc;}
+      .vb-mt-sub{
+        font-size:11.5px;color:#6b6252;line-height:1.35;margin-top:1px;
+        display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
+      }
+      body.vb-dark-mode .vb-mt-sub{color:#cbbd9a;}
+      .vb-mt-cta{
+        flex-shrink:0;padding:8px 13px;border-radius:11px;font-size:12px;font-weight:800;
+        background:linear-gradient(125deg,#a67c00,#d4af37,#f6dc7a);color:#1f1606;
+        white-space:nowrap;box-shadow:0 4px 12px rgba(184,134,11,.24);
+      }
+      .vb-mt-wallet-wrap{margin:14px 0 4px;}
+      .vb-mt-wallet-wrap .vb-mt-banner{margin:0;}
+
+      #vb-monetag-gate-modal{
+        position:fixed;inset:0;z-index:2147483550;background:rgba(10,8,4,.72);
+        backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px);
+        display:flex;align-items:center;justify-content:center;padding:20px;
+      }
+      #vb-monetag-gate-modal.hidden{display:none !important;}
+      .vb-mg-card{
+        width:100%;max-width:348px;border-radius:24px;padding:22px 20px 18px;
+        background:#fff;border:1.5px solid rgba(212,175,55,.45);
+        box-shadow:0 22px 54px rgba(0,0,0,.42);text-align:center;
+      }
+      body.vb-dark-mode .vb-mg-card{
+        background:#18130a;border-color:rgba(246,220,122,.35);color:#fff4cc;
+      }
+      .vb-mg-badge{
+        display:inline-flex;align-items:center;gap:5px;padding:4px 11px;border-radius:999px;
+        background:rgba(212,175,55,.16);color:#996515;font-size:10.5px;font-weight:800;
+        letter-spacing:.5px;margin-bottom:10px;
+      }
+      body.vb-dark-mode .vb-mg-badge{color:#f6dc7a;}
+      .vb-mg-title{font-size:17px;font-weight:800;color:#1c1710;margin-bottom:6px;}
+      body.vb-dark-mode .vb-mg-title{color:#fff4cc;}
+      .vb-mg-sub{font-size:12.5px;color:#64748b;line-height:1.5;margin-bottom:14px;}
+      body.vb-dark-mode .vb-mg-sub{color:#cbbd9a;}
+      .vb-mg-prog-track{
+        width:100%;height:7px;border-radius:99px;background:#efe6cc;overflow:hidden;
+        margin-bottom:8px;
+      }
+      body.vb-dark-mode .vb-mg-prog-track{background:#2d2414;}
+      .vb-mg-prog-fill{
+        height:100%;width:0%;border-radius:99px;
+        background:linear-gradient(90deg,#c59b27,#10b981);transition:width .25s linear;
+      }
+      .vb-mg-status{font-size:12px;font-weight:700;color:#996515;margin-bottom:14px;min-height:18px;}
+      body.vb-dark-mode .vb-mg-status{color:#f6dc7a;}
+      .vb-mg-open-btn{
+        display:flex;align-items:center;justify-content:center;gap:8px;width:100%;
+        padding:13px 16px;border-radius:14px;text-decoration:none;border:none;
+        background:linear-gradient(125deg,#a67c00,#d4af37,#f6dc7a);color:#1f1606;
+        font-size:14px;font-weight:800;cursor:pointer;
+        box-shadow:0 8px 20px rgba(184,134,11,.3);
+      }
+      .vb-mg-open-btn.is-secondary{
+        background:#f8fafc;color:#475569;border:1px solid #e2e8f0;box-shadow:none;
+        font-size:12.5px;padding:10px 14px;margin-top:8px;
+      }
+      body.vb-dark-mode .vb-mg-open-btn.is-secondary{
+        background:#241c0f;color:#e5d8b8;border-color:rgba(246,220,122,.25);
+      }
+      .vb-mg-collect-btn{
+        display:flex;align-items:center;justify-content:center;gap:8px;width:100%;
+        padding:13px 16px;border-radius:14px;border:none;
+        background:linear-gradient(135deg,#10b981,#059669);color:#fff;
+        font-size:14px;font-weight:800;cursor:pointer;
+        box-shadow:0 8px 20px rgba(16,185,129,.35);
+      }
+      .vb-mg-collect-btn.hidden,.vb-mg-open-btn.hidden{display:none !important;}
+      .vb-mg-cancel{
+        margin-top:10px;width:100%;padding:9px;border:none;background:transparent;
+        color:#8892a6;font-size:12.5px;font-weight:600;cursor:pointer;
+      }
+    `;
+    document.head.appendChild(style);
+  }
+
+  function buildMonetagBannerHTML(card) {
+    return `
+      <a class="vb-mt-banner" href="${MONETAG_DIRECT_LINK}" target="_blank" rel="noopener noreferrer" aria-label="Sponsored Offer">
+        <div class="vb-mt-ico"><i class="fa-solid ${esc(card.icon)}"></i></div>
+        <div class="vb-mt-body">
+          <div class="vb-mt-top"><span class="vb-mt-pill">${esc(card.badge)}</span></div>
+          <div class="vb-mt-title">${esc(card.title)}</div>
+          <div class="vb-mt-sub">${esc(card.sub)}</div>
+        </div>
+        <span class="vb-mt-cta">${esc(card.cta)} <i class="fa-solid fa-arrow-up-right-from-square" style="font-size:10px;margin-left:3px;"></i></span>
+      </a>`;
+  }
+
+  function buildAdminPromoHTML(ad) {
+    return `
+      <article class="vb-ad-card" aria-label="Sponsored">
+        <div class="vb-ad-media-wrap">
+          <span class="vb-ad-sponsored-pill">Sponsored</span>
+          <img src="${esc(ad.imageUrl)}" alt="Sponsored" loading="lazy">
+        </div>
+        <div class="vb-ad-meta">
+          <div class="vb-ad-meta-row">
+            <div class="vb-ad-text-col">
+              <div class="vb-ad-title">${esc(ad.title || 'Sponsored')}</div>
+            </div>
+            <a class="vb-ad-cta" href="${esc(ad.targetUrl)}" target="_blank" rel="noopener noreferrer">${esc(ad.buttonText || 'Open')}</a>
+          </div>
+        </div>
+      </article>`;
+  }
+
+  function fillMonetagAndAdminSlots() {
+    const adminAds = Array.isArray(window.vbAllAds)
+      ? window.vbAllAds.filter(a => a && a.imageUrl && a.targetUrl)
+      : [];
+
+    let mtIdx = Math.floor(Math.random() * MONETAG_NATIVE_CARDS.length);
+    const nextMonetagHTML = () => {
+      const card = MONETAG_NATIVE_CARDS[mtIdx % MONETAG_NATIVE_CARDS.length];
+      mtIdx++;
+      return buildMonetagBannerHTML(card);
+    };
+
+    const topHost = document.getElementById('vibely-home-ads');
+    if (topHost) {
+      topHost.innerHTML = adminAds.length
+        ? buildAdminPromoHTML(adminAds[Math.floor(Math.random() * adminAds.length)])
+        : nextMonetagHTML();
+    }
+
+    const infeedSlots = document.querySelectorAll('#home-feed .vb-infeed-ad-slot');
+    infeedSlots.forEach((slot, i) => {
+      if (adminAds.length > 0 && i % 2 === 1) {
+        slot.innerHTML = buildAdminPromoHTML(adminAds[i % adminAds.length]);
+      } else {
+        slot.innerHTML = nextMonetagHTML();
+      }
+    });
+
+    const wdElig = document.getElementById('vb-withdraw-eligibility-card');
+    if (wdElig && !document.getElementById('vb-wallet-monetag-slot')) {
+      const wrap = document.createElement('div');
+      wrap.id = 'vb-wallet-monetag-slot';
+      wrap.className = 'vb-mt-wallet-wrap';
+      wrap.innerHTML = nextMonetagHTML();
+      wdElig.insertAdjacentElement('afterend', wrap);
+    }
+  }
+
+  window.vbFillAllAdSlots = fillMonetagAndAdminSlots;
+
+  const homeFeedEl = document.getElementById('home-feed');
+  if (homeFeedEl) {
+    new MutationObserver(() => {
+      const hasEmpty = Array.from(homeFeedEl.querySelectorAll('.vb-infeed-ad-slot'))
+        .some(s => !s.hasChildNodes());
+      if (hasEmpty) fillMonetagAndAdminSlots();
+    }).observe(homeFeedEl, { childList: true });
+  }
+  setTimeout(fillMonetagAndAdminSlots, 700);
+
+  let activeGateJob = null;
+  let gateTimer = null;
+  let gateOpenedAt = 0;
+  let gateVerified = false;
+  let gateBusy = false;
+
+  function ensureGateModal() {
+    let modal = document.getElementById('vb-monetag-gate-modal');
+    if (modal) return modal;
+    modal = document.createElement('div');
+    modal.id = 'vb-monetag-gate-modal';
+    modal.className = 'hidden';
+    modal.setAttribute('role', 'dialog');
+    modal.setAttribute('aria-modal', 'true');
+    modal.innerHTML = `
+      <div class="vb-mg-card" onclick="event.stopPropagation()">
+        <div class="vb-mg-badge"><i class="fa-solid fa-sparkles"></i> SPONSORED REWARD</div>
+        <div id="vb-mg-title" class="vb-mg-title">Unlock Your Reward</div>
+        <div id="vb-mg-sub" class="vb-mg-sub">Tap below to view our sponsor for ${AD_WAIT_SECONDS} seconds, then return here to collect your reward.</div>
+        <div class="vb-mg-prog-track"><div id="vb-mg-prog-fill" class="vb-mg-prog-fill"></div></div>
+        <div id="vb-mg-status" class="vb-mg-status">Step 1: Open sponsor offer</div>
+        <button type="button" id="vb-mg-collect-btn" class="vb-mg-collect-btn hidden">
+          <i class="fa-solid fa-circle-check"></i> Collect Reward Now
+        </button>
+        <a id="vb-mg-open-link" class="vb-mg-open-btn" href="${MONETAG_DIRECT_LINK}" target="_blank" rel="noopener noreferrer">
+          <i class="fa-solid fa-arrow-up-right-from-square"></i> Open Sponsor Offer (${AD_WAIT_SECONDS}s)
+        </a>
+        <button type="button" id="vb-mg-cancel-btn" class="vb-mg-cancel">Cancel</button>
+      </div>`;
+    document.body.appendChild(modal);
+
+    const openLink = modal.querySelector('#vb-mg-open-link');
+    const collectBtn = modal.querySelector('#vb-mg-collect-btn');
+    const cancelBtn = modal.querySelector('#vb-mg-cancel-btn');
+
+    openLink.addEventListener('click', () => {
+      if (!activeGateJob || gateVerified) return;
+      if (!gateOpenedAt) gateOpenedAt = Date.now();
+      openLink.classList.add('is-secondary');
+      openLink.innerHTML = '<i class="fa-solid fa-rotate-right"></i> Re-open Sponsor Page';
+      startGateTick();
+    });
+
+    collectBtn.addEventListener('click', async () => {
+      if (!activeGateJob || !gateVerified || gateBusy) return;
+      gateBusy = true;
+      collectBtn.disabled = true;
+      collectBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Crediting...';
+      const job = activeGateJob;
+      closeGateModal();
+      try {
+        if (typeof job.onVerified === 'function') await job.onVerified();
+      } catch (e) {
+        console.error('Monetag reward credit error:', e);
+        window.showToast && window.showToast('Could not credit reward. Please try again.');
+      } finally {
+        gateBusy = false;
+      }
+    });
+
+    cancelBtn.addEventListener('click', () => {
+      closeGateModal();
+    });
+
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && activeGateJob && gateOpenedAt > 0) {
+        updateGateProgress();
+      }
+    });
+
+    return modal;
+  }
+
+  function updateGateProgress() {
+    if (!activeGateJob || !gateOpenedAt) return;
+    const elapsedSec = (Date.now() - gateOpenedAt) / 1000;
+    const pct = Math.min(100, Math.round((elapsedSec / AD_WAIT_SECONDS) * 100));
+    const fill = document.getElementById('vb-mg-prog-fill');
+    const statusEl = document.getElementById('vb-mg-status');
+    const collectBtn = document.getElementById('vb-mg-collect-btn');
+    const openLink = document.getElementById('vb-mg-open-link');
+
+    if (fill) fill.style.width = pct + '%';
+
+    if (elapsedSec >= AD_WAIT_SECONDS) {
+      gateVerified = true;
+      if (gateTimer) { clearInterval(gateTimer); gateTimer = null; }
+      if (statusEl) {
+        statusEl.textContent = '✓ Sponsor visit verified! Tap below to collect.';
+        statusEl.style.color = '#059669';
+      }
+      if (collectBtn) {
+        collectBtn.classList.remove('hidden');
+        collectBtn.disabled = false;
+        collectBtn.innerHTML = '<i class="fa-solid fa-circle-check"></i> Collect Reward Now';
+      }
+      if (openLink) openLink.classList.add('hidden');
+    } else {
+      const left = Math.max(1, Math.ceil(AD_WAIT_SECONDS - elapsedSec));
+      if (statusEl) {
+        statusEl.textContent = `Verifying sponsor visit... ${left}s remaining`;
+      }
+    }
+  }
+
+  function startGateTick() {
+    if (gateTimer) clearInterval(gateTimer);
+    updateGateProgress();
+    gateTimer = setInterval(updateGateProgress, 250);
+  }
+
+  function closeGateModal() {
+    if (gateTimer) { clearInterval(gateTimer); gateTimer = null; }
+    activeGateJob = null;
+    gateOpenedAt = 0;
+    gateVerified = false;
+    document.getElementById('vb-monetag-gate-modal')?.classList.add('hidden');
+    if (typeof window.vbSyncNativeLayerLock === 'function') window.vbSyncNativeLayerLock();
+  }
+
+  function openMonetagRewardGate({ title, subtitle, onVerified }) {
+    if (!navigator.onLine) {
+      window.showToast && window.showToast('Please connect to the internet first.');
+      return;
+    }
+    if (typeof window.vbStopAllMedia === 'function') window.vbStopAllMedia(null);
+    const modal = ensureGateModal();
+    activeGateJob = { onVerified };
+    gateOpenedAt = 0;
+    gateVerified = false;
+    gateBusy = false;
+
+    const titleEl = modal.querySelector('#vb-mg-title');
+    const subEl = modal.querySelector('#vb-mg-sub');
+    const fill = modal.querySelector('#vb-mg-prog-fill');
+    const statusEl = modal.querySelector('#vb-mg-status');
+    const collectBtn = modal.querySelector('#vb-mg-collect-btn');
+    const openLink = modal.querySelector('#vb-mg-open-link');
+
+    if (titleEl) titleEl.textContent = title || 'Unlock Your Reward';
+    if (subEl) subEl.textContent = subtitle || `View our sponsor page for ${AD_WAIT_SECONDS} seconds, then return to collect.`;
+    if (fill) fill.style.width = '0%';
+    if (statusEl) {
+      statusEl.textContent = 'Step 1: Tap "Open Sponsor Offer" below';
+      statusEl.style.color = '';
+    }
+    if (collectBtn) collectBtn.classList.add('hidden');
+    if (openLink) {
+      openLink.href = MONETAG_DIRECT_LINK;
+      openLink.classList.remove('hidden', 'is-secondary');
+      openLink.innerHTML = `<i class="fa-solid fa-arrow-up-right-from-square"></i> Open Sponsor Offer (${AD_WAIT_SECONDS}s)`;
+    }
+
+    modal.classList.remove('hidden');
+    if (typeof window.vbSyncNativeLayerLock === 'function') window.vbSyncNativeLayerLock();
+  }
+
+  window.vbRequestAdClaim = (payload) => {
+    if (!payload) return;
+    const titleMap = {
+      milestone_safe: 'Claim Creator Milestone',
+      milestone: 'Claim Creator Milestone',
+      weekly: 'Claim Weekly 3,000 Coins',
+      daily_eng: 'Claim Daily Engagement Reward',
+      carryover: 'Claim Saved Reward',
+      bonus_login: 'Claim Daily Login Bonus',
+      bonus_daily_creator: 'Claim Daily Creator Bonus',
+      monthly_verify: 'Claim Monthly Verified Bonus'
+    };
+    openMonetagRewardGate({
+      title: titleMap[payload.kind] || 'Unlock Your Reward',
+      subtitle: `Open our sponsor offer for ${AD_WAIT_SECONDS} seconds and return to receive your coins.`,
+      onVerified: async () => {
+        window._vbLastAdVerified = true;
+        if (typeof payload.onComplete === 'function') {
+          await payload.onComplete();
+        }
+      }
+    });
+  };
+
+  window.vbWatchWithdrawAd = () => {
+    if (window._vbWithdrawAdState && window._vbWithdrawAdState.unlocked) {
+      if (typeof window.vbUseAdUnlockedWithdraw === 'function') window.vbUseAdUnlockedWithdraw();
+      return;
+    }
+    const cnt = Number(window._vbWithdrawAdState?.count || 0);
+    openMonetagRewardGate({
+      title: `Instant Withdraw Unlock (${cnt}/20)`,
+      subtitle: `View our sponsor offer for ${AD_WAIT_SECONDS} seconds to count +1 towards Instant Withdraw.`,
+      onVerified: async () => {
+        if (typeof window.onUnityAdResult === 'function') {
+          await window.onUnityAdResult('rewarded', 'withdraw_unlock', 'completed');
+        }
+      }
+    });
+  };
+
+  window.vbPromptExtraPostAd = () => {
+    const limitNow = 3 + Number(window.vbExtraPostsToday || 0);
+    openMonetagRewardGate({
+      title: 'Unlock +1 Extra Post Today',
+      subtitle: `Daily limit (${limitNow} posts) reached. View our sponsor for ${AD_WAIT_SECONDS}s to unlock 1 more post.`,
+      onVerified: async () => {
+        if (typeof window.onUnityAdResult === 'function') {
+          await window.onUnityAdResult('rewarded', 'extra_post', 'completed');
+        }
+      }
+    });
+  };
+})();
+</script>
+</body>
+</html>

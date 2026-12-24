@@ -1,8 +1,8 @@
 // =========================================================
-// VIBELY V1.03 SERVICE WORKER (sw.js — Shell Cache v9 + Native Video Streaming)
+// VIBELY V1.04 SERVICE WORKER (sw.js — Shell Cache v10 + Monetag Bypass)
 // =========================================================
 
-const SHELL_CACHE = 'vibely-shell-v9';
+const SHELL_CACHE = 'vibely-shell-v10';
 const VENDOR_CACHE = 'vibely-vendor-v1';
 const MEDIA_CACHE = 'vibely-media-cache-v1';
 const VIDEO_OFFLINE_CACHE = 'vibely-offline-videos-v1';
@@ -81,6 +81,14 @@ function isBypassRequest(urlObj, request) {
     h.includes('startappservice.com') ||
     h.includes('startappexchange.com') ||
     h.includes('start.io') ||
+    h.includes('uplcm.com') ||
+    h.includes('monetag.com') ||
+    h.includes('alwingulla.com') ||
+    h.includes('dolohen.com') ||
+    h.includes('glizauvo.net') ||
+    h.includes('thubanoa.com') ||
+    h.includes('otieu.com') ||
+    h.includes('gizokraijaw.net') ||
     h === 'api.cloudinary.com' ||
     /generate_204/i.test(p) ||
     /\/upload(\/|$)/i.test(p) ||
